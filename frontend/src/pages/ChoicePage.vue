@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import NewNameForm from '../components/choice/NewNameForm.vue';
 import { adminLocked } from '../adminLock';
+import { loadDisciplineTypes } from '../disciplineTypes';
 import { disciplineRoute, events, eventsError, eventsLoaded, lastSelection, listTarget, loadEvents, workDir } from '../selection';
 
 /**
@@ -49,13 +50,13 @@ watch(
 );
 
 /** Sends a creation to the backend: null once done, or why it was refused. */
-async function post(path: string, name: string): Promise<string | null> {
+async function post(path: string, name: string, type: string | null = null): Promise<string | null> {
   creating.value = true;
   try {
     const response = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, type }),
     });
     const body = await response.json().catch(() => null);
     if (!response.ok) return t('choice.createError', { error: body?.problems?.join(' ') ?? `HTTP ${response.status}` });
@@ -76,8 +77,23 @@ async function createEvent(name: string): Promise<string | null> {
   return error;
 }
 
-const createDiscipline = (event: string) => (name: string) =>
-  post(`/api/events/${encodeURIComponent(event)}/disciplines`, name);
+const createDiscipline = (event: string) => (name: string, type: string | null) =>
+  post(`/api/events/${encodeURIComponent(event)}/disciplines`, name, type);
+
+// The types of discipline a new discipline can take the settings of, loaded while the administration is unlocked
+const typeChoices = ref<string[]>([]);
+watch(
+  adminLocked,
+  async (locked) => {
+    if (locked) return;
+    try {
+      typeChoices.value = (await loadDisciplineTypes()).types.map((type) => type.name);
+    } catch {
+      typeChoices.value = [];
+    }
+  },
+  { immediate: true },
+);
 
 async function reload(): Promise<void> {
   refreshing.value = true;
@@ -155,6 +171,9 @@ loadEvents();
             :label="$t('choice.newDiscipline')"
             :field-label="$t('choice.disciplineName', { event: event.name })"
             :create="createDiscipline(event.name)"
+            :choices="typeChoices"
+            :choice-label="$t('choice.type')"
+            :no-choice="$t('choice.noType')"
             :initially-open="newEvent === event.name"
           />
         </div>

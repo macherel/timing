@@ -27,6 +27,10 @@ tags:
     description: Whether the server runs, and the state of the devices (diagnostics page)
   - name: Events
     description: Events, disciplines, participants and discipline settings, read from the working directory
+  - name: Discipline types
+    description: |
+      Named settings to give a discipline (when it is created, or from its settings page, as a copy), kept in
+      discipline-types.yaml at the root of the working directory (not synced)
   - name: Results
     description: Saved runs of a discipline (<event>-<discipline>-results.csv)
   - name: Run
@@ -140,17 +144,25 @@ paths:
       tags: [Events]
       summary: Creates a discipline in an event
       description: |
-        Creates the folder of a discipline in the event, with a config.yaml of the default settings (but the UDA export
-        format of the last discipline saved that measures a time, see /uda-formats), so the sync copies it to the other
-        computers. Same rules for the name as an event (`api` allowed). Pages get an
+        Creates the folder of a discipline in the event, with a config.yaml of the settings of the type of discipline
+        given (see /discipline-types; the period and access are the default ones), or else of the default settings (but
+        the UDA export format of the last discipline saved that measures a time, see /uda-formats), so the sync copies
+        it to the other computers. Same rules for the name as an event (`api` allowed). Pages get an
         `EVENTS_UPDATE` message. Only the pages hide it while the administration is locked.
       operationId: createDiscipline
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/NewName' }
-            example: { name: Slalom }
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewName'
+                - type: object
+                  properties:
+                    type:
+                      type: [string, 'null']
+                      description: Name of a type of discipline whose settings it takes (case ignored); none when not set
+            example: { name: Slalom, type: Slalom }
       responses:
         '201':
           description: Created
@@ -169,7 +181,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
         '409': { $ref: '#/components/responses/Exists' }
-        '422': { $ref: '#/components/responses/Invalid' }
+        '422':
+          description: Invalid name, or unknown type of discipline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
 
   /events/{event}/{discipline}/participants:
     parameters:
@@ -367,6 +383,97 @@ paths:
                   formats:
                     type: array
                     items: { $ref: '#/components/schemas/UdaFormat' }
+
+  /discipline-types:
+    get:
+      tags: [Discipline types]
+      summary: Types of discipline
+      operationId: listDisciplineTypes
+      responses:
+        '200':
+          description: The types, in the order of discipline-types.yaml, and the problems found in it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [types, problems]
+                properties:
+                  types:
+                    type: array
+                    items: { $ref: '#/components/schemas/DisciplineType' }
+                  problems:
+                    type: array
+                    items: { type: string }
+                    description: Settings ignored (their default is used) and types left out (no name, or a name written twice)
+    post:
+      tags: [Discipline types]
+      summary: Adds a type of discipline
+      description: |
+        Adds a type at the end of discipline-types.yaml. The name is trimmed (at most 64 characters, no line break nor
+        tab), and must not be the one of another type (case ignored). The settings are checked as those of a discipline;
+        start, end and access are left out.
+      operationId: createDisciplineType
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisciplineTypeInput' }
+            example: { name: Long jump, settings: { measure: distance, attempts: 12, attemptsPerDistance: 3 } }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type]
+                properties:
+                  type: { $ref: '#/components/schemas/DisciplineType' }
+        '409': { $ref: '#/components/responses/TypeConflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /discipline-types/{name}:
+    parameters:
+      - $ref: '#/components/parameters/DisciplineType'
+    put:
+      tags: [Discipline types]
+      summary: Changes a type of discipline
+      description: |
+        Replaces the name and settings of a type, at its place in discipline-types.yaml (same rules as when it is
+        added). The disciplines that took its settings keep them.
+      operationId: saveDisciplineType
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisciplineTypeInput' }
+            example: { name: Long jump, settings: { measure: distance, attempts: 9, attemptsPerDistance: 3 } }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type]
+                properties:
+                  type: { $ref: '#/components/schemas/DisciplineType' }
+        '404': { $ref: '#/components/responses/UnknownDisciplineType' }
+        '409': { $ref: '#/components/responses/TypeConflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Discipline types]
+      summary: Removes a type of discipline
+      description: The disciplines that took its settings keep them.
+      operationId: deleteDisciplineType
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema: { type: object }
+        '404': { $ref: '#/components/responses/UnknownDisciplineType' }
+        '409': { $ref: '#/components/responses/TypeConflict' }
 
   /events/{event}/{discipline}/uda-preview:
     parameters:
@@ -1112,6 +1219,12 @@ components:
       required: true
       description: Name of a discipline folder of the event
       schema: { type: string, examples: [100m] }
+    DisciplineType:
+      name: name
+      in: path
+      required: true
+      description: Name of a type of discipline (URL-encoded, case ignored)
+      schema: { type: string, examples: [Long jump] }
     Line:
       name: line
       in: path
@@ -1137,6 +1250,16 @@ components:
           schema: { $ref: '#/components/schemas/Problems' }
     Invalid:
       description: Invalid values; `problems` lists each one
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problems' }
+    UnknownDisciplineType:
+      description: Unknown type of discipline
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problems' }
+    TypeConflict:
+      description: Another type has this name (case ignored), or discipline-types.yaml cannot be read (it is not written over)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
@@ -1331,6 +1454,45 @@ components:
       description: |
         How the exact time is brought to the unit of `precision`: truncated, rounded to the nearest (a half goes up)
         or rounded up.
+
+    DisciplineType:
+      type: object
+      required: [name, settings]
+      properties:
+        name: { type: string, examples: [Long jump] }
+        settings: { $ref: '#/components/schemas/DisciplineTypeSettings' }
+
+    DisciplineTypeSettings:
+      type: object
+      description: The settings of a discipline but its period and access, which belong to each event
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
+      properties:
+        measure: { $ref: '#/components/schemas/DisciplineSettings/properties/measure' }
+        attempts: { $ref: '#/components/schemas/DisciplineSettings/properties/attempts' }
+        attemptsPerDistance: { $ref: '#/components/schemas/DisciplineSettings/properties/attemptsPerDistance' }
+        minDistance: { $ref: '#/components/schemas/DisciplineSettings/properties/minDistance' }
+        allowDistanceChange: { $ref: '#/components/schemas/DisciplineSettings/properties/allowDistanceChange' }
+        best: { $ref: '#/components/schemas/DisciplineSettings/properties/best' }
+        precision: { $ref: '#/components/schemas/DisciplineSettings/properties/precision' }
+        rounding: { $ref: '#/components/schemas/DisciplineSettings/properties/rounding' }
+        recentRuns: { $ref: '#/components/schemas/DisciplineSettings/properties/recentRuns' }
+        resultRows: { $ref: '#/components/schemas/DisciplineSettings/properties/resultRows' }
+        trigger: { $ref: '#/components/schemas/DisciplineSettings/properties/trigger' }
+        triggerKey: { $ref: '#/components/schemas/DisciplineSettings/properties/triggerKey' }
+        udaHeader: { $ref: '#/components/schemas/DisciplineSettings/properties/udaHeader' }
+        udaColumns: { $ref: '#/components/schemas/DisciplineSettings/properties/udaColumns' }
+        udaSeparator: { $ref: '#/components/schemas/DisciplineSettings/properties/udaSeparator' }
+        udaSort: { $ref: '#/components/schemas/DisciplineSettings/properties/udaSort' }
+
+    DisciplineTypeInput:
+      type: object
+      required: [name, settings]
+      properties:
+        name: { type: string, description: 'Name of the type, trimmed: at most 64 characters, no line break nor tab' }
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/DisciplineSettingsInput'
+          description: As for a discipline; start, end and access are left out
 
     DisciplineSettings:
       type: object

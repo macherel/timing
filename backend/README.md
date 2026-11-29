@@ -34,6 +34,7 @@ openapi.yaml                     # OpenAPI 3.1 reference of the REST API
     ├── lines.ts                 # The timing lines of this computer (enabled lines of config.yaml, or simulated ones)
     ├── raceService.ts           # Routes the crossings of a line's gates to its run and broadcasts them
     ├── eventService.ts          # Events, disciplines and participant CSV files of the working directory
+    ├── disciplineTypes.ts       # Types of discipline: named settings to give a discipline (discipline-types.yaml)
     ├── runService.ts            # Timed run of each line (ready → running → result in <event>-<discipline>-results.csv)
     ├── syncService.ts           # Finds the other instances on the network and syncs the event folders with them
     ├── adminLock.ts             # Administration lock: checks the adminPassword of config.yaml, gives the unlock tokens
@@ -374,6 +375,25 @@ triggerKey: Space
 - The file is read on every request. A wrong or unknown setting is ignored and listed on the race page.
 - The settings page of the discipline (`/<event>/<discipline>/config`, the gear beside the title "CFM26 · 100m ▾" of its pages) edits these settings and saves the file (created if needed). They are in three tabs, saved together: _Basic settings_ (`attempts`, `best`, `trigger`, `triggerKey`), _Advanced settings_ (`/config/advanced`: `precision`, `rounding`, `recentRuns`) and _Lock_ (`/config/lock`: `start`, `end`, `access`). A field the browser refuses on another tab shows that tab when saving. Saving from the page rewrites the file in a standard layout: comments are not kept, other settings are. Every open page gets the new settings.
 
+### Types of discipline (`discipline-types.yaml`)
+
+Settings ready to give a discipline, each with a name, in `discipline-types.yaml` at the root of the working directory (beside the device `config.yaml`, and like it not synced). A type holds the settings of a discipline `config.yaml` but `start`, `end` and `access`, which belong to each event:
+
+```yaml
+types:
+  - name: Long jump
+    measure: distance
+    attempts: 12
+    attemptsPerDistance: 3
+    minDistance: 100
+  - name: Slow race
+    best: longest
+```
+
+- A setting not written has its default value; a wrong one is ignored (its default is used), and a type without name or with the name of an earlier one (case ignored) is left out: the _Discipline types_ page lists these problems. A file that cannot be read as a list of types is never written over.
+- The _Discipline types_ page of the administration (`/types`) lists them, removes them, and edits one (`/types/edit/<type>`, or `/types/new`) in the tabs of the settings of a discipline but _Lock_ and _Data_. A new type can start from the settings of a discipline; the preview of its UDA export shows the results of a discipline chosen beside it. Saving there rewrites the file without its comments.
+- A discipline takes the settings of a type when it is created on the home page (the menu beside its name; its period and access are the default ones), or from the menu at the top of its basic settings, which fills the form (but the period and access) to save. It is a copy: a type changed or removed later does not change the disciplines that took it.
+
 ### Timed runs and `<event>-<discipline>-results.csv`
 
 On the race page, choose the line (one tab per line when the computer has several; each browser remembers its own), select a participant and click _Ready to start_. The next crossing of the line's start gate starts the run, the next crossing of its finish gate ends it. The time is the difference between the two hardware timestamps. Then the participant can run again: every run is kept, and the page lists the participant's runs with the best one highlighted.
@@ -493,6 +513,9 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `GET /api/events/:event/:discipline/participants`: the discipline's `participants` (`bib`, `name`, `file`: the category, from the `Age Group` column or else the CSV file name without extension), sorted by bib, its `settings` (`attempts`, `null` when unlimited, `start`, `end`, `access`, `best`) and the `problems` of ignored settings and skipped rows. `404` for an unknown event or discipline.
 - `GET /api/events/:event/:discipline/settings`: the discipline's `settings` from its `config.yaml`, and the `problems` found in it.
 - `PUT /api/events/:event/:discipline/settings` `{ settings: { attempts, start, end, access, best } }`: saves the discipline's `config.yaml` (`attempts`: a whole number from 1, or `null` for unlimited; `start`, `end`: ISO 8601 date-times, saved in UTC, or `null`; `access`: `auto`, `open` or `locked`; `best`: `shortest` or `longest`) and returns the `settings` read back with their `problems`. `422` for an invalid value.
+- `POST /api/events/:event/disciplines` `{ name, type? }`: creates a discipline, with the settings of the type of discipline `type` when given (`422` for an unknown one).
+- `GET /api/discipline-types`: the `types` of discipline (`name` and `settings`) and the `problems` found in `discipline-types.yaml`.
+- `POST /api/discipline-types` `{ name, settings }`, `PUT /api/discipline-types/:name` `{ name, settings }`, `DELETE /api/discipline-types/:name`: adds, changes (renames too) or removes a type. `409` for a name taken (case ignored) or a file that cannot be read, `422` for invalid settings, `404` for an unknown type.
 - `GET /api/events/:event/:discipline/results`: every run of the discipline from `<event>-<discipline>-results.csv`, oldest first.
 - `PATCH /api/events/:event/:discipline/results` `{ bib, start, status }`: sets the status (`ok`, `invalid` or `dq`) of the saved run of `bib` that started at `start` (bib and start together identify a run, as several participants can share a start). `404` when there is no such run, `409` to set `ok` on a run without a time, or when the discipline is closed (outside its period with `access: auto`, or `access: locked`).
 - `GET /api/lines`: the `computer` name (as written in the results files) and the `lines` of this computer (the enabled lines of `config.yaml`, in its order), each with its `run` (see `RUN_UPDATE`) and `lastResult`.

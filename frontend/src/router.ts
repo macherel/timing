@@ -5,6 +5,8 @@ import RacePage from './pages/RacePage.vue';
 import LivePage from './pages/LivePage.vue';
 import ChoicePage from './pages/ChoicePage.vue';
 import DisciplineConfigPage from './pages/DisciplineConfigPage.vue';
+import DisciplineTypesPage from './pages/DisciplineTypesPage.vue';
+import DisciplineTypePage from './pages/DisciplineTypePage.vue';
 import { disciplineRoute, installSelection } from './selection';
 import { adminLocked, checkLock } from './adminLock';
 import { locale, t } from './i18n';
@@ -13,13 +15,15 @@ import { watch } from 'vue';
 declare module 'vue-router' {
   interface RouteMeta {
     // Key of the page name in the texts (pages.<page>), shown in the menu and the browser tab
-    page?: 'choice' | 'race' | 'live' | 'disciplineConfig' | 'diagnostics' | 'config';
+    page?: 'choice' | 'race' | 'live' | 'disciplineConfig' | 'disciplineTypes' | 'disciplineType' | 'diagnostics' | 'config';
     // Menu group: race pages are about the events, administration pages about the computer
     section?: 'race' | 'admin';
     // Whether the page works on the selected event and discipline (/<event>/<discipline>/…)
     selection?: boolean;
     // Whether the page is hidden while the administration is locked, though not an administration page
     adminOnly?: boolean;
+    // Whether the page is reached from another one (its menu item is that one's), not from the menu
+    child?: boolean;
   }
 }
 
@@ -59,6 +63,20 @@ export const router = createRouter({
     // Links from before the discipline was in the path
     { path: '/race', redirect: (to) => fromOldLink(to, 'race') },
     { path: '/live', redirect: (to) => fromOldLink(to, 'live') },
+    // The types of discipline, and the settings of one (a new one: /types/new), in tabs: …, …/advanced, …/export
+    { path: '/types', name: 'disciplineTypes', component: DisciplineTypesPage, meta: { page: 'disciplineTypes', section: 'admin' } },
+    {
+      path: '/types/new/:tab(advanced|export)?',
+      name: 'newDisciplineType',
+      component: DisciplineTypePage,
+      meta: { page: 'disciplineType', section: 'admin', child: true },
+    },
+    {
+      path: '/types/edit/:type/:tab(advanced|export)?',
+      name: 'disciplineType',
+      component: DisciplineTypePage,
+      meta: { page: 'disciplineType', section: 'admin', child: true },
+    },
     // Its tabs: /config (lines), /config/devices, /config/network, /config/access
     { path: '/config/:tab(devices|network|access)?', name: 'config', component: ConfigPage, meta: { page: 'config', section: 'admin' } },
     { path: '/diagnostics', name: 'diagnostics', component: DiagnosticsPage, meta: { page: 'diagnostics', section: 'admin' } },

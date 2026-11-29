@@ -6,12 +6,13 @@ export type SettingsSection = 'basic' | 'advanced' | 'lock' | 'export';
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { DisciplineSettings, UdaColumn } from '../../types';
+import type { DisciplineSettings, DisciplineType, DisciplineTypeSettings, EventsResponse, UdaColumn } from '../../types';
 import { fromLocalInput, toLocalInput } from '../../race/dateTime';
 import { DECIMALS, formatDuration } from '../../format';
 import { canTrigger, keyLabel } from '../../race/keys';
 import UdaExportSettings from './UdaExportSettings.vue';
 import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
+import { loadDisciplineTypes } from '../../disciplineTypes';
 
 /**
  * Edits a discipline's config.yaml, in three sections shown one at a time (the tabs of the settings page) and saved
@@ -25,8 +26,13 @@ import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, typ
  * - export: the columns of the UDA export, its separator and the order of its lines, with a preview.
  * Loads the settings itself; the race pages get the saved ones through the SETTINGS_UPDATE message. Tells whether it
  * has unsaved changes (dirty).
+ *
+ * The settings of a type of discipline (with `forType`, of the type `typeName`, a new one when null) are edited the same
+ * way, with a name, but no lock section: the period and access belong to each event. A discipline can take the settings
+ * of a type, and a type those of a discipline, from a menu at the top of the basic section: they fill the form (but the
+ * period and access), to save or change first.
  */
-const props = defineProps<{ event: string; discipline: string; section: SettingsSection }>();
+const props = defineProps<{ event?: string; discipline?: string; forType?: boolean; typeName?: string | null; section: SettingsSection }>();
 const emit = defineEmits<{ done: []; showSection: [section: SettingsSection] }>();
 
 const { t } = useI18n();
@@ -85,6 +91,8 @@ const timeExample = computed(() => {
   return t('settings.timeExample', { exact: '12.3456', time });
 });
 
+// The name of a type of discipline
+const nameInput = ref('');
 const measureInput = ref<NonNullable<DisciplineSettings['measure']>>('time');
 // For a distance, the attempts at one same distance as typed, empty for unlimited
 const attemptsPerDistanceInput = ref<string | number>('');
@@ -218,6 +226,7 @@ const saving = ref(false);
 // The fields as loaded or last saved, to tell whether they were changed since
 const fields = () =>
   JSON.stringify([
+    nameInput.value.trim(),
     measureInput.value,
     String(attemptsInput.value ?? '').trim(),
     String(attemptsPerDistanceInput.value ?? '').trim(),
@@ -270,39 +279,106 @@ async function onInvalid(event: Event): Promise<void> {
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-async function request(init?: RequestInit): Promise<{ settings: DisciplineSettings }> {
-  const path = `/api/events/${encodeURIComponent(props.event)}/${encodeURIComponent(props.discipline)}/settings`;
+// Where the settings are saved: those of the discipline, or the type (a new one: the list of types)
+const settingsPath = () =>
+  props.forType
+    ? `/api/discipline-types${props.typeName == null ? '' : `/${encodeURIComponent(props.typeName)}`}`
+    : `/api/events/${encodeURIComponent(props.event ?? '')}/${encodeURIComponent(props.discipline ?? '')}/settings`;
+
+async function request(init?: RequestInit, path = settingsPath()): Promise<{ settings: DisciplineSettings | DisciplineTypeSettings }> {
   const response = await fetch(path, init);
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
   return body;
 }
 
-onMounted(async () => {
-  try {
-    const { settings } = await request();
-    // Missing from a server of an older version: a time, as without the setting
-    measureInput.value = settings.measure ?? 'time';
-    attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
-    attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
-    minDistanceInput.value = settings.minDistance == null ? '' : String(settings.minDistance);
-    allowDistanceChangeInput.value = settings.allowDistanceChange ?? false;
+/** Fills the form with settings: those of the discipline, or of a type (without period nor access). */
+function applySettings(settings: DisciplineTypeSettings | DisciplineSettings): void {
+  // Missing from a server of an older version: a time, as without the setting
+  measureInput.value = settings.measure ?? 'time';
+  attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
+  attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
+  minDistanceInput.value = settings.minDistance == null ? '' : String(settings.minDistance);
+  allowDistanceChangeInput.value = settings.allowDistanceChange ?? false;
+  if ('access' in settings) {
     startInput.value = toLocalInput(settings.start);
     endInput.value = toLocalInput(settings.end);
     accessInput.value = settings.access;
-    bestInput.value = settings.best;
-    precisionInput.value = settings.precision;
-    roundingInput.value = settings.rounding;
-    recentRunsInput.value = settings.recentRuns;
-    resultRowsInput.value = settings.resultRows ?? 5;
-    // Missing from a server of an older version: the gates, as without the setting
-    triggerInput.value = settings.trigger ?? 'gates';
-    triggerKeyInput.value = settings.triggerKey ?? 'Space';
-    // Missing from a server of an older version: the UDA format
-    udaHeaderInput.value = settings.udaHeader ?? false;
-    udaColumnsInput.value = settings.udaColumns ?? defaultColumns(measureInput.value);
-    udaSeparatorInput.value = settings.udaSeparator ?? ',';
-    udaSortInput.value = settings.udaSort ?? 'bib';
+  }
+  bestInput.value = settings.best;
+  precisionInput.value = settings.precision;
+  roundingInput.value = settings.rounding;
+  recentRunsInput.value = settings.recentRuns;
+  resultRowsInput.value = settings.resultRows ?? 5;
+  // Missing from a server of an older version: the gates, as without the setting
+  triggerInput.value = settings.trigger ?? 'gates';
+  triggerKeyInput.value = settings.triggerKey ?? 'Space';
+  triggerKeyTyped.value = undefined;
+  // Missing from a server of an older version: the UDA format
+  udaHeaderInput.value = settings.udaHeader ?? false;
+  udaColumnsInput.value = settings.udaColumns ?? defaultColumns(measureInput.value);
+  udaSeparatorInput.value = settings.udaSeparator ?? ',';
+  udaSortInput.value = settings.udaSort ?? 'bib';
+}
+
+// What the menu at the top of the basic section offers: the types of discipline for a discipline, the disciplines of
+// every event for a type
+const types = ref<DisciplineType[]>([]);
+const disciplines = ref<{ event: string; discipline: string }[]>([]);
+// The settings last taken from the menu, said until the form is saved
+const applied = ref<string | null>(null);
+
+async function loadSources(): Promise<void> {
+  try {
+    if (props.forType) {
+      const response = await fetch('/api/events');
+      if (!response.ok) return;
+      const { events }: EventsResponse = await response.json();
+      disciplines.value = events.flatMap((event) => event.disciplines.map((discipline) => ({ event: event.name, discipline })));
+    } else {
+      types.value = (await loadDisciplineTypes()).types;
+    }
+  } catch {
+    // Nothing to take settings from, then
+  }
+}
+
+/** Takes the settings of the type or discipline chosen in the menu, which goes back to its prompt. */
+async function applySource(event: Event): Promise<void> {
+  const select = event.target as HTMLSelectElement;
+  const chosen = select.value;
+  select.value = '';
+  if (!chosen) return;
+  try {
+    if (props.forType) {
+      const source = disciplines.value[Number(chosen)];
+      const { settings } = await request(undefined, `/api/events/${encodeURIComponent(source.event)}/${encodeURIComponent(source.discipline)}/settings`);
+      const { start: _start, end: _end, access: _access, ...kept } = settings as DisciplineSettings;
+      applySettings(kept);
+      applied.value = t('disciplineTypes.copied', { event: source.event, discipline: source.discipline });
+    } else {
+      const type = types.value.find((other) => other.name === chosen);
+      if (!type) return;
+      applySettings(type.settings);
+      applied.value = t('disciplineTypes.applied', { type: type.name });
+    }
+    error.value = null;
+  } catch (e) {
+    error.value = t('settings.loadError', { error: errorText(e) });
+  }
+}
+
+onMounted(async () => {
+  loadSources();
+  try {
+    if (!props.forType) {
+      applySettings((await request()).settings as DisciplineSettings);
+    } else if (props.typeName != null) {
+      const type = (await loadDisciplineTypes()).types.find((other) => other.name === props.typeName);
+      if (!type) throw new Error(t('disciplineTypes.unknown', { type: props.typeName }));
+      nameInput.value = type.name;
+      applySettings(type.settings);
+    }
     savedFields.value = fields();
     loaded.value = true;
   } catch (e) {
@@ -339,6 +415,10 @@ async function save(): Promise<void> {
     error.value = t('settings.resultRowsInvalid');
     return;
   }
+  if (props.forType && !nameInput.value.trim()) {
+    error.value = t('disciplineTypes.nameMissing');
+    return;
+  }
   if (startInput.value && endInput.value && startInput.value >= endInput.value) {
     error.value = t('settings.startAfterEnd');
     return;
@@ -346,9 +426,10 @@ async function save(): Promise<void> {
   saving.value = true;
   try {
     await request({
-      method: 'PUT',
+      method: props.forType && props.typeName == null ? 'POST' : 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        name: props.forType ? nameInput.value.trim() : undefined,
         settings: {
           measure: measureInput.value,
           attempts,
@@ -374,6 +455,7 @@ async function save(): Promise<void> {
       }),
     });
     savedFields.value = fields();
+    applied.value = null;
     emit('done');
   } catch (e) {
     error.value = t('settings.saveError', { error: errorText(e) });
@@ -387,6 +469,23 @@ async function save(): Promise<void> {
   <form class="settings" @submit.prevent="save" @invalid.capture="onInvalid">
     <template v-if="loaded">
       <div v-show="section === 'basic'" data-section="basic">
+        <label v-if="forType" class="field">
+          {{ $t('disciplineTypes.name') }}
+          <input v-model="nameInput" type="text" maxlength="64" required class="name" data-testid="type-name" />
+        </label>
+        <label v-if="forType ? disciplines.length > 0 : types.length > 0" class="field source">
+          {{ forType ? $t('disciplineTypes.copyFrom') : $t('disciplineTypes.apply') }}
+          <select data-testid="settings-source" @change="applySource">
+            <option value="">{{ forType ? $t('disciplineTypes.copyPrompt') : $t('disciplineTypes.applyPrompt') }}</option>
+            <template v-if="forType">
+              <option v-for="(source, index) in disciplines" :key="index" :value="index">{{ source.event }} · {{ source.discipline }}</option>
+            </template>
+            <template v-else>
+              <option v-for="type in types" :key="type.name" :value="type.name">{{ type.name }}</option>
+            </template>
+          </select>
+        </label>
+        <p v-if="applied" class="alert hint small" role="status" data-testid="settings-applied">{{ applied }}</p>
         <fieldset class="choice">
           <legend>{{ $t('settings.measure.legend') }}</legend>
           <div class="segmented" role="radiogroup">
@@ -494,7 +593,7 @@ async function save(): Promise<void> {
         <p class="muted small">{{ $t('settings.recentRunsHint') }}</p>
       </div>
 
-      <div v-show="section === 'lock'" data-section="lock">
+      <div v-if="!forType" v-show="section === 'lock'" data-section="lock">
         <div class="period">
           <label class="field">
             {{ $t('settings.start') }}
@@ -524,8 +623,8 @@ async function save(): Promise<void> {
           v-model:columns="udaColumnsInput"
           v-model:separator="udaSeparatorInput"
           v-model:sort="udaSortInput"
-          :event="event"
-          :discipline="discipline"
+          :event="event ?? null"
+          :discipline="discipline ?? null"
           :measure="measureInput"
           :attempts="attemptsValue"
           :best="bestInput"
@@ -640,6 +739,19 @@ async function save(): Promise<void> {
   border-radius: 6px;
   background: var(--bg);
   color: var(--text-h);
+}
+.settings .name {
+  font: inherit;
+  width: 100%;
+  max-width: 24em;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+}
+.source {
+  margin-bottom: 4px;
 }
 .settings .attempts {
   font: inherit;

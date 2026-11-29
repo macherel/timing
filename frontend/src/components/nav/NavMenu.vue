@@ -25,8 +25,8 @@ const groups = computed(() => {
   const live = route.name === 'live' || (route.path === '/' && listTarget(route) === 'live');
   const race = [{ to: live ? '/?open=live' : '/', page: 'choice', current: route.path === '/' }];
   const admin = router.options.routes
-    .filter((r) => r.meta?.section === 'admin' && r.meta.page)
-    .map((r) => ({ to: { name: r.name }, page: r.meta!.page!, current: route.name === r.name }));
+    .filter((r) => r.meta?.section === 'admin' && r.meta.page && !r.meta.child)
+    .map((r) => ({ to: { name: r.name }, page: r.meta!.page!, current: route.name === r.name || (route.meta.child === true && route.path.startsWith(`${r.path}/`)) }));
   return SECTIONS.filter((key) => key !== 'admin' || !adminLocked.value)
     .map((key) => ({ key, items: key === 'race' ? race : admin }))
     .filter((group) => group.items.length > 0);

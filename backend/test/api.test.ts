@@ -140,6 +140,113 @@ describe('creating events and disciplines', () => {
     });
 });
 
+describe('types of discipline', () => {
+    const jump = { measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100, udaColumns: [{ title: '', value: '{distance}', extra: 'dropped' }] };
+
+    it('adds, lists, changes, renames and removes a type, kept in discipline-types.yaml', async () => {
+        expect(await call('GET', '/discipline-types')).toEqual({ status: 200, body: { types: [], problems: [] } });
+
+        // The period and access belong to each event: left out
+        const created = await call('POST', '/discipline-types', { name: ' Long jump ', settings: { ...jump, start: '2026-11-05T07:00Z', access: 'locked' } });
+        expect(created.status).toBe(201);
+        expect(created.body.type).toEqual({
+            name: 'Long jump',
+            settings: {
+                measure: 'distance',
+                attempts: 12,
+                attemptsPerDistance: 3,
+                minDistance: 100,
+                allowDistanceChange: false,
+                best: 'shortest',
+                precision: 'hundredth',
+                rounding: 'up',
+                recentRuns: 3,
+                resultRows: 5,
+                trigger: 'gates',
+                triggerKey: 'Space',
+                udaHeader: false,
+                udaColumns: [{ title: '', value: '{distance}' }],
+                udaSeparator: ',',
+                udaSort: 'bib',
+            },
+        });
+        expect(readFile('discipline-types.yaml')).toContain('- name: Long jump');
+        expect(readFile('discipline-types.yaml')).not.toMatch(/(start|end|access|extra):/);
+        expect((await call('POST', '/discipline-types', { name: 'Slow race', settings: { best: 'longest' } })).status).toBe(201);
+        expect((await call('GET', '/discipline-types')).body.types.map((type: any) => type.name)).toEqual(['Long jump', 'Slow race']);
+
+        const changed = await call('PUT', '/discipline-types/long%20JUMP', { name: 'Jump', settings: { ...jump, attempts: 6 } });
+        expect(changed).toMatchObject({ status: 200, body: { type: { name: 'Jump', settings: { attempts: 6 } } } });
+        expect((await call('GET', '/discipline-types')).body.types.map((type: any) => type.name)).toEqual(['Jump', 'Slow race']);
+
+        expect(await call('DELETE', '/discipline-types/Jump')).toEqual({ status: 200, body: {} });
+        expect((await call('GET', '/discipline-types')).body.types.map((type: any) => type.name)).toEqual(['Slow race']);
+    });
+
+    it('refuses a name taken or missing, invalid settings, and unknown types', async () => {
+        await call('POST', '/discipline-types', { name: 'Jump', settings: jump });
+        await call('POST', '/discipline-types', { name: 'Race', settings: {} });
+        expect(await call('POST', '/discipline-types', { name: 'jump', settings: {} })).toEqual({
+            status: 409,
+            body: { problems: ['The type of discipline Jump already exists.'] },
+        });
+        expect((await call('PUT', '/discipline-types/Race', { name: 'JUMP', settings: {} })).status).toBe(409);
+        // Its own name, in another case
+        expect((await call('PUT', '/discipline-types/Race', { name: 'RACE', settings: {} })).status).toBe(200);
+        for (const name of [undefined, '', '  ', 'a\nb', 'x'.repeat(65)]) {
+            expect((await call('POST', '/discipline-types', { name, settings: {} })).status, String(name)).toBe(422);
+        }
+        expect((await call('POST', '/discipline-types', { name: 'Other' })).status).toBe(422);
+        expect((await call('POST', '/discipline-types', { name: 'Other', settings: { attempts: 0 } })).status).toBe(422);
+        expect((await call('PUT', '/discipline-types/nope', { name: 'nope', settings: {} })).status).toBe(404);
+        expect((await call('DELETE', '/discipline-types/nope')).status).toBe(404);
+    });
+
+    it('lists the problems of the file, and does not write over a file it cannot read', async () => {
+        writeFiles({ 'discipline-types.yaml': 'types:\n  - name: A\n    attempts: 0\n    start: 2026-11-05T07:00Z\n  - measure: time\n  - name: a\n' });
+        expect((await call('GET', '/discipline-types')).body).toEqual({
+            types: [{ name: 'A', settings: expect.objectContaining({ attempts: null }) }],
+            problems: [
+                'discipline-types.yaml, A: attempts must be a whole number from 1 (attempts are unlimited)',
+                'discipline-types.yaml: type 2 has no name and is ignored',
+                'discipline-types.yaml: type "a" is written twice, the second one is ignored',
+            ],
+        });
+
+        writeFiles({ 'discipline-types.yaml': 'types: [' });
+        const { body } = await call('GET', '/discipline-types');
+        expect(body.types).toEqual([]);
+        expect(body.problems).toHaveLength(1);
+        expect((await call('POST', '/discipline-types', { name: 'B', settings: {} })).status).toBe(409);
+        expect(readFile('discipline-types.yaml')).toBe('types: [');
+    });
+
+    it('gives a new discipline the settings of a type, without a period', async () => {
+        await call('POST', '/discipline-types', { name: 'Jump', settings: jump });
+        expect(await call('POST', '/events/CFM26/disciplines', { name: 'Long jump', type: 'jump' })).toEqual({
+            status: 201,
+            body: { event: 'CFM26', discipline: 'Long jump' },
+        });
+        expect((await call('GET', '/events/CFM26/Long%20jump/settings')).body.settings).toMatchObject({
+            measure: 'distance',
+            attempts: 12,
+            attemptsPerDistance: 3,
+            minDistance: 100,
+            udaColumns: [{ title: '', value: '{distance}' }],
+            start: null,
+            end: null,
+            access: 'auto',
+        });
+
+        expect(await call('POST', '/events/CFM26/disciplines', { name: 'Other', type: 'nope' })).toEqual({
+            status: 422,
+            body: { problems: ['Unknown type of discipline.'] },
+        });
+        expect((await call('POST', '/events/CFM26/disciplines', { name: 'Other', type: 3 })).status).toBe(400);
+        expect((await call('GET', '/events')).body.events).toContainEqual({ name: 'CFM26', disciplines: ['100m', 'Long jump'] });
+    });
+});
+
 describe('files of a discipline', () => {
     async function upload(file: string, content: string): Promise<{ status: number; body: any }> {
         const response = await fetch(`${base}/events/CFM26/100m/files/${encodeURIComponent(file)}`, {

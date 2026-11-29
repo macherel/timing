@@ -389,6 +389,15 @@ export interface DisciplineSettings {
 
 export type Measure = 'time' | 'distance';
 
+/** The settings of a type of discipline: those of a discipline but its period and access, which belong to each event. */
+export type DisciplineTypeSettings = Omit<DisciplineSettings, 'start' | 'end' | 'access'>;
+
+/** GET /api/discipline-types: named settings to give a discipline (a copy). */
+export interface DisciplineType {
+  name: string;
+  settings: DisciplineTypeSettings;
+}
+
 /** GET /api/uda-formats: the UDA export settings of a discipline, with its measure (the last saved first). */
 export interface UdaFormat {
   event: string;

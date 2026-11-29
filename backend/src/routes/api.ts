@@ -15,16 +15,16 @@ import {
     createDiscipline,
     createEvent,
     CreateError,
-    DEFAULT_SETTINGS,
     disciplineDir,
     listEvents,
     listUdaFormats,
     loadDisciplineSettings,
     loadParticipants,
+    normalizeDisciplineSettings,
     saveDisciplineSettings,
-    toDateTime,
     validateDisciplineSettings,
 } from '../services/eventService.js';
+import { deleteDisciplineType, DisciplineTypeError, findDisciplineType, loadDisciplineTypes, saveDisciplineType } from '../services/disciplineTypes.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
 import {
     backupFile,
@@ -129,8 +129,19 @@ router.post('/events/:event/disciplines', async (req: Request, res: Response) =>
         return;
     }
     const event = String(req.params.event);
+    // The type of discipline whose settings it takes, by name
+    const typeName = req.body.type ?? null;
+    if (typeName !== null && typeof typeName !== 'string') {
+        res.status(400).json({ problems: ['type must be a string or null.'] });
+        return;
+    }
+    const type = typeName === null ? null : await findDisciplineType(typeName);
+    if (typeName !== null && !type) {
+        res.status(422).json({ problems: ['Unknown type of discipline.'] });
+        return;
+    }
     try {
-        const discipline = await createDiscipline(event, req.body.name);
+        const discipline = await createDiscipline(event, req.body.name, type?.settings);
         broadcastToUI({ type: 'EVENTS_UPDATE' });
         notifyLocalChange(event, discipline);
         res.status(201).json({ event, discipline });
@@ -242,29 +253,7 @@ router.put('/events/:event/:discipline/settings', async (req: Request, res: Resp
         res.status(422).json({ problems });
         return;
     }
-    const { measure, attempts, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns = null, udaSeparator, udaSort } = req.body.settings;
-    await saveDisciplineSettings(dir, {
-        measure: measure ?? DEFAULT_SETTINGS.measure,
-        attempts,
-        attemptsPerDistance,
-        minDistance,
-        allowDistanceChange: allowDistanceChange ?? DEFAULT_SETTINGS.allowDistanceChange,
-        start: start ? toDateTime(start, 'start') : null,
-        end: end ? toDateTime(end, 'end') : null,
-        access: access ?? DEFAULT_SETTINGS.access,
-        best: best ?? DEFAULT_SETTINGS.best,
-        precision: precision ?? DEFAULT_SETTINGS.precision,
-        rounding: rounding ?? DEFAULT_SETTINGS.rounding,
-        recentRuns: recentRuns ?? DEFAULT_SETTINGS.recentRuns,
-        resultRows: resultRows ?? DEFAULT_SETTINGS.resultRows,
-        trigger: trigger ?? DEFAULT_SETTINGS.trigger,
-        triggerKey: triggerKey ?? DEFAULT_SETTINGS.triggerKey,
-        udaHeader: udaHeader ?? DEFAULT_SETTINGS.udaHeader,
-        // Their title and value only
-        udaColumns: udaColumns && udaColumns.map(({ title, value }: { title: string; value: string }) => ({ title, value })),
-        udaSeparator: udaSeparator ?? DEFAULT_SETTINGS.udaSeparator,
-        udaSort: udaSort ?? DEFAULT_SETTINGS.udaSort,
-    });
+    await saveDisciplineSettings(dir, normalizeDisciplineSettings(req.body.settings));
     // The best result of each participant and its time may have changed (shortest or longest, precision, rounding)
     await writeUdaResults(event, discipline);
     const saved = await loadDisciplineSettings(dir);
@@ -276,6 +265,47 @@ router.put('/events/:event/:discipline/settings', async (req: Request, res: Resp
 // Settings page of a discipline: the UDA export settings of every discipline, the last saved first, to copy one
 router.get('/uda-formats', async (_req: Request, res: Response) => {
     res.json({ formats: await listUdaFormats() });
+});
+
+// Types of discipline page, settings page of a discipline and home page: the types of discipline, with the problems
+// found in their file
+router.get('/discipline-types', async (_req: Request, res: Response) => {
+    const { types, problems } = await loadDisciplineTypes();
+    res.json({ types, problems });
+});
+
+/** Sends why a type of discipline cannot be saved or removed, or passes on another error. */
+function sendTypeError(res: Response, error: unknown): void {
+    if (!(error instanceof DisciplineTypeError)) throw error;
+    res.status(error.status).json({ problems: [error.message] });
+}
+
+// Types of discipline page: adds a type
+router.post('/discipline-types', async (req: Request, res: Response) => {
+    try {
+        res.status(201).json({ type: await saveDisciplineType(null, req.body?.name, req.body?.settings) });
+    } catch (error) {
+        sendTypeError(res, error);
+    }
+});
+
+// Types of discipline page: changes a type, its name too
+router.put('/discipline-types/:name', async (req: Request, res: Response) => {
+    try {
+        res.json({ type: await saveDisciplineType(String(req.params.name), req.body?.name, req.body?.settings) });
+    } catch (error) {
+        sendTypeError(res, error);
+    }
+});
+
+// Types of discipline page: removes a type (the disciplines that took its settings keep them)
+router.delete('/discipline-types/:name', async (req: Request, res: Response) => {
+    try {
+        await deleteDisciplineType(String(req.params.name));
+        res.json({});
+    } catch (error) {
+        sendTypeError(res, error);
+    }
 });
 
 // Settings page of a discipline: its UDA export with the settings being edited (not saved), and their problems

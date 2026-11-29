@@ -1,0 +1,135 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import DisciplineSettingsForm from '../src/components/discipline/DisciplineSettingsForm.vue';
+import NewNameForm from '../src/components/choice/NewNameForm.vue';
+import type { DisciplineSettings, DisciplineType } from '../src/types';
+import { mountWithI18n } from './mount';
+
+const SETTINGS: DisciplineSettings = {
+  measure: 'time',
+  attempts: 3,
+  attemptsPerDistance: null,
+  minDistance: null,
+  allowDistanceChange: false,
+  start: '2026-11-05T07:00Z',
+  end: null,
+  access: 'open',
+  best: 'shortest',
+  precision: 'hundredth',
+  rounding: 'up',
+  recentRuns: 3,
+  resultRows: 5,
+  trigger: 'gates',
+  triggerKey: 'Space',
+  udaHeader: false,
+  udaColumns: null,
+  udaSeparator: ',',
+  udaSort: 'bib',
+};
+const { start: _start, end: _end, access: _access, ...JUMP_BASE } = SETTINGS;
+const JUMP: DisciplineType = { name: 'Long jump', settings: { ...JUMP_BASE, measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100 } };
+
+/** Answers the API calls of the form; the requests sent are kept. */
+function stubApi(): { method: string; url: string; body: any }[] {
+  const sent: { method: string; url: string; body: any }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      sent.push({ method, url, body });
+      const answer = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+      if (url === '/api/discipline-types' && method === 'GET') return answer({ types: [JUMP], problems: [] });
+      if (url.startsWith('/api/discipline-types')) return answer({ type: { name: body.name, settings: body.settings } }, method === 'POST' ? 201 : 200);
+      if (url === '/api/events') return answer({ workDir: '/w', events: [{ name: 'CFM26', disciplines: ['100m'] }] });
+      if (url.endsWith('/settings')) return answer({ settings: method === 'PUT' ? body.settings : SETTINGS, problems: [] });
+      if (url === '/api/uda-formats') return answer({ formats: [] });
+      if (url.endsWith('/uda-preview')) return answer({ text: '', problems: [] });
+      return answer({}, 404);
+    }),
+  );
+  return sent;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('DisciplineSettingsForm with the types of discipline', () => {
+  it('applies a type to a discipline, but its period and access, and saves it with them', async () => {
+    const sent = stubApi();
+    const wrapper = mountWithI18n(DisciplineSettingsForm, { props: { event: 'CFM26', discipline: '100m', section: 'basic' } });
+    await flushPromises();
+    const select = wrapper.get('[data-testid="settings-source"]');
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['Choose a discipline type…', 'Long jump']);
+
+    await select.setValue('Long jump');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="settings-applied"]').text()).toContain('Long jump');
+    expect((wrapper.get('[data-testid="min-distance"]').element as HTMLInputElement).value).toBe('100');
+    expect(wrapper.vm.dirty).toBe(true);
+
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    const saved = sent.find((request) => request.method === 'PUT');
+    expect(saved?.url).toBe('/api/events/CFM26/100m/settings');
+    expect(saved?.body.settings).toMatchObject({ measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100, start: '2026-11-05T07:00Z', access: 'open' });
+  });
+
+  it('creates a type from the settings of a discipline, with a name and no lock section', async () => {
+    const sent = stubApi();
+    const wrapper = mountWithI18n(DisciplineSettingsForm, { props: { forType: true, typeName: null, section: 'basic' } });
+    await flushPromises();
+    expect(wrapper.find('[data-section="lock"]').exists()).toBe(false);
+    const select = wrapper.get('[data-testid="settings-source"]');
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['Choose a discipline…', 'CFM26 · 100m']);
+    await select.setValue('0');
+    await flushPromises();
+
+    // A name first
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(sent.some((request) => request.method === 'POST')).toBe(false);
+
+    await wrapper.get('[data-testid="type-name"]').setValue(' Sprint ');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    const created = sent.find((request) => request.method === 'POST');
+    expect(created?.url).toBe('/api/discipline-types');
+    expect(created?.body).toMatchObject({ name: 'Sprint', settings: { measure: 'time', attempts: 3 } });
+    expect(wrapper.emitted('done')).toHaveLength(1);
+  });
+
+  it('changes a type under its name', async () => {
+    const sent = stubApi();
+    const wrapper = mountWithI18n(DisciplineSettingsForm, { props: { forType: true, typeName: 'Long jump', section: 'basic' } });
+    await flushPromises();
+    expect((wrapper.get('[data-testid="type-name"]').element as HTMLInputElement).value).toBe('Long jump');
+    expect(wrapper.vm.dirty).toBe(false);
+    await wrapper.get('[data-testid="attempts-per-distance"]').setValue('4');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    const saved = sent.find((request) => request.method === 'PUT');
+    expect(saved?.url).toBe('/api/discipline-types/Long%20jump');
+    expect(saved?.body).toMatchObject({ name: 'Long jump', settings: { measure: 'distance', attemptsPerDistance: 4 } });
+  });
+});
+
+describe('NewNameForm', () => {
+  it('creates with the choice made in its menu, or none', async () => {
+    const create = vi.fn(async () => null);
+    const wrapper = mountWithI18n(NewNameForm, {
+      props: { label: '+ New', fieldLabel: 'Name', create, choices: ['Long jump'], choiceLabel: 'Type', noChoice: 'No type', initiallyOpen: true },
+    });
+    await flushPromises();
+    await wrapper.get('input').setValue('Jump');
+    await wrapper.get('[data-testid="new-name-choice"]').setValue('Long jump');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenLastCalledWith('Jump', 'Long jump');
+
+    await wrapper.get('button').trigger('click');
+    await wrapper.get('input').setValue('Other');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenLastCalledWith('Other', null);
+  });
+});

@@ -417,16 +417,17 @@ export async function listUdaFormats(): Promise<UdaFormat[]> {
 
 /**
  * Creates the folder of a discipline in an event (the name is trimmed), with its settings file: the sync copies files
- * only, so the discipline appears on the synced computers too. Its UDA export has the format of the last discipline
- * saved that measures a time, as it does. Throws a CreateError when it cannot be created.
+ * only, so the discipline appears on the synced computers too. Its settings are those of a type of discipline when one
+ * is given (the period and access are the default ones), or else the default ones with the UDA export format of the
+ * last discipline saved that measures a time, as it does. Throws a CreateError when it cannot be created.
  */
-export async function createDiscipline(event: string, name: string): Promise<string> {
+export async function createDiscipline(event: string, name: string, type?: Partial<DisciplineSettings>): Promise<string> {
     if (!(await subdirectories(WORK_DIR)).includes(event)) throw new CreateError(404, 'Unknown event.');
     const discipline = name.trim();
-    const last = (await listUdaFormats()).find((format) => format.measure === DEFAULT_SETTINGS.measure);
+    const last = type ? undefined : (await listUdaFormats()).find((format) => format.measure === DEFAULT_SETTINGS.measure);
     const dir = await createFolder(path.join(WORK_DIR, event), discipline, 'discipline');
     const format = last ? Object.fromEntries(UDA_SETTINGS.map((key) => [key, last[key]])) : {};
-    await saveDisciplineSettings(dir, { ...DEFAULT_SETTINGS, ...format });
+    await saveDisciplineSettings(dir, { ...DEFAULT_SETTINGS, ...format, ...type, start: null, end: null, access: DEFAULT_SETTINGS.access });
     log.info(`Discipline ${event}/${discipline} created.`);
     return discipline;
 }
@@ -650,75 +651,84 @@ export async function loadDisciplineSettings(dir: string): Promise<{ settings: D
         problems.push(`${SETTINGS_FILE}: settings must be written as "name: value" lines`);
         return { settings, problems };
     }
+    return parseDisciplineSettings(parsed, SETTINGS_FILE);
+}
 
+/**
+ * The settings written as "name: value" in a YAML file (`source` names it in the problems): the default ones but those
+ * set. A wrong setting is ignored (its default is used) and listed in `problems`.
+ */
+export function parseDisciplineSettings(parsed: Record<string, unknown>, source: string): { settings: DisciplineSettings; problems: string[] } {
+    const settings: DisciplineSettings = { ...DEFAULT_SETTINGS };
+    const problems: string[] = [];
     for (const [key, value] of Object.entries(parsed)) {
         if (key === 'measure') {
             if (MEASURE_VALUES.includes(value as Measure)) settings.measure = value as Measure;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: measure must be time or distance (the runs are timed)`);
+            else if (value !== null) problems.push(`${source}: measure must be time or distance (the runs are timed)`);
         } else if (key === 'attempts') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.attempts = value as number;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: attempts must be a whole number from 1 (attempts are unlimited)`);
+            else if (value !== null) problems.push(`${source}: attempts must be a whole number from 1 (attempts are unlimited)`);
         } else if (key === 'attemptsPerDistance') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.attemptsPerDistance = value as number;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: attemptsPerDistance must be a whole number from 1 (attempts per distance are unlimited)`);
+            else if (value !== null) problems.push(`${source}: attemptsPerDistance must be a whole number from 1 (attempts per distance are unlimited)`);
         } else if (key === 'minDistance') {
             if (isDistanceCm(value)) settings.minDistance = value;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: minDistance must be a whole number of centimetres from 1 to 99999 (no minimum distance)`);
+            else if (value !== null) problems.push(`${source}: minDistance must be a whole number of centimetres from 1 to 99999 (no minimum distance)`);
         } else if (key === 'allowDistanceChange') {
             if (typeof value === 'boolean') settings.allowDistanceChange = value;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: allowDistanceChange must be true or false (a distance started must be validated first)`);
+            else if (value !== null) problems.push(`${source}: allowDistanceChange must be true or false (a distance started must be validated first)`);
         } else if (key === 'access') {
             if (ACCESS_VALUES.includes(value as Access)) settings.access = value as Access;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: access must be auto, open or locked (it is ignored)`);
+            else if (value !== null) problems.push(`${source}: access must be auto, open or locked (it is ignored)`);
         } else if (key === 'best') {
             if (BEST_VALUES.includes(value as Best)) settings.best = value as Best;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: best must be shortest or longest (the shortest time is the best)`);
+            else if (value !== null) problems.push(`${source}: best must be shortest or longest (the shortest time is the best)`);
         } else if (key === 'precision') {
             if (PRECISION_VALUES.includes(value as Precision)) settings.precision = value as Precision;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: precision must be second, tenth, hundredth or thousandth (times are in hundredths)`);
+            else if (value !== null) problems.push(`${source}: precision must be second, tenth, hundredth or thousandth (times are in hundredths)`);
         } else if (key === 'rounding') {
             if (ROUNDING_VALUES.includes(value as Rounding)) settings.rounding = value as Rounding;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: rounding must be truncate, nearest or up (times are rounded up)`);
+            else if (value !== null) problems.push(`${source}: rounding must be truncate, nearest or up (times are rounded up)`);
         } else if (key === 'trigger') {
             if (TRIGGER_VALUES.includes(value as Trigger)) settings.trigger = value as Trigger;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: trigger must be gates or keyboard (the runs are timed by the gates)`);
+            else if (value !== null) problems.push(`${source}: trigger must be gates or keyboard (the runs are timed by the gates)`);
         } else if (key === 'triggerKey') {
             if (isKeyCode(value)) settings.triggerKey = value;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: triggerKey must be the code of a key, such as Space or Enter (the space bar is used)`);
+            else if (value !== null) problems.push(`${source}: triggerKey must be the code of a key, such as Space or Enter (the space bar is used)`);
         } else if (key === 'recentRuns') {
             if (Number.isInteger(value) && (value as number) >= 0) settings.recentRuns = value as number;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: recentRuns must be a whole number from 0 (the last 3 runs are shown)`);
+            else if (value !== null) problems.push(`${source}: recentRuns must be a whole number from 0 (the last 3 runs are shown)`);
         } else if (key === 'resultRows') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.resultRows = value as number;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: resultRows must be a whole number from 1 (5 runs are shown at once)`);
+            else if (value !== null) problems.push(`${source}: resultRows must be a whole number from 1 (5 runs are shown at once)`);
         } else if (key === 'udaHeader') {
             if (typeof value === 'boolean') settings.udaHeader = value;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: udaHeader must be true or false (no header line is written)`);
+            else if (value !== null) problems.push(`${source}: udaHeader must be true or false (no header line is written)`);
         } else if (key === 'udaColumns') {
             const columnProblems = value === null ? [] : udaColumnsProblems(value);
-            if (columnProblems.length > 0) problems.push(`${SETTINGS_FILE}: udaColumns ${columnProblems.join('; ')} (the UDA import format is written)`);
+            if (columnProblems.length > 0) problems.push(`${source}: udaColumns ${columnProblems.join('; ')} (the UDA import format is written)`);
             else if (value !== null) settings.udaColumns = (value as UdaColumn[]).map(({ title, value }) => ({ title, value }));
         } else if (key === 'udaSeparator') {
             if (isSeparator(value)) settings.udaSeparator = value;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: udaSeparator must be 1 to 5 characters, without line break nor brace (a comma is used)`);
+            else if (value !== null) problems.push(`${source}: udaSeparator must be 1 to 5 characters, without line break nor brace (a comma is used)`);
         } else if (key === 'udaSort') {
             const problem = value === null ? null : udaSortProblem(value);
-            if (problem) problems.push(`${SETTINGS_FILE}: udaSort ${problem} (the lines are sorted by bib)`);
+            if (problem) problems.push(`${source}: udaSort ${problem} (the lines are sorted by bib)`);
             else if (value !== null) settings.udaSort = value as string;
         } else if (key === 'locked') {
             // Older setting, replaced by access: locked
             if (value === true && parsed.access === undefined) settings.access = 'locked';
-            else if (typeof value !== 'boolean' && value !== null) problems.push(`${SETTINGS_FILE}: locked must be true or false (it is ignored)`);
+            else if (typeof value !== 'boolean' && value !== null) problems.push(`${source}: locked must be true or false (it is ignored)`);
         } else if (key === 'start' || key === 'end') {
             const dateTime = toDateTime(value, key);
             if (dateTime) settings[key] = dateTime;
-            else if (value !== null) problems.push(`${SETTINGS_FILE}: ${key} must be an ISO 8601 date-time such as 2026-11-05T07:00Z (it is ignored)`);
+            else if (value !== null) problems.push(`${source}: ${key} must be an ISO 8601 date-time such as 2026-11-05T07:00Z (it is ignored)`);
         } else {
-            problems.push(`${SETTINGS_FILE}: unknown setting "${key}" is ignored`);
+            problems.push(`${source}: unknown setting "${key}" is ignored`);
         }
     }
     if (settings.start && settings.end && !isBefore(settings.start, settings.end)) {
-        problems.push(`${SETTINGS_FILE}: start (${showDateTime(settings.start)}) is not before end (${showDateTime(settings.end)}), both are ignored`);
+        problems.push(`${source}: start (${showDateTime(settings.start)}) is not before end (${showDateTime(settings.end)}), both are ignored`);
         settings.start = null;
         settings.end = null;
     }
@@ -847,6 +857,35 @@ export function validateDisciplineSettings(settings: any): string[] {
     const sortProblem = udaSortProblem(udaSort);
     if (sortProblem) problems.push(`udaSort ${sortProblem}`);
     return problems;
+}
+
+/**
+ * Settings sent by a page, once valid (see validateDisciplineSettings): the default ones for those not sent, the
+ * period in UTC, the columns of the UDA export with their title and value only.
+ */
+export function normalizeDisciplineSettings(input: any): DisciplineSettings {
+    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    return {
+        measure: measure ?? DEFAULT_SETTINGS.measure,
+        attempts,
+        attemptsPerDistance,
+        minDistance,
+        allowDistanceChange: allowDistanceChange ?? DEFAULT_SETTINGS.allowDistanceChange,
+        start: start ? toDateTime(start, 'start') : null,
+        end: end ? toDateTime(end, 'end') : null,
+        access: access ?? DEFAULT_SETTINGS.access,
+        best: best ?? DEFAULT_SETTINGS.best,
+        precision: precision ?? DEFAULT_SETTINGS.precision,
+        rounding: rounding ?? DEFAULT_SETTINGS.rounding,
+        recentRuns: recentRuns ?? DEFAULT_SETTINGS.recentRuns,
+        resultRows: resultRows ?? DEFAULT_SETTINGS.resultRows,
+        trigger: trigger ?? DEFAULT_SETTINGS.trigger,
+        triggerKey: triggerKey ?? DEFAULT_SETTINGS.triggerKey,
+        udaHeader: udaHeader ?? DEFAULT_SETTINGS.udaHeader,
+        udaColumns: udaColumns && udaColumns.map(({ title, value }: UdaColumn) => ({ title, value })),
+        udaSeparator: udaSeparator ?? DEFAULT_SETTINGS.udaSeparator,
+        udaSort: udaSort ?? DEFAULT_SETTINGS.udaSort,
+    };
 }
 
 /**

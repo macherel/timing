@@ -10,10 +10,11 @@ import { defaultColumns, exportOf, isCustom, isDefault, loadUdaFormats, MAX_UDA_
  * removed and moved, or copied from another discipline,
  * its separator and the order of its lines, with a preview of the export of the results of the moment made by the
  * server with these settings, not saved yet, and a reminder of the template syntax.
+ * Without discipline (for a type of discipline), the preview is made with the results of a discipline chosen beside it.
  */
 const props = defineProps<{
-  event: string;
-  discipline: string;
+  event: string | null;
+  discipline: string | null;
   // The settings being edited that change the export
   measure: Measure;
   attempts: number | null;
@@ -58,6 +59,9 @@ const formatKey = (format: UdaFormat) => `${format.event}\n${format.discipline}`
 onMounted(async () => {
   try {
     formats.value = await loadUdaFormats();
+    // The preview of a type shows the results of the last discipline saved that measures the same, at first
+    const first = formats.value.find((format) => format.measure === props.measure) ?? formats.value[0];
+    if (first && !previewChoice.value) previewChoice.value = formatKey(first);
   } catch {
     // Nothing to copy from, then
   }
@@ -157,9 +161,21 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let previewRequest = 0;
 const PREVIEW_DELAY_MS = 300;
 
+// Without discipline: the one whose results the preview shows, chosen among those that have settings (the last saved
+// that measures the same first)
+const previewChoice = ref('');
+const previewOptions = computed(() => [...formats.value].sort((a, b) => Number(b.measure === props.measure) - Number(a.measure === props.measure)));
+const previewTarget = computed(() => {
+  if (props.event !== null && props.discipline !== null) return { event: props.event, discipline: props.discipline };
+  const chosen = formats.value.find((format) => formatKey(format) === previewChoice.value) ?? previewOptions.value[0];
+  return chosen ? { event: chosen.event, discipline: chosen.discipline } : null;
+});
+
 async function preview(): Promise<void> {
   const request = ++previewRequest;
-  const path = `/api/events/${encodeURIComponent(props.event)}/${encodeURIComponent(props.discipline)}/uda-preview`;
+  const target = previewTarget.value;
+  if (!target) return;
+  const path = `/api/events/${encodeURIComponent(target.event)}/${encodeURIComponent(target.discipline)}/uda-preview`;
   try {
     const response = await fetch(path, {
       method: 'POST',
@@ -190,7 +206,7 @@ async function preview(): Promise<void> {
 }
 
 watch(
-  () => [header.value, columns.value, separator.value, sort.value, props.measure, props.attempts, props.best, props.precision, props.rounding, props.event, props.discipline],
+  () => [header.value, columns.value, separator.value, sort.value, props.measure, props.attempts, props.best, props.precision, props.rounding, previewTarget.value?.event, previewTarget.value?.discipline],
   () => {
     clearTimeout(timer);
     timer = setTimeout(preview, PREVIEW_DELAY_MS);
@@ -311,6 +327,12 @@ const visible = (text: string) => text.replace(/\t/g, '→');
   <p class="muted small">{{ $t('settings.uda.sortHint') }}</p>
 
   <h4>{{ $t('settings.uda.preview') }}</h4>
+  <label v-if="event === null && previewOptions.length > 0" class="field">
+    {{ $t('settings.uda.previewWith') }}
+    <select v-model="previewChoice" data-testid="uda-preview-with">
+      <option v-for="format in previewOptions" :key="formatKey(format)" :value="formatKey(format)">{{ format.event }} · {{ format.discipline }}</option>
+    </select>
+  </label>
   <p v-if="previewError" class="alert error">{{ previewError }}</p>
   <ul v-if="previewProblems.length > 0" class="alert error problems" data-testid="uda-problems">
     <li v-for="problem in previewProblems.slice(0, 5)" :key="problem">{{ problem }}</li>
