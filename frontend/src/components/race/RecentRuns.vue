@@ -1,23 +1,23 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import type { DisciplineSettings, Measure, RunResult, RunStatus } from '../../types';
+import type { EventSettings, Measure, RunResult, RunStatus } from '../../types';
 import { formatTime, formatValue } from '../../format';
 import { valueOf } from '../../race/results';
 
 /**
- * The last runs of the discipline timed on the line, as read from the results file (its computer and line columns).
+ * The last runs of the event timed on the line, as read from the results file (its computer and line columns).
  * Read only: the status of a run is changed in the results of its participant, who is selected by a click on their
  * bib or name.
  */
 const props = defineProps<{
   // The latest first, at most `count`
   results: RunResult[];
-  // How many runs are shown: those the discipline settings ask for, unless changed for now from the title
+  // How many runs are shown: those the event settings ask for, unless changed for now from the title
   count: number;
-  // How many runs the discipline settings ask for, when it differs from `count`: the title offers to go back to it
+  // How many runs the event settings ask for, when it differs from `count`: the title offers to go back to it
   settingsCount?: number;
-  // Unit of the times, from the discipline settings
-  precision: DisciplineSettings['precision'];
+  // Unit of the times, from the event settings
+  precision: EventSettings['precision'];
   // What a run measures: a time (by default) or a distance
   measure?: Measure;
   // Bibs of the participants that can be selected (those of the participant files); none while a run is in progress
@@ -26,7 +26,7 @@ const props = defineProps<{
 
 defineEmits<{
   select: [bib: string];
-  // For now only: the settings of the discipline are not changed
+  // For now only: the settings of the event are not changed
   resize: [count: number];
 }>();
 

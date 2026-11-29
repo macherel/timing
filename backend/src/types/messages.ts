@@ -11,7 +11,7 @@ export interface RaceUpdateMessage {
     timestamp: string;  // Temporal.Instant as ISO 8601, nanosecond precision
 }
 
-/** Participant of a run, as listed in the discipline's CSV files. */
+/** Participant of a run, as listed in the event's CSV files. */
 export interface RunParticipant {
     bib: string;
     name: string;
@@ -20,13 +20,13 @@ export interface RunParticipant {
 
 /**
  * The timed run of a line: idle, ready (waiting for a start crossing) or running (waiting for a finish crossing).
- * In a discipline that measures a distance, the participant is ready with the distance typed by the operator
+ * In an event that measures a distance, the participant is ready with the distance typed by the operator
  * (`distanceCm`, in centimetres), until the operator says whether it is valid: there is no running state.
  */
 export type RunState =
     | { status: 'idle' }
-    | { status: 'ready'; event: string; discipline: string; participant: RunParticipant; distanceCm?: number }
-    | { status: 'running'; event: string; discipline: string; participant: RunParticipant; startedAt: string };
+    | { status: 'ready'; competition: string; event: string; participant: RunParticipant; distanceCm?: number }
+    | { status: 'running'; competition: string; event: string; participant: RunParticipant; startedAt: string };
 
 /**
  * Status of a saved run. Only `ok` runs count:
@@ -41,8 +41,8 @@ export interface RunResult {
     name: string;
     start: string;          // Temporal.Instant as ISO 8601
     finish: string | null;  // null when the run was ended before the finish (invalidated or disqualified)
-    timeMs: number | null;  // Finish - start in milliseconds, with the precision and rounding of the discipline settings. null when the run was ended before the finish (invalidated or disqualified), and in a discipline that measures a distance
-    distanceCm: number | null; // The distance typed by the operator in centimetres. null in a discipline that measures a time
+    timeMs: number | null;  // Finish - start in milliseconds, with the precision and rounding of the event settings. null when the run was ended before the finish (invalidated or disqualified), and in an event that measures a distance
+    distanceCm: number | null; // The distance typed by the operator in centimetres. null in an event that measures a time
     status: RunStatus;
     computer: string | null; // The computer that timed the run, null for a run saved before this was recorded
     line: string | null;     // The line of that computer that timed the run, null for a run saved before this was recorded
@@ -50,8 +50,8 @@ export interface RunResult {
 
 /** The last run a line ended, shown on the live pages until the next participant is ready on it. */
 export interface LastResult {
+    competition: string;
     event: string;
-    discipline: string;
     result: RunResult;
     endedAt: string;
 }
@@ -64,7 +64,7 @@ export interface LineRun {
     // Whether the line is enabled and the app listens to the devices of its start and finish (always for an enabled
     // line with simulated gates, and for the manual line)
     ready: boolean;
-    // Whether it is the manual line, that times the disciplines timed by hand, with the space bar of the race page
+    // Whether it is the manual line, that times the events timed by hand, with the space bar of the race page
     manual: boolean;
     run: RunState;
     lastResult: LastResult | null;
@@ -87,55 +87,55 @@ export interface LinesUpdateMessage {
 export interface RunResultMessage {
     type: 'RUN_RESULT';
     line: string;
+    competition: string;
     event: string;
-    discipline: string;
     result: RunResult;
 }
 
 /** Sent to every frontend client when the status of a saved result changes. */
 export interface ResultUpdateMessage {
     type: 'RESULT_UPDATE';
+    competition: string;
     event: string;
-    discipline: string;
     result: RunResult;
 }
 
 /**
  * Every message the backend pushes over the WebSocket.
  */
-/** Sent to every frontend client when the settings of a discipline are saved from the race page. */
+/** Sent to every frontend client when the settings of an event are saved from the race page. */
 export interface SettingsUpdateMessage {
     type: 'SETTINGS_UPDATE';
+    competition: string;
     event: string;
-    discipline: string;
     settings: { measure: 'time' | 'distance'; attempts: number | null; attemptsPerDistance: number | null; minDistance: number | null; allowDistanceChange: boolean; start: string | null; end: string | null; access: 'auto' | 'open' | 'locked'; best: 'shortest' | 'longest';
         precision: 'second' | 'tenth' | 'hundredth' | 'thousandth'; rounding: 'truncate' | 'nearest' | 'up'; recentRuns: number; resultRows: number;
         trigger: 'gates' | 'keyboard'; triggerKey: string; udaHeader: boolean; udaColumns: { title: string; value: string }[] | null; udaSeparator: string; udaSort: string };
 }
 
-/** Sent to every frontend client when files of a discipline were changed by the sync with another computer, or uploaded. */
+/** Sent to every frontend client when files of an event were changed by the sync with another computer, or uploaded. */
 export interface SyncUpdateMessage {
     type: 'SYNC_UPDATE';
+    competition: string;
     event: string;
-    discipline: string;
 }
 
-/** Sent to every frontend client when an event or discipline is created from a page. */
-export interface EventsUpdateMessage {
-    type: 'EVENTS_UPDATE';
+/** Sent to every frontend client when a competition or event is created from a page. */
+export interface CompetitionsUpdateMessage {
+    type: 'COMPETITIONS_UPDATE';
 }
 
 /** What an instance is doing, shown on the live pages of every synced computer. */
 export interface Viewing {
+    competition: string;
     event: string;
-    discipline: string;
     // The line the race page times on (null: none)
     line: string | null;
     participant: { bib: string; name: string } | null;
 }
 
 export interface Activity {
-    // Event, discipline and line open on its race pages (several browsers may show different ones), with the
+    // Competition, event and line open on its race pages (several browsers may show different ones), with the
     // participant selected there, before they are ready (null: none)
     viewing: Viewing[];
     // Its lines, each with its run and the last run it ended
@@ -158,13 +158,13 @@ export interface LiveUpdateMessage {
 }
 
 /**
- * Messages a page sends to its backend. VIEWING: the event and discipline its race page shows (null: none), the line
+ * Messages a page sends to its backend. VIEWING: the competition and event its race page shows (null: none), the line
  * it times on and the participant selected there (null: none).
  */
 export type ClientMessage = {
     type: 'VIEWING';
+    competition: string | null;
     event: string | null;
-    discipline: string | null;
     line: string | null;
     participant: { bib: string; name: string } | null;
 };
@@ -172,7 +172,7 @@ export type ClientMessage = {
 export type ServerMessage =
     | LiveUpdateMessage
     | SyncUpdateMessage
-    | EventsUpdateMessage
+    | CompetitionsUpdateMessage
     | RaceUpdateMessage
     | RunUpdateMessage
     | LinesUpdateMessage

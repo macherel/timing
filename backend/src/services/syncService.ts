@@ -10,29 +10,29 @@ import { createLogger, errorMessage } from '../utils/logger.js';
 import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
 import { WORK_DIR, workDirPath } from '../utils/workDir.js';
 import { setSyncName } from '../utils/computerName.js';
-import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName } from './eventService.js';
+import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName } from './competitionService.js';
 import { CONFIG_PATH } from './hardware/deviceConfig.js';
 import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, writeUdaResults, type ResultRow } from './runService.js';
 
 const log = createLogger('Sync');
 
 /**
- * Syncs the event folders with the other instances of the app on the local network that have the same sync key.
+ * Syncs the competition folders with the other instances of the app on the local network that have the same sync key.
  *
  * - Discovery: every instance broadcasts an announcement on UDP port 41234 (its id, name, HTTP port and a hash of
  *   its key). Instances with the same key hash become peers; a peer that stops announcing is forgotten.
- * - Sync: each instance pulls from each peer, over HTTP: the list of event files (participant CSVs, discipline
- *   config.yaml and results-reset.yaml, the backups of the results and participants of a discipline) with their
+ * - Sync: each instance pulls from each peer, over HTTP: the list of competition files (participant CSVs, event
+ *   config.yaml and results-reset.yaml, the backups of the results and participants of an event) with their
  *   modification time and hash, and the results file lines.
  *     - A file is copied when the peer's copy is newer; the copy keeps the peer's modification time, so it is not
  *       sent back.
- *     - <event>-<discipline>-results.csv is merged line by line (bib + start identify a run), the most recently changed line wins.
+ *     - <competition>-<event>-results.csv is merged line by line (bib + start identify a run), the most recently changed line wins.
  *       A results-reset.yaml copied from a peer drops the runs started before the reset (after a backup of them,
  *       unless the peer's backup has them already), and runs started before it are never taken from a peer. The
  *       backups are copied first, then results-reset.yaml, then the other files: a backup made here holds the
  *       participants of before the reset.
  *   Peers are told when something changes here, so they pull at once; they also pull every few seconds.
- * - Live: each instance also shares its activity (the event, discipline, line and participant selected on its race
+ * - Live: each instance also shares its activity (the competition, event, line and participant selected on its race
  *   pages, and the run in progress and last result of each of its lines), pushed to the peers when it changes and repeated in every announcement. The live
  *   page shows the activity of every computer.
  * - Not synced: config.yaml at the root of the working directory, and runs in progress.
@@ -49,12 +49,13 @@ const ANNOUNCE_INTERVAL_MS = 3000;
 // A peer is forgotten when it has not announced itself for this long
 const PEER_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 5000;
-// Files that can be synced inside <event>/<discipline>/ (the results file is merged, not copied)
+// Files that can be synced inside <competition>/<event>/ (the results file is merged, not copied)
 const SYNCED_EXTENSIONS = ['.csv', '.yaml', '.yml'];
-// 2: results files are named <event>-<discipline>-results.csv (an older peer would copy them as participant lists)
+// 2: results files are named <competition>-<event>-results.csv (an older peer would copy them as participant lists)
 // 3: the activity has a run per line
 // 5: results are reset when the participants change (an older peer would send the runs dropped back), backups are synced
-const PROTOCOL = 'timing-sync/5';
+// 6: competitions and events (were events and disciplines): the activity and the results query name them so
+const PROTOCOL = 'timing-sync/6';
 
 // Identifies this process in announcements, so it ignores its own and tells peers apart on one computer
 const INSTANCE_ID = crypto.randomUUID();
@@ -83,7 +84,7 @@ interface Peer {
     activity: Activity | null;
 }
 
-/** One event file offered to peers. `path` is "<event>/<discipline>/<file>", or "<event>/<discipline>/backup/<backup>/<file>". */
+/** One competition file offered to peers. `path` is "<competition>/<event>/<file>", or "<competition>/<event>/backup/<backup>/<file>". */
 interface ManifestFile {
     path: string;
     mtimeMs: number;
@@ -94,8 +95,8 @@ interface Manifest {
     protocol: string;
     serverTime: string;
     files: ManifestFile[];
-    // Digest of each discipline's results file lines, to fetch them only when they differ
-    results: { event: string; discipline: string; digest: string }[];
+    // Digest of each event's results file lines, to fetch them only when they differ
+    results: { competition: string; event: string; digest: string }[];
 }
 
 let config: SyncConfig | null = null;
@@ -325,15 +326,15 @@ function resultsDigest(rows: ResultRow[]): string {
 
 export async function buildManifest(): Promise<Manifest> {
     const manifest: Manifest = { protocol: PROTOCOL, serverTime: new Date().toISOString(), files: [], results: [] };
-    for (const event of await visibleDirs(WORK_DIR)) {
-        for (const discipline of await visibleDirs(path.join(WORK_DIR, event))) {
-            const dir = path.join(WORK_DIR, event, discipline);
+    for (const competition of await visibleDirs(WORK_DIR)) {
+        for (const event of await visibleDirs(path.join(WORK_DIR, competition))) {
+            const dir = path.join(WORK_DIR, competition, event);
             for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
                 if (!entry.isFile()) continue;
-                if (isSyncedFileName(event, discipline, entry.name)) {
+                if (isSyncedFileName(competition, event, entry.name)) {
                     const file = path.join(dir, entry.name);
                     const stats = await fs.promises.stat(file);
-                    manifest.files.push({ path: `${event}/${discipline}/${entry.name}`, mtimeMs: stats.mtimeMs, hash: await fileHash(file, stats) });
+                    manifest.files.push({ path: `${competition}/${event}/${entry.name}`, mtimeMs: stats.mtimeMs, hash: await fileHash(file, stats) });
                 }
             }
             for (const backup of await visibleDirs(path.join(dir, BACKUP_DIR))) {
@@ -343,28 +344,28 @@ export async function buildManifest(): Promise<Manifest> {
                     const file = path.join(backupDir, entry.name);
                     const stats = await fs.promises.stat(file);
                     manifest.files.push({
-                        path: `${event}/${discipline}/${BACKUP_DIR}/${backup}/${entry.name}`,
+                        path: `${competition}/${event}/${BACKUP_DIR}/${backup}/${entry.name}`,
                         mtimeMs: stats.mtimeMs,
                         hash: await fileHash(file, stats),
                     });
                 }
             }
             // Read first: reading renames the results.csv of an earlier version
-            const rows = (await readResultRows(event, discipline)) ?? [];
-            if (fs.existsSync(path.join(dir, resultsFileName(event, discipline)))) {
-                manifest.results.push({ event, discipline, digest: resultsDigest(rows) });
+            const rows = (await readResultRows(competition, event)) ?? [];
+            if (fs.existsSync(path.join(dir, resultsFileName(competition, event)))) {
+                manifest.results.push({ competition, event, digest: resultsDigest(rows) });
             }
         }
     }
     return manifest;
 }
 
-function isSyncedFileName(event: string, discipline: string, name: string): boolean {
+function isSyncedFileName(competition: string, event: string, name: string): boolean {
     return (
         !name.startsWith('.') &&
         // The results file is merged, not copied, and its UDA export is not synced: each computer writes it from its
         // merged results
-        !isResultsFileName(event, discipline, name) &&
+        !isResultsFileName(competition, event, name) &&
         SYNCED_EXTENSIONS.includes(path.extname(name).toLowerCase())
     );
 }
@@ -372,7 +373,7 @@ function isSyncedFileName(event: string, discipline: string, name: string): bool
 const isBackupFileName = (name: string) => !name.startsWith('.') && path.extname(name).toLowerCase() === '.csv';
 
 /**
- * The absolute path of "<event>/<discipline>/<file>" or "<event>/<discipline>/backup/<backup>/<file>" in the working directory,
+ * The absolute path of "<competition>/<event>/<file>" or "<competition>/<event>/backup/<backup>/<file>" in the working directory,
  * or null when it is not a synced file name (so a peer cannot read or write anything else, e.g. with "..").
  */
 export function syncedFilePath(relative: unknown): string | null {
@@ -387,7 +388,7 @@ export function syncedFilePath(relative: unknown): string | null {
     return synced ? path.join(WORK_DIR, ...parts) : null;
 }
 
-/** Whether an event or discipline name received from a peer is a plain folder name. */
+/** Whether a competition or event name received from a peer is a plain folder name. */
 export function isFolderName(name: unknown): name is string {
     return typeof name === 'string' && name !== '' && !name.startsWith('.') && !/[\\/:\0]/.test(name);
 }
@@ -436,8 +437,8 @@ async function pullOnce(peer: Peer): Promise<void> {
     if (manifest.protocol !== PROTOCOL) throw new Error(`the peer speaks ${manifest.protocol}, not ${PROTOCOL}`);
     peer.clockOffsetMs = Date.parse(manifest.serverTime) - (sentAt + Date.now()) / 2;
 
-    const changed = new Map<string, { event: string; discipline: string }>();
-    const mark = (event: string, discipline: string) => changed.set(`${event}\n${discipline}`, { event, discipline });
+    const changed = new Map<string, { competition: string; event: string }>();
+    const mark = (competition: string, event: string) => changed.set(`${competition}\n${event}`, { competition, event });
     const copied = new Set<string>();
     // The backups first, then the resets: a reset applied here saves the runs it drops with the participants they were
     // timed for, before the new participant files are copied
@@ -457,34 +458,34 @@ async function pullOnce(peer: Peer): Promise<void> {
         // The file changed on the peer since its list was made: the next pull gets the new version
         if (sha256(content) !== remote.hash) continue;
         await writeSyncedFile(file, content, remote.mtimeMs);
-        const [event, discipline, name] = remote.path.split('/');
-        mark(event, discipline);
-        if (name !== BACKUP_DIR) copied.add(`${event}\n${discipline}`);
+        const [competition, event, name] = remote.path.split('/');
+        mark(competition, event);
+        if (name !== BACKUP_DIR) copied.add(`${competition}\n${event}`);
         log.info(`${remote.path} copied from "${peer.name}".`);
         // The peer's backup is here already: the runs it saved are not saved again
-        if (name === RESULTS_RESET_FILE && (await applyResultsReset(event, discipline))) {
-            log.info(`${event}/${discipline}: results reset by "${peer.name}".`);
+        if (name === RESULTS_RESET_FILE && (await applyResultsReset(competition, event))) {
+            log.info(`${competition}/${event}: results reset by "${peer.name}".`);
         }
     }
 
     for (const remote of manifest.results) {
-        if (!isFolderName(remote.event) || !isFolderName(remote.discipline)) continue;
-        const localRows = await readResultRows(remote.event, remote.discipline);
+        if (!isFolderName(remote.competition) || !isFolderName(remote.event)) continue;
+        const localRows = await readResultRows(remote.competition, remote.event);
         if (localRows && resultsDigest(localRows) === remote.digest) continue;
 
-        const query = `event=${encodeURIComponent(remote.event)}&discipline=${encodeURIComponent(remote.discipline)}`;
+        const query = `competition=${encodeURIComponent(remote.competition)}&event=${encodeURIComponent(remote.event)}`;
         const { rows } = (await (await request(peer, `/api/sync/results?${query}`)).json()) as { rows: ResultRow[] };
-        await fs.promises.mkdir(path.join(WORK_DIR, remote.event, remote.discipline), { recursive: true });
-        if (await mergeResultRows(remote.event, remote.discipline, rows)) {
-            mark(remote.event, remote.discipline);
-            log.info(`${remote.event}/${remote.discipline}/${resultsFileName(remote.event, remote.discipline)} merged with "${peer.name}".`);
+        await fs.promises.mkdir(path.join(WORK_DIR, remote.competition, remote.event), { recursive: true });
+        if (await mergeResultRows(remote.competition, remote.event, rows)) {
+            mark(remote.competition, remote.event);
+            log.info(`${remote.competition}/${remote.event}/${resultsFileName(remote.competition, remote.event)} merged with "${peer.name}".`);
         }
     }
 
-    for (const { event, discipline } of changed.values()) {
+    for (const { competition, event } of changed.values()) {
         // A copied config.yaml or participants file can change the best result of the participants
-        if (copied.has(`${event}\n${discipline}`)) await writeUdaResults(event, discipline);
-        broadcastToUI({ type: 'SYNC_UPDATE', event, discipline });
+        if (copied.has(`${competition}\n${event}`)) await writeUdaResults(competition, event);
+        broadcastToUI({ type: 'SYNC_UPDATE', competition, event });
     }
 }
 
@@ -528,8 +529,8 @@ function isActivity(value: any): value is Activity {
         Array.isArray(value.viewing) &&
         value.viewing.every(
             (v: any) =>
+                typeof v?.competition === 'string' &&
                 typeof v?.event === 'string' &&
-                typeof v?.discipline === 'string' &&
                 (v.line === null || typeof v.line === 'string') &&
                 (v.participant === null || (typeof v.participant?.bib === 'string' && typeof v.participant.name === 'string')),
         ) &&

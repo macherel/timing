@@ -3,16 +3,16 @@ import path from 'path';
 import {
     competitorsFileName,
     csvSeparator,
-    disciplineDir,
+    eventDir,
     participantCells,
     readParticipantFiles,
     type ParticipantColumns,
     type ParticipantFile,
-} from './eventService.js';
+} from './competitionService.js';
 import { getLineRuns, loadResults } from './runService.js';
 
 /**
- * Participants changed by hand on the settings page of a discipline: added, changed or removed in their CSV file.
+ * Participants changed by hand on the settings page of an event: added, changed or removed in their CSV file.
  * Each change rewrites the row in its own file, keeping the file's other columns, separator, line endings and
  * encoding. The results are kept: a participant with runs keeps their bib and cannot be removed.
  */
@@ -60,15 +60,15 @@ const HEADERS = { bib: 'Bib', name: 'Name', category: 'Category' };
 
 const nameFieldsOf = (columns: ParticipantColumns): NameField[] => NAME_FIELDS.filter((field) => columns[field] !== null);
 
-/** The participant files of a discipline and their participants, for the editor. Null when the discipline does not exist. */
+/** The participant files of an event and their participants, for the editor. Null when the event does not exist. */
 export async function loadEditableParticipants(
+    competition: string,
     event: string,
-    discipline: string,
 ): Promise<{ files: EditableFile[]; participants: EditableParticipant[] } | null> {
-    const dir = await disciplineDir(event, discipline);
+    const dir = await eventDir(competition, event);
     if (!dir) return null;
     const { files, entries } = await readParticipantFiles(dir);
-    const timed = await timedBibs(event, discipline);
+    const timed = await timedBibs(competition, event);
     const fileByName = new Map(files.map((file) => [file.name, file]));
     return {
         files: files.map((file) => ({ name: file.name, nameFields: nameFieldsOf(file.columns) })),
@@ -87,11 +87,11 @@ export async function loadEditableParticipants(
     };
 }
 
-/** Bibs of the discipline with runs, or ready or running on a line of this computer. */
-async function timedBibs(event: string, discipline: string): Promise<Set<string>> {
-    const bibs = new Set((await loadResults(event, discipline))?.map((result) => result.bib));
+/** Bibs of the event with runs, or ready or running on a line of this computer. */
+async function timedBibs(competition: string, event: string): Promise<Set<string>> {
+    const bibs = new Set((await loadResults(competition, event))?.map((result) => result.bib));
     for (const { run } of getLineRuns()) {
-        if (run.status !== 'idle' && run.event === event && run.discipline === discipline) bibs.add(run.participant.bib);
+        if (run.status !== 'idle' && run.competition === competition && run.event === event) bibs.add(run.participant.bib);
     }
     return bibs;
 }
@@ -105,17 +105,17 @@ function enqueue<T>(change: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Adds a participant to a participant file of the discipline (its first one when none is named). A discipline
- * without participant file gets <event>-<discipline>-competitors.csv, with a Bib;Name;Category header.
+ * Adds a participant to a participant file of the event (its first one when none is named). An event
+ * without participant file gets <competition>-<event>-competitors.csv, with a Bib;Name;Category header.
  */
-export function addParticipant(event: string, discipline: string, input: ParticipantInput, fileName?: string): Promise<void> {
+export function addParticipant(competition: string, event: string, input: ParticipantInput, fileName?: string): Promise<void> {
     return enqueue(async () => {
-        const dir = await requireDir(event, discipline);
+        const dir = await requireDir(competition, event);
         const { files, entries } = await readParticipantFiles(dir);
         checkInput(input, entries.map((entry) => entry.bib));
         let file: ParticipantFile | undefined = fileName === undefined ? files[0] : files.find((candidate) => candidate.name === fileName);
-        if (!file && fileName !== undefined) throw new ParticipantEditError(404, `${fileName} is not a participant file of the discipline.`);
-        file ??= newFile(competitorsFileName(event, discipline));
+        if (!file && fileName !== undefined) throw new ParticipantEditError(404, `${fileName} is not a participant file of the event.`);
+        file ??= newFile(competitorsFileName(competition, event));
         const row: string[] = [];
         file.rows.push(row);
         writeCells(file, row, input);
@@ -124,14 +124,14 @@ export function addParticipant(event: string, discipline: string, input: Partici
 }
 
 /** Changes the bib, name or category of a participant, in its file. A participant with runs keeps their bib. */
-export function updateParticipant(event: string, discipline: string, bib: string, input: ParticipantInput): Promise<void> {
+export function updateParticipant(competition: string, event: string, bib: string, input: ParticipantInput): Promise<void> {
     return enqueue(async () => {
-        const dir = await requireDir(event, discipline);
+        const dir = await requireDir(competition, event);
         const { files, entries } = await readParticipantFiles(dir);
         const entry = entries.find((candidate) => candidate.bib === bib);
         if (!entry) throw new ParticipantEditError(404, `No participant has bib ${bib}.`);
         checkInput(input, entries.filter((other) => other !== entry).map((other) => other.bib));
-        if (input.bib !== bib && (await timedBibs(event, discipline)).has(bib)) {
+        if (input.bib !== bib && (await timedBibs(competition, event)).has(bib)) {
             throw new ParticipantEditError(409, `Bib ${bib} has runs: it cannot change.`);
         }
         const file = files.find((candidate) => candidate.name === entry.file)!;
@@ -141,22 +141,22 @@ export function updateParticipant(event: string, discipline: string, bib: string
 }
 
 /** Removes a participant from its file. A participant with runs cannot be removed. */
-export function removeParticipant(event: string, discipline: string, bib: string): Promise<void> {
+export function removeParticipant(competition: string, event: string, bib: string): Promise<void> {
     return enqueue(async () => {
-        const dir = await requireDir(event, discipline);
+        const dir = await requireDir(competition, event);
         const { files, entries } = await readParticipantFiles(dir);
         const entry = entries.find((candidate) => candidate.bib === bib);
         if (!entry) throw new ParticipantEditError(404, `No participant has bib ${bib}.`);
-        if ((await timedBibs(event, discipline)).has(bib)) throw new ParticipantEditError(409, `Bib ${bib} has runs: it cannot be removed.`);
+        if ((await timedBibs(competition, event)).has(bib)) throw new ParticipantEditError(409, `Bib ${bib} has runs: it cannot be removed.`);
         const file = files.find((candidate) => candidate.name === entry.file)!;
         file.rows.splice(entry.row, 1);
         await writeFile(dir, file);
     });
 }
 
-async function requireDir(event: string, discipline: string): Promise<string> {
-    const dir = await disciplineDir(event, discipline);
-    if (!dir) throw new ParticipantEditError(404, 'Unknown event or discipline.');
+async function requireDir(competition: string, event: string): Promise<string> {
+    const dir = await eventDir(competition, event);
+    if (!dir) throw new ParticipantEditError(404, 'Unknown competition or event.');
     return dir;
 }
 

@@ -47,7 +47,7 @@ describe('format', () => {
   });
 });
 
-describe('discipline period date-times', () => {
+describe('event period date-times', () => {
   it('converts UTC to the browser time for the inputs, and back', () => {
     const local = toLocalInput('2026-11-05T07:00Z');
     expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);

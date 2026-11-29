@@ -7,67 +7,67 @@ import { MANUAL_LINE } from './lines.js';
 import { DEFAULT_SEPARATOR, DEFAULT_SORT, isSeparator, parseSort, TemplateError, udaColumnsProblems, type UdaColumn } from './udaTemplate.js';
 
 /**
- * Events, disciplines and participants, read from the working directory:
+ * Competitions, events and participants, read from the working directory:
  *
- *   <work dir>/<event>/<discipline>/<any name>.csv
+ *   <work dir>/<competition>/<event>/<any name>.csv
  *
  * Each CSV file lists participants (comma, semicolon or tab separated). With a header row, columns are found by their
  * name (see HEADER_ALIASES), e.g. the competitors export of the UDA (Unicycling Data Application):
  *   ID,LastName,FirstName,Country,Gender,Age Group
- * Without a recognised header, the columns are "bib;name" (extra columns ignored). A discipline can have several
+ * Without a recognised header, the columns are "bib;name" (extra columns ignored). An event can have several
  * files, e.g. one per category: they are merged. Files are read on every request, so edits are picked up without
  * restarting.
- * <event>-<discipline>-results.csv in a discipline folder holds the timed runs, and <event>-<discipline>-uda-results.csv
+ * <competition>-<event>-results.csv in an event folder holds the timed runs, and <competition>-<event>-uda-results.csv
  * their export for the UDA (see runService.ts): they are not participant files, nor is any file in the UDA results
  * format, whatever its name (e.g. a results file downloaded from the UDA). Files named results.csv and uda-results.csv
- * by earlier versions are renamed (see disciplineDir).
- * config.yaml, optional, holds the discipline settings (see DisciplineSettings).
+ * by earlier versions are renamed (see eventDir).
+ * config.yaml, optional, holds the event settings (see EventSettings).
  */
 
 export const SETTINGS_FILE = 'config.yaml';
 
-const log = createLogger('Events');
+const log = createLogger('Competitions');
 
-// Names of the results files written by earlier versions, without the event and discipline prefix
+// Names of the results files written by earlier versions, without the competition and event prefix
 const LEGACY_RESULTS_FILE = 'results.csv';
 const LEGACY_UDA_RESULTS_FILE = 'uda-results.csv';
 
-/** Name of the timed runs file of a discipline: <event>-<discipline>-results.csv */
-export function resultsFileName(event: string, discipline: string): string {
-    return `${event}-${discipline}-results.csv`;
+/** Name of the timed runs file of an event: <competition>-<event>-results.csv */
+export function resultsFileName(competition: string, event: string): string {
+    return `${competition}-${event}-results.csv`;
 }
 
-/** Name of the participant file the app gives a discipline (its first one): <event>-<discipline>-competitors.csv */
-export function competitorsFileName(event: string, discipline: string): string {
-    return `${event}-${discipline}-competitors.csv`;
+/** Name of the participant file the app gives an event (its first one): <competition>-<event>-competitors.csv */
+export function competitorsFileName(competition: string, event: string): string {
+    return `${competition}-${event}-competitors.csv`;
 }
 
-/** A file name prefixed by <event>-<discipline>-, as the files the app writes, unless it is already (case ignored). */
-export function withDisciplinePrefix(event: string, discipline: string, name: string): string {
-    const prefix = `${event}-${discipline}-`;
+/** A file name prefixed by <competition>-<event>-, as the files the app writes, unless it is already (case ignored). */
+export function withEventPrefix(competition: string, event: string, name: string): string {
+    const prefix = `${competition}-${event}-`;
     return name.toLowerCase().startsWith(prefix.toLowerCase()) ? name : `${prefix}${name}`;
 }
 
-/** Name of the UDA export of a discipline: <event>-<discipline>-uda-results.csv */
-export function udaResultsFileName(event: string, discipline: string): string {
-    return `${event}-${discipline}-uda-results.csv`;
+/** Name of the UDA export of an event: <competition>-<event>-uda-results.csv */
+export function udaResultsFileName(competition: string, event: string): string {
+    return `${competition}-${event}-uda-results.csv`;
 }
 
-/** Path of the timed runs file in a discipline folder (<work dir>/<event>/<discipline>). */
+/** Path of the timed runs file in an event folder (<work dir>/<competition>/<event>). */
 export function resultsFile(dir: string): string {
     return path.join(dir, resultsFileName(path.basename(path.dirname(dir)), path.basename(dir)));
 }
 
-/** Path of the UDA export in a discipline folder (<work dir>/<event>/<discipline>). */
+/** Path of the UDA export in an event folder (<work dir>/<competition>/<event>). */
 export function udaResultsFile(dir: string): string {
     return path.join(dir, udaResultsFileName(path.basename(path.dirname(dir)), path.basename(dir)));
 }
 
-// When the results of a discipline were last reset (its participants changed): runs started before are dropped. Synced
+// When the results of an event were last reset (its participants changed): runs started before are dropped. Synced
 // like config.yaml, so every computer drops them, and none sends them back
 export const RESULTS_RESET_FILE = 'results-reset.yaml';
 
-// Subfolder of a discipline holding its results saved before a reset (synced, not listed)
+// Subfolder of an event holding its results saved before a reset (synced, not listed)
 export const BACKUP_DIR = 'backup';
 
 /** Name of a file in a backup folder: suffixed by the name of the backup (its date), e.g. men-2026-11-05_08-03-09.csv. */
@@ -76,7 +76,7 @@ export function backupFileName(name: string, backup: string): string {
     return `${path.basename(name, extension)}-${backup}${extension}`;
 }
 
-/** When the results of a discipline folder were last reset, or null when never (or the file cannot be read). */
+/** When the results of an event folder were last reset, or null when never (or the file cannot be read). */
 export async function resultsResetAt(dir: string): Promise<Temporal.Instant | null> {
     let parsed: any;
     try {
@@ -93,7 +93,7 @@ export async function resultsResetAt(dir: string): Promise<Temporal.Instant | nu
     }
 }
 
-/** Records a reset of the results of a discipline folder, unless a later one is recorded already. */
+/** Records a reset of the results of an event folder, unless a later one is recorded already. */
 export async function writeResultsReset(dir: string, at: Temporal.Instant): Promise<void> {
     const current = await resultsResetAt(dir);
     if (current && Temporal.Instant.compare(current, at) >= 0) return;
@@ -103,18 +103,18 @@ export async function writeResultsReset(dir: string, at: Temporal.Instant): Prom
     await fs.promises.rename(temporary, file);
 }
 
-/** Whether a file of a discipline folder is written by the app (its results or their UDA export), case ignored. */
-export function isResultsFileName(event: string, discipline: string, name: string): boolean {
+/** Whether a file of an event folder is written by the app (its results or their UDA export), case ignored. */
+export function isResultsFileName(competition: string, event: string, name: string): boolean {
     return [
-        resultsFileName(event, discipline),
-        udaResultsFileName(event, discipline),
+        resultsFileName(competition, event),
+        udaResultsFileName(competition, event),
         LEGACY_RESULTS_FILE,
         LEGACY_UDA_RESULTS_FILE,
     ].some((fileName) => fileName.toLowerCase() === name.toLowerCase());
 }
 
 /**
- * Renames the results.csv of earlier versions to <event>-<discipline>-results.csv, unless that one exists already, and
+ * Renames the results.csv of earlier versions to <competition>-<event>-results.csv, unless that one exists already, and
  * removes their uda-results.csv (it is written again with the results).
  */
 function renameLegacyResults(dir: string): void {
@@ -131,8 +131,8 @@ function renameLegacyResults(dir: string): void {
     }
 }
 
-/** Settings of a discipline, from its config.yaml. Every setting is optional. */
-export interface DisciplineSettings {
+/** Settings of an event, from its config.yaml. Every setting is optional. */
+export interface EventSettings {
     // What a run measures: a time, between the start and finish crossings, or a distance, typed by the operator on the
     // race page (on a manual line, one per tab, the longest distance is the best)
     measure: Measure;
@@ -168,7 +168,7 @@ export interface DisciplineSettings {
     // What starts and finishes the runs: the gates of the lines of config.yaml, or the space bar of the race page
     // (keyboard: timed by hand, on the manual line of each computer)
     trigger: Trigger;
-    // The key that starts and finishes the runs of a discipline timed by hand, as the KeyboardEvent.code of the
+    // The key that starts and finishes the runs of an event timed by hand, as the KeyboardEvent.code of the
     // browser (the key at that place on the keyboard, whatever its layout), e.g. Space, Enter or KeyA
     triggerKey: string;
     // The UDA export (see udaResults in runService.ts and udaTemplate.ts): whether it starts with a header line of the
@@ -199,7 +199,7 @@ export const TRIGGER_VALUES: Trigger[] = ['gates', 'keyboard'];
 export type Access = 'auto' | 'open' | 'locked';
 export const ACCESS_VALUES: Access[] = ['auto', 'open', 'locked'];
 
-export const DEFAULT_SETTINGS: DisciplineSettings = {
+export const DEFAULT_SETTINGS: EventSettings = {
     measure: 'time',
     attempts: null,
     attemptsPerDistance: null,
@@ -274,10 +274,10 @@ const showDateTime = (dateTime: string) =>
         .replace(/([+-]\d{2}:\d{2})$/, ' $1');
 
 /**
- * Why the discipline cannot be changed now (locked, or outside its start - end period unless access is open), or null
+ * Why the event cannot be changed now (locked, or outside its start - end period unless access is open), or null
  * when it can.
  */
-export function closedReason(settings: DisciplineSettings): string | null {
+export function closedReason(settings: EventSettings): string | null {
     if (settings.access === 'locked') return 'its results are locked';
     if (settings.access === 'open') return null;
     const now = Temporal.Now.instant();
@@ -293,9 +293,9 @@ export function closedReason(settings: DisciplineSettings): string | null {
 /** Whether a start comes before an end (both from toDateTime). */
 const isBefore = (start: string, end: string) => Temporal.Instant.compare(Temporal.Instant.from(start), Temporal.Instant.from(end)) < 0;
 
-export interface EventSummary {
+export interface CompetitionSummary {
     name: string;
-    disciplines: string[];
+    events: string[];
 }
 
 export interface Participant {
@@ -306,7 +306,7 @@ export interface Participant {
 
 export interface ParticipantList {
     participants: Participant[];
-    settings: DisciplineSettings;
+    settings: EventSettings;
     problems: string[]; // Settings that were ignored and rows that were skipped, and why
 }
 
@@ -327,36 +327,36 @@ async function subdirectories(dir: string): Promise<string[]> {
         .sort(byName);
 }
 
-/** Every event of the working directory, with its disciplines. */
-export async function listEvents(): Promise<EventSummary[]> {
-    const events = await subdirectories(WORK_DIR);
+/** Every competition of the working directory, with its events. */
+export async function listCompetitions(): Promise<CompetitionSummary[]> {
+    const competitions = await subdirectories(WORK_DIR);
     return Promise.all(
-        events.map(async (name) => ({ name, disciplines: await subdirectories(path.join(WORK_DIR, name)) }))
+        competitions.map(async (name) => ({ name, events: await subdirectories(path.join(WORK_DIR, name)) }))
     );
 }
 
 // Names that Windows refuses for a file or folder, with or without an extension
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
-// Event names that would clash with the URLs of the app (/<event>/<discipline>/race)
-const RESERVED_EVENTS = ['api'];
+// Competition names that would clash with the URLs of the app (/<competition>/<event>/race)
+const RESERVED_COMPETITIONS = ['api'];
 const MAX_NAME_LENGTH = 64;
 
 /**
- * Why a name cannot be the folder of an event or discipline, or a file of a discipline, or null when it can. The rules
+ * Why a name cannot be the folder of a competition or event, or a file of an event, or null when it can. The rules
  * are those of every system the app runs on (Windows is the strictest), so what is synced to another computer can be
  * created there too.
  */
-export function folderNameProblem(name: string, kind: 'event' | 'discipline' | 'file'): string | null {
+export function folderNameProblem(name: string, kind: 'competition' | 'event' | 'file'): string | null {
     if (name === '') return 'The name is missing.';
     if (name.length > MAX_NAME_LENGTH) return `The name is too long (${MAX_NAME_LENGTH} characters at most).`;
     if (/[\\/:*?"<>|\u0000-\u001f]/.test(name)) return 'The name cannot contain / \\ : * ? " < > |.';
     if (name.startsWith('.') || name.endsWith('.')) return 'The name cannot start or end with a dot.';
     if (WINDOWS_RESERVED.test(name)) return `${name} is a name reserved by Windows.`;
-    if (kind === 'event' && RESERVED_EVENTS.includes(name.toLowerCase())) return `${name} is a name reserved by the app.`;
+    if (kind === 'competition' && RESERVED_COMPETITIONS.includes(name.toLowerCase())) return `${name} is a name reserved by the app.`;
     return null;
 }
 
-/** An event or discipline that cannot be created: the HTTP status and why. */
+/** A competition or event that cannot be created: the HTTP status and why. */
 export class CreateError extends Error {
     constructor(readonly status: 404 | 409 | 422, message: string) {
         super(message);
@@ -364,7 +364,7 @@ export class CreateError extends Error {
 }
 
 /** Creates a folder in a parent folder, after checking its name and that no folder has it (case ignored). */
-async function createFolder(parent: string, name: string, kind: 'event' | 'discipline'): Promise<string> {
+async function createFolder(parent: string, name: string, kind: 'competition' | 'event'): Promise<string> {
     const problem = folderNameProblem(name, kind);
     if (problem) throw new CreateError(422, problem);
     // Case is ignored: Windows and macOS see CFM26 and cfm26 as the same folder
@@ -375,86 +375,86 @@ async function createFolder(parent: string, name: string, kind: 'event' | 'disci
     return dir;
 }
 
-/** Creates the folder of an event (the name is trimmed). Throws a CreateError when it cannot be created. */
-export async function createEvent(name: string): Promise<string> {
-    const event = name.trim();
-    await createFolder(WORK_DIR, event, 'event');
-    log.info(`Event ${event} created.`);
-    return event;
+/** Creates the folder of a competition (the name is trimmed). Throws a CreateError when it cannot be created. */
+export async function createCompetition(name: string): Promise<string> {
+    const competition = name.trim();
+    await createFolder(WORK_DIR, competition, 'competition');
+    log.info(`Competition ${competition} created.`);
+    return competition;
 }
 
-/** The UDA export settings of a discipline, with its measure and when its settings were last saved. */
-export interface UdaFormat extends Pick<DisciplineSettings, 'measure' | 'udaHeader' | 'udaColumns' | 'udaSeparator' | 'udaSort'> {
+/** The UDA export settings of an event, with its measure and when its settings were last saved. */
+export interface UdaFormat extends Pick<EventSettings, 'measure' | 'udaHeader' | 'udaColumns' | 'udaSeparator' | 'udaSort'> {
+    competition: string;
     event: string;
-    discipline: string;
     updated: string; // ISO 8601: the modification time of its config.yaml (kept by the sync)
 }
 
 const UDA_SETTINGS = ['udaHeader', 'udaColumns', 'udaSeparator', 'udaSort'] as const;
 
 /**
- * The UDA export settings of every discipline of every event that has a config.yaml, the last saved first, e.g. to copy
+ * The UDA export settings of every event of every competition that has a config.yaml, the last saved first, e.g. to copy
  * the format of one to another.
  */
 export async function listUdaFormats(): Promise<UdaFormat[]> {
     const formats: (UdaFormat & { time: number })[] = [];
-    for (const event of await subdirectories(WORK_DIR)) {
-        for (const discipline of await subdirectories(path.join(WORK_DIR, event))) {
-            const dir = path.join(WORK_DIR, event, discipline);
+    for (const competition of await subdirectories(WORK_DIR)) {
+        for (const event of await subdirectories(path.join(WORK_DIR, competition))) {
+            const dir = path.join(WORK_DIR, competition, event);
             let time: number;
             try {
                 time = (await fs.promises.stat(path.join(dir, SETTINGS_FILE))).mtimeMs;
             } catch {
                 continue;
             }
-            const { settings } = await loadDisciplineSettings(dir);
-            const format = Object.fromEntries(UDA_SETTINGS.map((key) => [key, settings[key]])) as Pick<DisciplineSettings, (typeof UDA_SETTINGS)[number]>;
-            formats.push({ event, discipline, measure: settings.measure, ...format, updated: new Date(time).toISOString(), time });
+            const { settings } = await loadEventSettings(dir);
+            const format = Object.fromEntries(UDA_SETTINGS.map((key) => [key, settings[key]])) as Pick<EventSettings, (typeof UDA_SETTINGS)[number]>;
+            formats.push({ competition, event, measure: settings.measure, ...format, updated: new Date(time).toISOString(), time });
         }
     }
     return formats.sort((a, b) => b.time - a.time).map(({ time: _time, ...format }) => format);
 }
 
 /**
- * Creates the folder of a discipline in an event (the name is trimmed), with its settings file: the sync copies files
- * only, so the discipline appears on the synced computers too. Its settings are those of a type of discipline when one
+ * Creates the folder of an event in a competition (the name is trimmed), with its settings file: the sync copies files
+ * only, so the event appears on the synced computers too. Its settings are those of an event type when one
  * is given (the period and access are the default ones), or else the default ones with the UDA export format of the
- * last discipline saved that measures a time, as it does. Throws a CreateError when it cannot be created.
+ * last event saved that measures a time, as it does. Throws a CreateError when it cannot be created.
  */
-export async function createDiscipline(event: string, name: string, type?: Partial<DisciplineSettings>): Promise<string> {
-    if (!(await subdirectories(WORK_DIR)).includes(event)) throw new CreateError(404, 'Unknown event.');
-    const discipline = name.trim();
+export async function createEvent(competition: string, name: string, type?: Partial<EventSettings>): Promise<string> {
+    if (!(await subdirectories(WORK_DIR)).includes(competition)) throw new CreateError(404, 'Unknown competition.');
+    const event = name.trim();
     const last = type ? undefined : (await listUdaFormats()).find((format) => format.measure === DEFAULT_SETTINGS.measure);
-    const dir = await createFolder(path.join(WORK_DIR, event), discipline, 'discipline');
+    const dir = await createFolder(path.join(WORK_DIR, competition), event, 'event');
     const format = last ? Object.fromEntries(UDA_SETTINGS.map((key) => [key, last[key]])) : {};
-    await saveDisciplineSettings(dir, { ...DEFAULT_SETTINGS, ...format, ...type, start: null, end: null, access: DEFAULT_SETTINGS.access });
-    log.info(`Discipline ${event}/${discipline} created.`);
-    return discipline;
+    await saveEventSettings(dir, { ...DEFAULT_SETTINGS, ...format, ...type, start: null, end: null, access: DEFAULT_SETTINGS.access });
+    log.info(`Event ${competition}/${event} created.`);
+    return event;
 }
 
 /**
- * Folder of a discipline, or null when the event or discipline does not exist. The names are checked against the
+ * Folder of an event, or null when the competition or event does not exist. The names are checked against the
  * directory listing, so a request cannot reach files outside the working directory.
  */
-export async function disciplineDir(event: string, discipline: string): Promise<string | null> {
-    if (!(await subdirectories(WORK_DIR)).includes(event)) return null;
-    if (!(await subdirectories(path.join(WORK_DIR, event))).includes(discipline)) return null;
-    const dir = path.join(WORK_DIR, event, discipline);
+export async function eventDir(competition: string, event: string): Promise<string | null> {
+    if (!(await subdirectories(WORK_DIR)).includes(competition)) return null;
+    if (!(await subdirectories(path.join(WORK_DIR, competition))).includes(event)) return null;
+    const dir = path.join(WORK_DIR, competition, event);
     renameLegacyResults(dir);
     return dir;
 }
 
 /**
- * Participants of a discipline, from all its CSV files, sorted by bib. Null when the discipline does not exist.
+ * Participants of an event, from all its CSV files, sorted by bib. Null when the event does not exist.
  */
-export async function loadParticipants(event: string, discipline: string): Promise<ParticipantList | null> {
-    const dir = await disciplineDir(event, discipline);
+export async function loadParticipants(competition: string, event: string): Promise<ParticipantList | null> {
+    const dir = await eventDir(competition, event);
     return dir ? readParticipants(dir) : null;
 }
 
-/** Participants from the CSV files of a discipline folder, sorted by bib (see loadParticipants). */
+/** Participants from the CSV files of an event folder, sorted by bib (see loadParticipants). */
 export async function readParticipants(dir: string): Promise<ParticipantList> {
-    const { settings, problems } = await loadDisciplineSettings(dir);
+    const { settings, problems } = await loadEventSettings(dir);
     const read = await readParticipantFiles(dir);
     const participants = read.entries.map(({ bib, name, category }) => ({ bib, name, category }));
     return { participants, settings, problems: [...problems, ...read.problems] };
@@ -467,9 +467,9 @@ export interface ExportParticipant extends Participant {
     columns: Record<string, string>; // By the name in the header row of its file (none without header)
 }
 
-/** Participants of a discipline folder for the UDA export, sorted by bib, with the settings of the discipline. */
-export async function readExportParticipants(dir: string): Promise<{ participants: ExportParticipant[]; settings: DisciplineSettings }> {
-    const { settings } = await loadDisciplineSettings(dir);
+/** Participants of an event folder for the UDA export, sorted by bib, with the settings of the event. */
+export async function readExportParticipants(dir: string): Promise<{ participants: ExportParticipant[]; settings: EventSettings }> {
+    const { settings } = await loadEventSettings(dir);
     const read = await readParticipantFiles(dir);
     const files = new Map(read.files.map((file) => [file.name, file]));
     const participants = read.entries.map(({ bib, name, category, file: fileName, row: index }) => {
@@ -483,7 +483,7 @@ export async function readExportParticipants(dir: string): Promise<{ participant
     return { participants, settings };
 }
 
-/** A participant CSV file of a discipline folder, as read (see readParticipantFiles). */
+/** A participant CSV file of an event folder, as read (see readParticipantFiles). */
 export interface ParticipantFile {
     name: string;
     // The text was valid UTF-8 (else Windows-1252), and started with a BOM
@@ -505,7 +505,7 @@ export interface ParticipantEntry extends Participant {
 }
 
 /**
- * The participant files of a discipline folder by name (UDA results files left out), with the participants they
+ * The participant files of an event folder by name (UDA results files left out), with the participants they
  * list sorted by bib, and the rows skipped and why. A bib is the participant of its first valid row.
  */
 export async function readParticipantFiles(dir: string): Promise<{ files: ParticipantFile[]; entries: ParticipantEntry[]; problems: string[] }> {
@@ -632,11 +632,11 @@ function participantColumns(firstRow: string[]): { columns: ParticipantColumns; 
 }
 
 /**
- * Reads config.yaml in a discipline folder. Missing file: default settings. A wrong setting is ignored (its
+ * Reads config.yaml in an event folder. Missing file: default settings. A wrong setting is ignored (its
  * default is used) and listed in `problems`.
  */
-export async function loadDisciplineSettings(dir: string): Promise<{ settings: DisciplineSettings; problems: string[] }> {
-    const settings: DisciplineSettings = { ...DEFAULT_SETTINGS };
+export async function loadEventSettings(dir: string): Promise<{ settings: EventSettings; problems: string[] }> {
+    const settings: EventSettings = { ...DEFAULT_SETTINGS };
     const problems: string[] = [];
 
     let parsed: any;
@@ -651,15 +651,15 @@ export async function loadDisciplineSettings(dir: string): Promise<{ settings: D
         problems.push(`${SETTINGS_FILE}: settings must be written as "name: value" lines`);
         return { settings, problems };
     }
-    return parseDisciplineSettings(parsed, SETTINGS_FILE);
+    return parseEventSettings(parsed, SETTINGS_FILE);
 }
 
 /**
  * The settings written as "name: value" in a YAML file (`source` names it in the problems): the default ones but those
  * set. A wrong setting is ignored (its default is used) and listed in `problems`.
  */
-export function parseDisciplineSettings(parsed: Record<string, unknown>, source: string): { settings: DisciplineSettings; problems: string[] } {
-    const settings: DisciplineSettings = { ...DEFAULT_SETTINGS };
+export function parseEventSettings(parsed: Record<string, unknown>, source: string): { settings: EventSettings; problems: string[] } {
+    const settings: EventSettings = { ...DEFAULT_SETTINGS };
     const problems: string[] = [];
     for (const [key, value] of Object.entries(parsed)) {
         if (key === 'measure') {
@@ -802,7 +802,7 @@ function isDistanceCm(value: unknown): value is number {
 }
 
 /** Problems of settings sent by the race page. Empty when they are valid. */
-export function validateDisciplineSettings(settings: any): string[] {
+export function validateEventSettings(settings: any): string[] {
     if (!settings || typeof settings !== 'object') return ['settings are missing'];
     const {
         measure = DEFAULT_SETTINGS.measure,
@@ -860,10 +860,10 @@ export function validateDisciplineSettings(settings: any): string[] {
 }
 
 /**
- * Settings sent by a page, once valid (see validateDisciplineSettings): the default ones for those not sent, the
+ * Settings sent by a page, once valid (see validateEventSettings): the default ones for those not sent, the
  * period in UTC, the columns of the UDA export with their title and value only.
  */
-export function normalizeDisciplineSettings(input: any): DisciplineSettings {
+export function normalizeEventSettings(input: any): EventSettings {
     const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
@@ -889,10 +889,10 @@ export function normalizeDisciplineSettings(input: any): DisciplineSettings {
 }
 
 /**
- * Writes the settings to config.yaml in a discipline folder, creating it if needed. The file is rewritten in a
+ * Writes the settings to config.yaml in an event folder, creating it if needed. The file is rewritten in a
  * standard layout (comments are not kept, as for the device config.yaml); other settings it holds are kept.
  */
-export async function saveDisciplineSettings(dir: string, settings: DisciplineSettings): Promise<void> {
+export async function saveEventSettings(dir: string, settings: EventSettings): Promise<void> {
     const file = path.join(dir, SETTINGS_FILE);
     let others: Record<string, unknown> = {};
     try {
@@ -906,7 +906,7 @@ export async function saveDisciplineSettings(dir: string, settings: DisciplineSe
     }
 
     const lines = [
-        '# Settings of this discipline, also edited from the race page (saving from the page does not keep comments)',
+        '# Settings of this event, also edited from the race page (saving from the page does not keep comments)',
         '',
         '# What a run measures: time (between the start and finish) or distance (typed on the race page, on a manual',
         `# line "${MANUAL_LINE}", "${MANUAL_LINE} 2"…, one per tab, the longest is the best)`,
@@ -954,7 +954,7 @@ export async function saveDisciplineSettings(dir: string, settings: DisciplineSe
         '# The key that starts and finishes the runs timed by hand: the code of a key of the browser (Space, Enter, KeyA…)',
         `triggerKey: ${settings.triggerKey}`,
         '',
-        '# The UDA export (<event>-<discipline>-uda-results.csv): one line per participant, in the columns of udaColumns,',
+        '# The UDA export (<competition>-<event>-uda-results.csv): one line per participant, in the columns of udaColumns,',
         '# after a header line of their titles when udaHeader is true. Each column has a title and a value, templates:',
         '# text with {expressions}: variables ({bib}, {name}, {firstName}, {lastName}, {category}, {status}: OK, DQ,',
         '# DNF or DNS, {rank}, {categoryRank}, {runs}, {okRuns}, {attempts}, {bestRun}, {bestAttempt}, {minutes}, {seconds}, {fraction}, {units}, {timeMs}, {distance},',

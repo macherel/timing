@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { DisciplineSettings, Measure, Participant, RunResult, RunState, RunStatus } from '../../types';
+import type { EventSettings, Measure, Participant, RunResult, RunState, RunStatus } from '../../types';
 import { formatDuration, formatTime, formatValue, parseInstant } from '../../format';
 import { bestRule, countsAsAttempt, eliminatedAt, failedAt, isBetterTime, openDistance, sameRun, valueOf, withinAttempts } from '../../race/results';
 
@@ -12,32 +12,32 @@ const props = defineProps<{
   participant: Participant;
   // The line the run is timed on, null when this computer has none
   line: string | null;
-  // The name of the key that starts and finishes the run on the manual line (disciplines timed by hand), null otherwise
+  // The name of the key that starts and finishes the run on the manual line (events timed by hand), null otherwise
   keyLabel?: string | null;
   // The run of the line
   run: RunState;
-  // This participant's results in the discipline, oldest first
+  // This participant's results in the event, oldest first
   results: RunResult[];
   // Time of the run that just finished, highlighted until the next run
   lastResult: RunResult | null;
   // The last run of the line, any participant: the distance it suggests for the next one
   previousRun?: RunResult | null;
-  // How many runs the results show at once, the latest first (the others by scrolling): those the discipline settings
+  // How many runs the results show at once, the latest first (the others by scrolling): those the event settings
   // ask for, unless changed for now from the title
   resultRows?: number;
-  // How many the discipline settings ask for, when it differs from `resultRows`: the title offers to go back to it
+  // How many the event settings ask for, when it differs from `resultRows`: the title offers to go back to it
   settingsResultRows?: number;
   busy: boolean;
-  // Why runs and result changes are disabled (outside the discipline's period), or null
+  // Why runs and result changes are disabled (outside the event's period), or null
   closed: string | null;
   // Why no run can start on the line (not ready or disabled), or null; its results can still be changed
   startBlocked?: string | null;
-  // Runs allowed per participant, from config.yaml (in the discipline folder). null: unlimited
+  // Runs allowed per participant, from config.yaml (in the event folder). null: unlimited
   attempts: number | null;
   // Which time is the best, from config.yaml: shortest, or longest for a slow race
-  best: DisciplineSettings['best'];
+  best: EventSettings['best'];
   // Unit of the times, from config.yaml: the times are shown with as many decimals (a distance is in centimetres)
-  precision: DisciplineSettings['precision'];
+  precision: EventSettings['precision'];
   // What a run measures, from config.yaml: a time (by default), or a distance typed here before the participant is
   // ready, then validated or not
   measure?: Measure;
@@ -51,14 +51,14 @@ const props = defineProps<{
   allowDistanceChange?: boolean;
 }>();
 const emit = defineEmits<{
-  // With the distance typed, in centimetres, for a discipline that measures a distance
+  // With the distance typed, in centimetres, for an event that measures a distance
   ready: [distance?: number, unlock?: boolean];
   validate: [];
   cancel: [];
   invalidate: [];
   disqualify: [];
   setStatus: [result: RunResult, status: RunStatus];
-  // For now only: the settings of the discipline are not changed
+  // For now only: the settings of the event are not changed
   resizeResults: [rows: number];
 }>();
 
@@ -364,8 +364,8 @@ const elapsed = computed(() => (props.run.status === 'running' ? now.value - par
         $t(run.status === 'ready' ? 'run.otherWaiting' : 'run.otherRunning', {
           bib: run.participant.bib,
           name: run.participant.name,
+          competition: run.competition,
           event: run.event,
-          discipline: run.discipline,
         })
       }}
     </p>

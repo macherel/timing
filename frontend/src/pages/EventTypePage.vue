@@ -2,12 +2,12 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import DisciplineSettingsForm, { type SettingsSection } from '../components/discipline/DisciplineSettingsForm.vue';
+import EventSettingsForm, { type SettingsSection } from '../components/event/EventSettingsForm.vue';
 import PageTabs from '../components/PageTabs.vue';
 
 /**
- * The settings of a type of discipline (/types/edit/<type>, or /types/new for a new one), in the tabs of the settings
- * of a discipline but the lock and data ones: the period and access belong to each event. Saving or cancelling goes
+ * The settings of a type of event (/types/edit/<type>, or /types/new for a new one), in the tabs of the settings
+ * of an event but the lock and data ones: the period and access belong to each competition. Saving or cancelling goes
  * back to the list of the types; leaving another way with unsaved changes asks first.
  */
 const TABS = ['settings', 'advanced', 'export'] as const;
@@ -20,13 +20,13 @@ const router = useRouter();
 // The type, null for a new one
 const typeName = computed(() => (typeof route.params.type === 'string' ? route.params.type : null));
 const tab = computed<Tab>(() => TABS.find((name) => name !== 'settings' && name === route.params.tab) ?? 'settings');
-const tabs = computed(() => TABS.map((name) => ({ key: name, label: t(`disciplineConfig.tabs.${name}`), to: tabRoute(name) })));
+const tabs = computed(() => TABS.map((name) => ({ key: name, label: t(`eventConfig.tabs.${name}`), to: tabRoute(name) })));
 
 function tabRoute(name: Tab) {
   const tabParam = name === 'settings' ? {} : { tab: name };
   return typeName.value === null
-    ? { name: 'newDisciplineType', params: tabParam }
-    : { name: 'disciplineType', params: { type: typeName.value, ...tabParam } };
+    ? { name: 'newEventType', params: tabParam }
+    : { name: 'eventType', params: { type: typeName.value, ...tabParam } };
 }
 
 function showSection(wanted: SettingsSection): void {
@@ -34,13 +34,13 @@ function showSection(wanted: SettingsSection): void {
   if (name) router.replace(tabRoute(name));
 }
 
-const form = ref<InstanceType<typeof DisciplineSettingsForm> | null>(null);
+const form = ref<InstanceType<typeof EventSettingsForm> | null>(null);
 let discarding = false;
 onBeforeRouteLeave(() => discarding || !form.value?.dirty || confirm(t('config.confirmLeave')));
 
 function onDone(): void {
   discarding = true;
-  router.push({ name: 'disciplineTypes' });
+  router.push({ name: 'eventTypes' });
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -52,10 +52,10 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload));
 
 <template>
   <main class="page settings-page">
-    <h2>{{ typeName === null ? $t('disciplineTypes.newTitle') : $t('disciplineTypes.title', { type: typeName }) }}</h2>
-    <PageTabs :tabs="tabs" :current="tab" :label="$t('disciplineConfig.tabsLabel')" />
+    <h2>{{ typeName === null ? $t('eventTypes.newTitle') : $t('eventTypes.title', { type: typeName }) }}</h2>
+    <PageTabs :tabs="tabs" :current="tab" :label="$t('eventConfig.tabsLabel')" />
     <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="card">
-      <DisciplineSettingsForm
+      <EventSettingsForm
         ref="form"
         :key="typeName ?? ''"
         for-type

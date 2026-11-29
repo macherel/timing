@@ -19,7 +19,7 @@ const { open, toggle, close } = usePopover(root, button);
 // Sync state, shown at the bottom of the menu; a problem also shows a dot on the button
 const syncKind = ref<'off' | 'alone' | 'ok' | 'warn'>('off');
 
-// Items of each section. The race section has a single item, the list of the events (the home page), opening the live
+// Items of each section. The race section has a single item, the list of the competitions (the home page), opening the live
 // page from the live page. The administration lists its pages, in the order of the routes, and is hidden while locked
 const groups = computed(() => {
   const live = route.name === 'live' || (route.path === '/' && listTarget(route) === 'live');

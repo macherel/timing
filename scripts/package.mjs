@@ -30,7 +30,7 @@ const CACHE_DIR = path.join(RELEASE_DIR, '.cache');
 const NODE_DIST_URL = 'https://nodejs.org/dist';
 // Working directory of the packaged app, beside the launchers
 const DATA_DIR = 'data';
-// Copied into DATA_DIR: an example config.yaml and example events, so the app has something to show on its first start
+// Copied into DATA_DIR: an example config.yaml and an example competition, so the app has something to show on its first start
 const SAMPLE_DATA_DIR = 'sample-data';
 // Windows launcher: its main script, and its icon made from the app icon at each build, in the sizes Windows shows
 const WINDOWS_LAUNCHER_SCRIPT = 'scripts/windowsLauncher.cjs';
@@ -130,7 +130,7 @@ async function buildPackage(platform, checksums) {
     }
 
     writeLaunchers(packageDir, platform);
-    // The launchers use data/ as the working directory: config.yaml and the event folders go there. It starts with
+    // The launchers use data/ as the working directory: config.yaml and the competition folders go there. It starts with
     // the example data, not the developer's workdir/ (its sync key and devices are their own)
     copy(SAMPLE_DATA_DIR, path.join(packageDir, DATA_DIR));
     const readmes = readmeFiles({ version, nodeVersion: NODE_VERSION, platformName: platform.name, dataDir: DATA_DIR });

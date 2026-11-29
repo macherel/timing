@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { DisciplineFile } from '../../types';
+import type { EventFile } from '../../types';
 import FileTable from './FileTable.vue';
 
 /**
- * Participants of the data tab of the settings page of a discipline: its participant CSV files, to download or replace, with the
- * number of participants and the problems found in the files. A discipline without one gets its file here, saved as
- * <event>-<discipline>-competitors.csv; one with files only has them replaced (the backend refuses another). New participants reset the
- * results (the backend saves them first): asked for confirmation when the discipline has results.
+ * Participants of the data tab of the settings page of an event: its participant CSV files, to download or replace, with the
+ * number of participants and the problems found in the files. An event without one gets its file here, saved as
+ * <competition>-<event>-competitors.csv; one with files only has them replaced (the backend refuses another). New participants reset the
+ * results (the backend saves them first): asked for confirmation when the event has results.
  */
 const props = defineProps<{
+  competition: string;
   event: string;
-  discipline: string;
-  files: DisciplineFile[];
+  files: EventFile[];
   count: number | null;
   problems: string[];
 }>();
@@ -21,7 +21,7 @@ const emit = defineEmits<{ changed: [] }>();
 
 // Same limit and name as the backend
 const MAX_BYTES = 5 * 1024 * 1024;
-const competitorsFile = computed(() => `${props.event}-${props.discipline}-competitors.csv`);
+const competitorsFile = computed(() => `${props.competition}-${props.event}-competitors.csv`);
 
 const { t } = useI18n();
 const participantFiles = computed(() => props.files.filter((file) => file.kind === 'participants'));
@@ -35,7 +35,7 @@ const replaceInput = ref<HTMLInputElement | null>(null);
 const replacing = ref('');
 
 const filePath = (name: string) =>
-  `/api/events/${encodeURIComponent(props.event)}/${encodeURIComponent(props.discipline)}/files/${encodeURIComponent(name)}`;
+  `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/files/${encodeURIComponent(name)}`;
 
 /** Sends a file; the message says what was done, or the error why not. */
 async function upload(file: File, name: string): Promise<void> {
@@ -110,7 +110,7 @@ function onReplace(event: Event): void {
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
 
     <details v-if="problems.length > 0" class="alert warn">
-      <summary>{{ $t('race.problems', { discipline }, problems.length) }}</summary>
+      <summary>{{ $t('race.problems', { event }, problems.length) }}</summary>
       <ul>
         <li v-for="problem in problems" :key="problem">{{ problem }}</li>
       </ul>

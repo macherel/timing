@@ -1,21 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { DisciplineFile } from '../../types';
+import type { EventFile } from '../../types';
 import FileTable from './FileTable.vue';
 
-/** Results of the data tab of the settings page of a discipline: its results file and their UDA export, to download. */
+/** Results of the data tab of the settings page of an event: its results file and their UDA export, to download. */
 const props = defineProps<{
+  competition: string;
   event: string;
-  discipline: string;
-  files: DisciplineFile[];
+  files: EventFile[];
 }>();
 
 const { t } = useI18n();
 const resultFiles = computed(() => props.files.filter((file) => file.kind === 'results' || file.kind === 'uda'));
-const label = (file: DisciplineFile) => t(file.kind === 'uda' ? 'files.udaLabel' : 'files.resultsLabel');
+const label = (file: EventFile) => t(file.kind === 'uda' ? 'files.udaLabel' : 'files.resultsLabel');
 const filePath = (name: string) =>
-  `/api/events/${encodeURIComponent(props.event)}/${encodeURIComponent(props.discipline)}/files/${encodeURIComponent(name)}`;
+  `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/files/${encodeURIComponent(name)}`;
 </script>
 
 <template>

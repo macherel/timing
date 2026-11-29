@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type {
-  DisciplineSettings,
+  EventSettings,
   LineRun,
   LiveInstance,
   Participant,
@@ -14,12 +14,12 @@ import type {
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { formatDuration, formatValue, parseInstant } from '../format';
 import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf, withinAttempts } from '../race/results';
-import { discipline, disciplineExists, eventName, eventsLoaded, loadEvents } from '../selection';
+import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
 
 /**
- * Public display of the selected event and discipline: what every line of the synced computers showing it on a race
+ * Public display of the selected competition and event: what every line of the synced computers showing it on a race
  * page is doing (participant selected or ready, running clock, last time), and the ranking by best time. In a
- * discipline that measures a distance: the distance waiting to be validated, the last distance, and the ranking by
+ * event that measures a distance: the distance waiting to be validated, the last distance, and the ranking by
  * longest distance.
  */
 
@@ -34,24 +34,24 @@ const { t } = useI18n();
 const instances = ref<LiveInstance[]>([]);
 const results = ref<RunResult[]>([]);
 const participants = ref<Participant[]>([]);
-// Runs allowed per participant in the discipline, null: unlimited
+// Runs allowed per participant in the event, null: unlimited
 const attempts = ref<number | null>(null);
 // For a distance, runs allowed at one same distance, null: unlimited
 const attemptsPerDistance = ref<number | null>(null);
 // What a run measures: a time or a distance
-const measure = ref<NonNullable<DisciplineSettings['measure']>>('time');
+const measure = ref<NonNullable<EventSettings['measure']>>('time');
 const isDistance = computed(() => measure.value === 'distance');
 // Which time is the best: shortest, or longest for a slow race; the longest distance
-const bestSetting = ref<DisciplineSettings['best']>('shortest');
+const bestSetting = ref<EventSettings['best']>('shortest');
 const best = computed(() => bestRule({ measure: measure.value, best: bestSetting.value }));
 // Unit of the times (or distances): they are shown with as many decimals
-const precision = ref<DisciplineSettings['precision']>('hundredth');
+const precision = ref<EventSettings['precision']>('hundredth');
 const showValue = (value: number) => formatValue(value, measure.value, precision.value);
 const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const error = ref<string | null>(null);
 
-const isHere = (item: { event: string; discipline: string } | null | undefined) =>
-  !!item && item.event === eventName.value && item.discipline === discipline.value;
+const isHere = (item: { competition: string; event: string } | null | undefined) =>
+  !!item && item.competition === competitionName.value && item.event === event.value;
 
 // A line of a computer, shown as a card
 interface Lane {
@@ -60,7 +60,7 @@ interface Lane {
   line: LineRun;
 }
 
-// The lines that a race page shows with this discipline, or that are timing a run in it: this computer first
+// The lines that a race page shows with this event, or that are timing a run in it: this computer first
 const onTrack = computed(() =>
   [...instances.value]
     .sort((a, b) => Number(b.self) - Number(a.self) || a.name.localeCompare(b.name))
@@ -104,7 +104,7 @@ function cardState({ instance, line }: Lane): CardState {
   return { kind: 'waiting' };
 }
 
-/** Whether a participant used all the attempts of the discipline, or is eliminated (same rule as the race page). */
+/** Whether a participant used all the attempts of the event, or is eliminated (same rule as the race page). */
 function noAttemptLeft(bib: string): boolean {
   const runs = results.value.filter((result) => result.bib === bib);
   if (attempts.value !== null && runs.filter(countsAsAttempt).length >= attempts.value) return true;
@@ -178,7 +178,7 @@ function rankOf(index: number): number | null {
   return ranking.value.findIndex((other) => other.best === entry.best) + 1;
 }
 
-const disciplinePath = () => `/api/events/${encodeURIComponent(eventName.value)}/${encodeURIComponent(discipline.value)}`;
+const eventPath = () => `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;
 
 async function loadLive(): Promise<void> {
   try {
@@ -193,7 +193,7 @@ async function loadLive(): Promise<void> {
 let resultsRequest = 0;
 async function loadResults(): Promise<void> {
   const request = ++resultsRequest;
-  if (!disciplineExists.value) {
+  if (!eventExists.value) {
     results.value = [];
     participants.value = [];
     attempts.value = null;
@@ -205,8 +205,8 @@ async function loadResults(): Promise<void> {
   }
   try {
     const [resultsBody, participantsBody] = await Promise.all([
-      fetch(`${disciplinePath()}/results`).then((r) => r.json() as Promise<ResultsResponse>),
-      fetch(`${disciplinePath()}/participants`).then((r) => r.json() as Promise<ParticipantsResponse>),
+      fetch(`${eventPath()}/results`).then((r) => r.json() as Promise<ResultsResponse>),
+      fetch(`${eventPath()}/participants`).then((r) => r.json() as Promise<ParticipantsResponse>),
     ]);
     if (request !== resultsRequest) return;
     results.value = resultsBody.results ?? [];
@@ -248,8 +248,8 @@ useRaceSocket({
     loadResults();
   },
 });
-if (!eventsLoaded.value) loadEvents();
-watch([eventName, discipline, disciplineExists], loadResults, { immediate: true });
+if (!competitionsLoaded.value) loadCompetitions();
+watch([competitionName, event, eventExists], loadResults, { immediate: true });
 </script>
 
 <template>
@@ -257,14 +257,14 @@ watch([eventName, discipline, disciplineExists], loadResults, { immediate: true 
 
     <p v-if="error" class="alert error">{{ error }}</p>
 
-    <div v-if="eventsLoaded && !disciplineExists" class="alert hint choose">
+    <div v-if="competitionsLoaded && !eventExists" class="alert hint choose">
       <span>{{ $t('live.choose') }}</span>
       <RouterLink to="/?open=live" class="button">{{ $t('common.choose') }}</RouterLink>
     </div>
 
-    <template v-else-if="disciplineExists">
+    <template v-else-if="eventExists">
       <section class="track" :aria-label="$t('live.onTrack')">
-        <p v-if="onTrack.length === 0" class="muted empty">{{ $t('live.nobody', { event: eventName, discipline }) }}</p>
+        <p v-if="onTrack.length === 0" class="muted empty">{{ $t('live.nobody', { competition: competitionName, event }) }}</p>
         <article v-for="lane in onTrack" :key="lane.key" class="lane" :class="cardState(lane).kind">
           <div class="lane-name">{{ lane.instance.name }} · {{ lane.line.line }}</div>
           <template v-for="state in [cardState(lane)]" :key="state.kind">

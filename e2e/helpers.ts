@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { WORK_DIR } from './env';
 
-/** The sample event most tests use: CFM26, discipline 100m, three participants in two categories. */
+/** The sample competition most tests use: CFM26, event 100m, three participants in two categories. */
 export const SAMPLE = {
   'CFM26/100m/men.csv': 'bib;name\n7;Hugo Guérin\n21;Jean-Luc Martin\n',
   'CFM26/100m/women.csv': 'bib;name\n12;Léa Martin\n',

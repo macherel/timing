@@ -5,15 +5,15 @@ import type { EditableParticipant, EditableParticipants, NameField } from '../..
 import { searchParticipants } from '../../race/participantSearch';
 
 /**
- * The participants of the data tab of the settings page of a discipline, to add, change or remove by hand. Each
+ * The participants of the data tab of the settings page of an event, to add, change or remove by hand. Each
  * change rewrites the participant's row in its file (the backend keeps the file's other columns); the results are
  * kept, so a participant with runs keeps their bib and cannot be removed. The name is edited in the name columns of
  * the file: one name, or the first and last names of a UDA export. One participant is edited at a time, in its row
  * (Enter saves, Escape cancels); a new one in a row at the end.
  */
 const props = defineProps<{
+  competition: string;
   event: string;
-  discipline: string;
   list: EditableParticipants | null;
 }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -38,7 +38,7 @@ const error = ref<string | null>(null);
 const root = ref<HTMLElement | null>(null);
 
 const participants = computed(() => searchParticipants(props.list?.participants ?? [], query.value, Infinity));
-// A discipline without file gets one with a name column at the first participant added
+// An event without file gets one with a name column at the first participant added
 const nameFieldsOf = (file: string): NameField[] => files.value.find((candidate) => candidate.name === file)?.nameFields ?? ['name'];
 const draftFields = computed(() => nameFieldsOf(draft.value.file));
 const draftTimed = computed(() => editing.value !== 'new' && props.list?.participants.find((p) => p.bib === editing.value)?.timed === true);
@@ -68,7 +68,7 @@ function stopEditing(): void {
   editing.value = null;
 }
 
-const basePath = () => `/api/events/${encodeURIComponent(props.event)}/${encodeURIComponent(props.discipline)}/participants`;
+const basePath = () => `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/participants`;
 
 /** Sends a change; the message says what was done, or the error why not. */
 async function send(method: string, url: string, body: unknown, done: string): Promise<boolean> {

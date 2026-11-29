@@ -5,14 +5,14 @@ import { useRoute } from 'vue-router';
 import { usePopover } from '../../composables/usePopover';
 import { adminLocked } from '../../adminLock';
 import {
-  discipline,
-  disciplineRoute,
+  event,
+  eventRoute,
   leaveSettings,
-  disciplineExists,
-  eventName,
-  events,
-  eventsLoaded,
-  loadEvents,
+  eventExists,
+  competitionName,
+  competitions,
+  competitionsLoaded,
+  loadCompetitions,
   reloadRequests,
   select,
   selectionLock,
@@ -20,53 +20,53 @@ import {
 } from '../../selection';
 
 /**
- * Title of the pages of a discipline ("CFM26 · 100m ▾"): opens a panel to change the event and discipline and read the
- * folders again. Beside it, a gear opens the settings page of the discipline (unless the administration is locked).
+ * Title of the pages of an event ("CFM26 · 100m ▾"): opens a panel to change the competition and event and read the
+ * folders again. Beside it, a gear opens the settings page of the event (unless the administration is locked).
  */
 const root = ref<HTMLElement | null>(null);
 const button = ref<HTMLButtonElement | null>(null);
-const eventSelect = ref<HTMLSelectElement | null>(null);
+const competitionSelect = ref<HTMLSelectElement | null>(null);
 const { toggle, close } = usePopover(root, button, switcherOpen);
 const { t } = useI18n();
 const route = useRoute();
 // On the settings page, the gear closes it (asking first when changes are not saved)
-const onSettings = computed(() => route.name === 'disciplineConfig');
+const onSettings = computed(() => route.name === 'eventConfig');
 function onGear(event: MouseEvent): void {
   if (!onSettings.value) return;
   event.preventDefault();
   leaveSettings();
 }
-// The event chosen in the panel: the page changes once its discipline is chosen too
-const pendingEvent = ref('');
-const pending = computed(() => events.value.find((event) => event.name === pendingEvent.value));
+// The competition chosen in the panel: the page changes once its event is chosen too
+const pendingCompetition = ref('');
+const pending = computed(() => competitions.value.find((competition) => competition.name === pendingCompetition.value));
 
 const label = computed(() => {
-  if (!eventName.value) return t('switcher.chooseEvent');
-  return discipline.value ? `${eventName.value} · ${discipline.value}` : t('switcher.chooseDisciplineOf', { event: eventName.value });
+  if (!competitionName.value) return t('switcher.chooseCompetition');
+  return event.value ? `${competitionName.value} · ${event.value}` : t('switcher.chooseEventOf', { competition: competitionName.value });
 });
-const incomplete = computed(() => !eventName.value || !discipline.value);
+const incomplete = computed(() => !competitionName.value || !event.value);
 
 // Fresh lists each time it opens (folders may have been added), and the focus on the first choice to make
 watch(switcherOpen, async (isOpen) => {
   if (!isOpen) return;
-  pendingEvent.value = eventName.value;
-  loadEvents();
+  pendingCompetition.value = competitionName.value;
+  loadCompetitions();
   await nextTick();
-  if (!selectionLock.value) eventSelect.value?.focus();
+  if (!selectionLock.value) competitionSelect.value?.focus();
 });
-function onEvent(name: string): void {
-  pendingEvent.value = name;
-  const event = events.value.find((e) => e.name === name);
-  if (event?.disciplines.length === 1) onDiscipline(event.disciplines[0]);
+function onCompetition(name: string): void {
+  pendingCompetition.value = name;
+  const competition = competitions.value.find((e) => e.name === name);
+  if (competition?.events.length === 1) onEvent(competition.events[0]);
 }
 
-function onDiscipline(name: string): void {
-  select(pendingEvent.value, name);
+function onEvent(name: string): void {
+  select(pendingCompetition.value, name);
   close();
 }
 
 function reload(): void {
-  loadEvents();
+  loadCompetitions();
   reloadRequests.value++;
 }
 </script>
@@ -87,13 +87,13 @@ function reload(): void {
       <span class="caret" aria-hidden="true">▾</span>
     </button>
     <RouterLink
-      v-if="disciplineExists && !adminLocked"
-      :to="disciplineRoute('disciplineConfig', eventName, discipline)"
+      v-if="eventExists && !adminLocked"
+      :to="eventRoute('eventConfig', competitionName, event)"
       class="settings-link"
       :class="{ current: onSettings }"
       :aria-current="onSettings ? 'page' : undefined"
       :title="onSettings ? $t('switcher.closeSettings') : $t('switcher.settingsTitle')"
-      :aria-label="$t('pages.disciplineConfig')"
+      :aria-label="$t('pages.eventConfig')"
       @click="onGear"
     >
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -109,33 +109,33 @@ function reload(): void {
     </RouterLink>
 
     <div v-if="switcherOpen" class="panel" role="dialog" :aria-label="$t('switcher.panelLabel')">
-      <p v-if="eventsLoaded && events.length === 0" class="muted">{{ $t('switcher.noEvent') }}</p>
+      <p v-if="competitionsLoaded && competitions.length === 0" class="muted">{{ $t('switcher.noCompetition') }}</p>
       <template v-else>
         <p v-if="selectionLock" class="lock muted">{{ selectionLock }}</p>
         <div class="choices">
           <label class="field">
-            {{ $t('switcher.event') }}
+            {{ $t('switcher.competition') }}
             <select
-              ref="eventSelect"
-              :value="pendingEvent"
+              ref="competitionSelect"
+              :value="pendingCompetition"
               :disabled="selectionLock !== null"
-              @change="onEvent(($event.target as HTMLSelectElement).value)"
+              @change="onCompetition(($event.target as HTMLSelectElement).value)"
             >
-              <option value="" disabled>{{ $t('switcher.chooseEvent') }}</option>
-              <option v-for="event in events" :key="event.name" :value="event.name">{{ event.name }}</option>
+              <option value="" disabled>{{ $t('switcher.chooseCompetition') }}</option>
+              <option v-for="competition in competitions" :key="competition.name" :value="competition.name">{{ competition.name }}</option>
             </select>
           </label>
           <label class="field">
-            {{ $t('switcher.discipline') }}
+            {{ $t('switcher.event') }}
             <select
-              :value="pendingEvent === eventName ? discipline : ''"
-              :disabled="selectionLock !== null || !pending || pending.disciplines.length === 0"
-              @change="onDiscipline(($event.target as HTMLSelectElement).value)"
+              :value="pendingCompetition === competitionName ? event : ''"
+              :disabled="selectionLock !== null || !pending || pending.events.length === 0"
+              @change="onEvent(($event.target as HTMLSelectElement).value)"
             >
               <option value="" disabled>
-                {{ pending && pending.disciplines.length === 0 ? $t('switcher.noDiscipline') : $t('switcher.chooseDiscipline') }}
+                {{ pending && pending.events.length === 0 ? $t('switcher.noEvent') : $t('switcher.chooseEvent') }}
               </option>
-              <option v-for="name in pending?.disciplines ?? []" :key="name" :value="name">{{ name }}</option>
+              <option v-for="name in pending?.events ?? []" :key="name" :value="name">{{ name }}</option>
             </select>
           </label>
         </div>
@@ -156,7 +156,7 @@ function reload(): void {
   align-items: center;
   gap: 2px;
 }
-/* The gear of the discipline settings, discreet beside the title */
+/* The gear of the event settings, discreet beside the title */
 .settings-link {
   display: inline-flex;
   padding: 6px;

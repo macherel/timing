@@ -1,4 +1,4 @@
-import type { DisciplineSettings, Measure, RunResult } from '../types';
+import type { EventSettings, Measure, RunResult } from '../types';
 import { parseInstant } from '../format';
 
 /**
@@ -15,7 +15,7 @@ export function countsAsAttempt(result: RunResult): boolean {
 }
 
 /** Whether a time beats another one: shorter, or longer for a slow race (same rule as the backend). */
-export function isBetterTime(timeMs: number, than: number, best: DisciplineSettings['best']): boolean {
+export function isBetterTime(timeMs: number, than: number, best: EventSettings['best']): boolean {
   return best === 'longest' ? timeMs > than : timeMs < than;
 }
 
@@ -25,7 +25,7 @@ export function valueOf(result: RunResult, measure: Measure): number | null {
 }
 
 /** Which value is the best: the longest distance, or the time the settings say (same rule as the backend). */
-export function bestRule(settings: Pick<DisciplineSettings, 'measure' | 'best'>): DisciplineSettings['best'] {
+export function bestRule(settings: Pick<EventSettings, 'measure' | 'best'>): EventSettings['best'] {
   return settings.measure === 'distance' ? 'longest' : settings.best;
 }
 

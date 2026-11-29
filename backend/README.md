@@ -33,10 +33,10 @@ openapi.yaml                     # OpenAPI 3.1 reference of the REST API
 └── services/
     ├── lines.ts                 # The timing lines of this computer (enabled lines of config.yaml, or simulated ones)
     ├── raceService.ts           # Routes the crossings of a line's gates to its run and broadcasts them
-    ├── eventService.ts          # Events, disciplines and participant CSV files of the working directory
-    ├── disciplineTypes.ts       # Types of discipline: named settings to give a discipline (discipline-types.yaml)
-    ├── runService.ts            # Timed run of each line (ready → running → result in <event>-<discipline>-results.csv)
-    ├── syncService.ts           # Finds the other instances on the network and syncs the event folders with them
+    ├── competitionService.ts          # Competitions, events and participant CSV files of the working directory
+    ├── eventTypes.ts       # Event types: named settings to give an event (event-types.yaml)
+    ├── runService.ts            # Timed run of each line (ready → running → result in <competition>-<event>-results.csv)
+    ├── syncService.ts           # Finds the other instances on the network and syncs the competition folders with them
     ├── adminLock.ts             # Administration lock: checks the adminPassword of config.yaml, gives the unlock tokens
     ├── hardwareService.ts       # Polls devices, opens those the lines use, routes reports to the line gates, tracks status
     └── hardware/
@@ -153,7 +153,7 @@ Listing USB devices blocks the app for a moment on Windows. So the app only look
 
 The timing lines and the devices they use are declared in `config.yaml`, in the working directory. It can be edited in any text editor or with the form of the frontend's configuration page, in tabs: _Lines_ (`/config`), _Devices_ (`/config/devices`, with the discovery filter), _Network_ (`/config/network`: port and sync) and _Access_ (`/config/access`: the administration password). The form is saved as a whole, whatever the tab shown; it checks the file as you type and refuses to save an invalid config. Saving from the page rewrites the file in a standard layout, so comments are not kept. Changes made while the server is running are applied immediately. An invalid file is reported in the logs and ignored, and the current connections are kept.
 
-A **line** is a track where one participant at a time is timed, from a crossing of its start gate to a crossing of its finish gate. A computer can time several lines at once (e.g. two lanes side by side, each with its operator). Each gate is a button of a **device** (a pattern of bits in its HID reports). Several lines can share a device, one button each, and one button can be the gate of several lines (e.g. one start for two lanes). Every computer also has the **manual line**, `Manuel`, after the lines of `config.yaml`: the line of the disciplines timed by hand (see `trigger` in _Discipline settings_). It has no device, so no line of `config.yaml` can take its name.
+A **line** is a track where one participant at a time is timed, from a crossing of its start gate to a crossing of its finish gate. A computer can time several lines at once (e.g. two lanes side by side, each with its operator). Each gate is a button of a **device** (a pattern of bits in its HID reports). Several lines can share a device, one button each, and one button can be the gate of several lines (e.g. one start for two lanes). Every computer also has the **manual line**, `Manuel`, after the lines of `config.yaml`: the line of the events timed by hand (see `trigger` in _Event settings_). It has no device, so no line of `config.yaml` can take its name.
 
 ### Working directory
 
@@ -171,7 +171,7 @@ A relative path is resolved against the directory the command is started from. T
 port: 3001           # Optional port of the app, read at startup (default 3001)
 sync:                # Optional: sync with other computers, see "Syncing Several Computers"
   key: amber-otter-glide
-adminPassword: "1234" # Optional: hides the administration pages and the discipline settings until it is typed
+adminPassword: "1234" # Optional: hides the administration pages and the event settings until it is typed
 discoveryFilter:     # Optional default interface for all devices (1/2 = mouse)
   usagePage: 1
   usage: 2
@@ -246,7 +246,7 @@ devices:
 | `usbPort`               | no       | Binds the rule to a physical USB port (Linux, and Windows for the interfaces given to WinUSB). Needed when several identical devices are plugged in. |
 | `logReports`            | no       | `true` logs every changed raw report with the changed bits. For debugging only.                                                                      |
 
-**Administration lock**: with `adminPassword`, the pages no longer show the links to the diagnostics and configuration pages, nor the discipline settings, until someone types the password with the discreet lock button at the right of the navigation bar. The same button locks them again. Each browser is unlocked on its own; changing the password or restarting the app locks them all again. It keeps the operators away from the settings, it is not a security barrier: the API stays open, and the password is stored as plain text in `config.yaml`.
+**Administration lock**: with `adminPassword`, the pages no longer show the links to the diagnostics and configuration pages, nor the event settings, until someone types the password with the discreet lock button at the right of the navigation bar. The same button locks them again. Each browser is unlocked on its own; changing the password or restarting the app locks them all again. It keeps the operators away from the settings, it is not a security barrier: the API stays open, and the password is stored as plain text in `config.yaml`.
 
 Only the devices used by an enabled line are opened. A file without `lines` is valid but times nothing. Files of earlier versions (devices with `enabled` and `triggers`, no `lines`) still load, their devices included, but their triggers are ignored: add the lines on the configuration page.
 
@@ -265,7 +265,7 @@ Windows needs no permission setup for readable devices. For a mouse or keyboard,
 On Linux, the kernel sends the reports of a mouse both to `/dev/hidrawN`, which the app reads, and to the desktop, which moves the pointer and clicks with them. A press on a gate then also clicks wherever the pointer is. To stop that, tell libinput (used by Wayland and by X11 by default) to ignore the mouse with another udev rule, for example in the same file:
 
 ```
-SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="046d", ATTRS{id/product}=="4055", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+SUBSYSTEM=="input", KERNEL=="competition*", ATTRS{id/vendor}=="046d", ATTRS{id/product}=="4055", ENV{LIBINPUT_IGNORE_DEVICE}="1"
 ```
 
 Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the device (or log in again). The app keeps reading it through hidraw.
@@ -278,16 +278,16 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the 
 
 ---
 
-## 🏁 Events and Participants
+## 🏁 Competitions and Participants
 
-The home page of the app lists the events found in the working directory. Each event is a folder, each discipline a subfolder, and a discipline holds one or more participant CSV files (e.g. one per category), merged in the app. The folders can be created by hand, or from the home page unless the administration is locked (_+ New event_, _+ New discipline_; a new discipline gets a `config.yaml` of default settings, so the sync copies it to the other computers, while an event without a discipline stays on this computer). The _Data_ tab of the settings page of a discipline downloads and replaces its participant files (5 MB at most each); a discipline without one gets its file there, saved as `<event>-<discipline>-competitors.csv` whatever its name, and none is added to a discipline that has some (new participants reset the results: the runs timed so far are first saved, with their UDA export and the participant files they were timed for, to a folder of the discipline's `backup` folder named by the last change of the results, each file suffixed by that date and the participant files prefixed as the results files, e.g. `backup/2026-11-05_08-03-09/CFM26-100m-men-2026-11-05_08-03-09.csv`, then dropped, and the results file and its UDA export removed until the next run; `results-reset.yaml` records when, and the sync takes both to the other computers, which drop the runs started before too, after saving any their backup lacks); the same tab downloads its results and their UDA export, and the files of each backup; a file removed by hand comes back from a synced computer that still has it:
+The home page of the app lists the competitions found in the working directory. Each competition is a folder, each event a subfolder, and an event holds one or more participant CSV files (e.g. one per category), merged in the app. The folders can be created by hand, or from the home page unless the administration is locked (_+ New competition_, _+ New event_; a new event gets a `config.yaml` of default settings, so the sync copies it to the other computers, while a competition without an event stays on this computer). The _Data_ tab of the settings page of an event downloads and replaces its participant files (5 MB at most each); an event without one gets its file there, saved as `<competition>-<event>-competitors.csv` whatever its name, and none is added to an event that has some (new participants reset the results: the runs timed so far are first saved, with their UDA export and the participant files they were timed for, to a folder of the event's `backup` folder named by the last change of the results, each file suffixed by that date and the participant files prefixed as the results files, e.g. `backup/2026-11-05_08-03-09/CFM26-100m-men-2026-11-05_08-03-09.csv`, then dropped, and the results file and its UDA export removed until the next run; `results-reset.yaml` records when, and the sync takes both to the other computers, which drop the runs started before too, after saving any their backup lacks); the same tab downloads its results and their UDA export, and the files of each backup; a file removed by hand comes back from a synced computer that still has it:
 
 ```
 <working directory>/
 ├── config.yaml
 ├── CFM26/
 │   ├── 100m/
-│   │   ├── config.yaml       # optional discipline settings
+│   │   ├── config.yaml       # optional event settings
 │   │   ├── femmes.csv
 │   │   ├── hommes.csv
 │   │   ├── CFM26-100m-results.csv      # written by the app
@@ -321,14 +321,14 @@ ID,LastName,FirstName,Country,Gender,Age Group
 
 - The separator is detected from the first line: semicolon (French Excel), comma or tab. Quoted cells (`"Dupont, Jean"`) are supported.
 - The first line is skipped when its bib is not a number (header row).
-- `<event>-<discipline>-results.csv` and `<event>-<discipline>-uda-results.csv` are not participant lists, nor is any file in the UDA results format (`bib,status,minutes,seconds,fraction` lines, see below), whatever its name.
+- `<competition>-<event>-results.csv` and `<competition>-<event>-uda-results.csv` are not participant lists, nor is any file in the UDA results format (`bib,status,minutes,seconds,fraction` lines, see below), whatever its name.
 - UTF-8 (with or without BOM) and Windows-1252 (Excel on Windows) are both read correctly.
-- Rows with a bib that is not a number, without a name, or with a bib already used in the discipline are skipped and listed on the race page.
-- Files are read on every request: click _↻ Reload lists_ in the event menu of the title ("CFM26 · 100m ▾") after adding or editing them.
+- Rows with a bib that is not a number, without a name, or with a bib already used in the event are skipped and listed on the race page.
+- Files are read on every request: click _↻ Reload lists_ in the competition menu of the title ("CFM26 · 100m ▾") after adding or editing them.
 
-### Discipline settings (`config.yaml`)
+### Event settings (`config.yaml`)
 
-A discipline folder can hold a `config.yaml` with its settings (not to be confused with the device `config.yaml` at the root of the working directory). They are edited on the settings page of the discipline, `/<event>/<discipline>/config` (the gear beside the title of its pages), or by hand. Every setting is optional:
+An event folder can hold a `config.yaml` with its settings (not to be confused with the device `config.yaml` at the root of the working directory). They are edited on the settings page of the event, `/<competition>/<event>/config` (the gear beside the title of its pages), or by hand. Every setting is optional:
 
 ```yaml
 # Runs allowed per participant. Remove for unlimited attempts.
@@ -353,31 +353,31 @@ rounding: up
 recentRuns: 3
 # What starts and finishes the runs: gates (default) or keyboard (timed by hand)
 trigger: gates
-# The key of a discipline timed by hand (the code of a key in the browser), Space by default
+# The key of an event timed by hand (the code of a key in the browser), Space by default
 triggerKey: Space
 ```
 
 - `attempts`: how many runs each participant may do. `OK` and `DQ` runs use up an attempt; `INVALID` runs do not (the participant is not at fault, so they run again). Once all attempts are used, the participant cannot be made ready: the race page shows "All 3 attempt(s) used" and disables _Ready to start_. Setting a run back to `INVALID` frees an attempt.
-- `start`, `end`: the period when the discipline is open, from `start` until `end` (excluded), as ISO 8601 date-times in UTC (`2026-11-05T07:00Z`), so they mean the same moment whatever the time zone of the server or the browser. Any offset is accepted (`2026-11-05T08:00+01:00`) and saved converted to UTC. Either can be left out. Seconds are ignored. A date-time without an offset (`2026-11-05T08:00` or `2026-11-05 08:00`) is read in the server's time zone; a date alone means the whole day (`start: 2026-11-05` opens at 00:00, `end: 2026-11-06` closes at the end of that day). The settings form and the messages show them in local time; the form saves them in UTC. Outside the period (with `access: auto`), getting a participant ready and changing a result's status are refused, so nothing is changed by accident; the race page says the discipline is closed and disables these actions. A run already in progress can still end. The settings themselves can always be edited, to correct the period. A `start` that is not before `end` is ignored.
+- `start`, `end`: the period when the event is open, from `start` until `end` (excluded), as ISO 8601 date-times in UTC (`2026-11-05T07:00Z`), so they mean the same moment whatever the time zone of the server or the browser. Any offset is accepted (`2026-11-05T08:00+01:00`) and saved converted to UTC. Either can be left out. Seconds are ignored. A date-time without an offset (`2026-11-05T08:00` or `2026-11-05 08:00`) is read in the server's time zone; a date alone means the whole day (`start: 2026-11-05` opens at 00:00, `end: 2026-11-06` closes at the end of that day). The settings form and the messages show them in local time; the form saves them in UTC. Outside the period (with `access: auto`), getting a participant ready and changing a result's status are refused, so nothing is changed by accident; the race page says the event is closed and disables these actions. A run already in progress can still end. The settings themselves can always be edited, to correct the period. A `start` that is not before `end` is ignored.
 - `access`: when runs can be timed and results changed, one of:
   - `auto` (default): during the `start` - `end` period;
-  - `open`: always, ignoring the period, e.g. to correct a result after the event (the race page reminds that the discipline is forced open while the period would close it);
+  - `open`: always, ignoring the period, e.g. to correct a result after the competition (the race page reminds that the event is forced open while the period would close it);
   - `locked`: never, the results are final (the race page says they are locked).
 
-  It is the _Runs and result changes_ choice on the settings page of the discipline. The older `locked: true` setting is read as `access: locked`.
+  It is the _Runs and result changes_ choice on the settings page of the event. The older `locked: true` setting is read as `access: locked`.
 
-- `best`: which time is a participant's best result, and ranks first: `shortest` (default, a race) or `longest` (a slow race, where the slowest participant wins). It decides the run highlighted as best on the race page, the ranking of the live page and the time written to `<event>-<discipline>-uda-results.csv`, which is rewritten when the setting changes. It is the _Best time_ choice on the settings page of the discipline.
-- `precision`, `rounding`: the unit of the times (`second`, `tenth`, `hundredth` or `thousandth`, default `hundredth`) and how the measured time is brought to it: `truncate` (the digits beyond are dropped), `nearest` (a half goes up) or `up` (any fraction counts as a whole unit, the default). In hundredths, 12.3401 s gives 12.34 truncated or to the nearest, and 12.35 up. The rounding is done on the exact time between the two hardware timestamps (to the nanosecond). This time is the one shown on the race and live pages, compared to find the best run and the ranking (two times equal at this precision are tied), and written to `<event>-<discipline>-uda-results.csv`. `<event>-<discipline>-results.csv` keeps the exact start and finish, so a change applies to the runs already timed too, and `<event>-<discipline>-uda-results.csv` is rewritten. They are the _Time precision_ and _Rounding_ choices on the settings page of the discipline.
-- `recentRuns`: how many of the last runs of the line the race page shows, below the participant (default `3`, `0` hides them). They are the runs of the discipline whose `computer` and `line` columns in `<event>-<discipline>-results.csv` are this computer and the chosen line, the latest start first, with their bib, name, time, start and status. The list is read only: a status is changed in the results of the participant. It is the _Last runs shown_ field on the settings page of the discipline.
-- `trigger`: what starts and finishes the runs. `gates` (default): the start and finish gates of the line chosen on the race page. `keyboard`: the discipline is timed by hand, on the manual line `Manuel` of the computer, and the race page asks for no line. While a participant is ready, a press on its `triggerKey` starts their run; while they run, the next press finishes it. The press is sent to the server at once (`POST /api/lines/{line}/key`) and timestamped when it arrives, so the time includes the reaction of the operator and a few milliseconds of network, the same at the start and the finish. The key is not taken while no participant is ready, nor in a text field; during a run it never clicks the focused button. As there is one keyboard, a computer times one run by hand at a time. A participant of a discipline timed by hand cannot be made ready on a line of gates, nor one of a discipline timed by the gates on the manual line. It is the _Trigger_ choice on the settings page of the discipline.
-- `triggerKey`: the key of a discipline timed by hand, `Space` (the space bar) by default. It is the `KeyboardEvent.code` of the browser, that names the key by its place on the keyboard whatever its layout: `Enter`, `NumpadEnter`, `ArrowDown`, `KeyA` (the key of A on a QWERTY keyboard, of Q on an AZERTY one), `Digit1`… The settings page shows it when the trigger is _Manual_: _Change the key_, then press the new one: any key, Tab, Esc, Shift, Ctrl, Alt or Menu too, but the Windows key, whose release opens the Start menu of the system (a modifier key then starts and finishes the runs on its own; another key pressed with Ctrl, Alt or Meta is a shortcut, not a press).
+- `best`: which time is a participant's best result, and ranks first: `shortest` (default, a race) or `longest` (a slow race, where the slowest participant wins). It decides the run highlighted as best on the race page, the ranking of the live page and the time written to `<competition>-<event>-uda-results.csv`, which is rewritten when the setting changes. It is the _Best time_ choice on the settings page of the event.
+- `precision`, `rounding`: the unit of the times (`second`, `tenth`, `hundredth` or `thousandth`, default `hundredth`) and how the measured time is brought to it: `truncate` (the digits beyond are dropped), `nearest` (a half goes up) or `up` (any fraction counts as a whole unit, the default). In hundredths, 12.3401 s gives 12.34 truncated or to the nearest, and 12.35 up. The rounding is done on the exact time between the two hardware timestamps (to the nanosecond). This time is the one shown on the race and live pages, compared to find the best run and the ranking (two times equal at this precision are tied), and written to `<competition>-<event>-uda-results.csv`. `<competition>-<event>-results.csv` keeps the exact start and finish, so a change applies to the runs already timed too, and `<competition>-<event>-uda-results.csv` is rewritten. They are the _Time precision_ and _Rounding_ choices on the settings page of the event.
+- `recentRuns`: how many of the last runs of the line the race page shows, below the participant (default `3`, `0` hides them). They are the runs of the event whose `computer` and `line` columns in `<competition>-<event>-results.csv` are this computer and the chosen line, the latest start first, with their bib, name, time, start and status. The list is read only: a status is changed in the results of the participant. It is the _Last runs shown_ field on the settings page of the event.
+- `trigger`: what starts and finishes the runs. `gates` (default): the start and finish gates of the line chosen on the race page. `keyboard`: the event is timed by hand, on the manual line `Manuel` of the computer, and the race page asks for no line. While a participant is ready, a press on its `triggerKey` starts their run; while they run, the next press finishes it. The press is sent to the server at once (`POST /api/lines/{line}/key`) and timestamped when it arrives, so the time includes the reaction of the operator and a few milliseconds of network, the same at the start and the finish. The key is not taken while no participant is ready, nor in a text field; during a run it never clicks the focused button. As there is one keyboard, a computer times one run by hand at a time. A participant of an event timed by hand cannot be made ready on a line of gates, nor one of an event timed by the gates on the manual line. It is the _Trigger_ choice on the settings page of the event.
+- `triggerKey`: the key of an event timed by hand, `Space` (the space bar) by default. It is the `KeyboardEvent.code` of the browser, that names the key by its place on the keyboard whatever its layout: `Enter`, `NumpadEnter`, `ArrowDown`, `KeyA` (the key of A on a QWERTY keyboard, of Q on an AZERTY one), `Digit1`… The settings page shows it when the trigger is _Manual_: _Change the key_, then press the new one: any key, Tab, Esc, Shift, Ctrl, Alt or Menu too, but the Windows key, whose release opens the Start menu of the system (a modifier key then starts and finishes the runs on its own; another key pressed with Ctrl, Alt or Meta is a shortcut, not a press).
 
 - The file is read on every request. A wrong or unknown setting is ignored and listed on the race page.
-- The settings page of the discipline (`/<event>/<discipline>/config`, the gear beside the title "CFM26 · 100m ▾" of its pages) edits these settings and saves the file (created if needed). They are in three tabs, saved together: _Basic settings_ (`attempts`, `best`, `trigger`, `triggerKey`), _Advanced settings_ (`/config/advanced`: `precision`, `rounding`, `recentRuns`) and _Lock_ (`/config/lock`: `start`, `end`, `access`). A field the browser refuses on another tab shows that tab when saving. Saving from the page rewrites the file in a standard layout: comments are not kept, other settings are. Every open page gets the new settings.
+- The settings page of the event (`/<competition>/<event>/config`, the gear beside the title "CFM26 · 100m ▾" of its pages) edits these settings and saves the file (created if needed). They are in three tabs, saved together: _Basic settings_ (`attempts`, `best`, `trigger`, `triggerKey`), _Advanced settings_ (`/config/advanced`: `precision`, `rounding`, `recentRuns`) and _Lock_ (`/config/lock`: `start`, `end`, `access`). A field the browser refuses on another tab shows that tab when saving. Saving from the page rewrites the file in a standard layout: comments are not kept, other settings are. Every open page gets the new settings.
 
-### Types of discipline (`discipline-types.yaml`)
+### Event types (`event-types.yaml`)
 
-Settings ready to give a discipline, each with a name, in `discipline-types.yaml` at the root of the working directory (beside the device `config.yaml`, and like it not synced). A type holds the settings of a discipline `config.yaml` but `start`, `end` and `access`, which belong to each event:
+Settings ready to give an event, each with a name, in `event-types.yaml` at the root of the working directory (beside the device `config.yaml`, and like it not synced). A type holds the settings of an event `config.yaml` but `start`, `end` and `access`, which belong to each competition:
 
 ```yaml
 types:
@@ -390,20 +390,20 @@ types:
     best: longest
 ```
 
-- A setting not written has its default value; a wrong one is ignored (its default is used), and a type without name or with the name of an earlier one (case ignored) is left out: the _Discipline types_ page lists these problems. A file that cannot be read as a list of types is never written over.
-- The _Discipline types_ page of the administration (`/types`) lists them, removes them, and edits one (`/types/edit/<type>`, or `/types/new`) in the tabs of the settings of a discipline but _Lock_ and _Data_. A new type can start from the settings of a discipline; the preview of its UDA export shows the results of a discipline chosen beside it. Saving there rewrites the file without its comments.
-- A discipline takes the settings of a type when it is created on the home page (the menu beside its name; its period and access are the default ones), or from the menu at the top of its basic settings, which fills the form (but the period and access) to save. It is a copy: a type changed or removed later does not change the disciplines that took it.
+- A setting not written has its default value; a wrong one is ignored (its default is used), and a type without name or with the name of an earlier one (case ignored) is left out: the _Event types_ page lists these problems. A file that cannot be read as a list of types is never written over.
+- The _Event types_ page of the administration (`/event-types`) lists them, removes them, and edits one (`/event-types/edit/<type>`, or `/event-types/new`) in the tabs of the settings of an event but _Lock_ and _Data_. A new type can start from the settings of an event; the preview of its UDA export shows the results of an event chosen beside it. Saving there rewrites the file without its comments.
+- An event takes the settings of a type when it is created on the home page (the menu beside its name; its period and access are the default ones), or from the menu at the top of its basic settings, which fills the form (but the period and access) to save. It is a copy: a type changed or removed later does not change the events that took it.
 
-### Timed runs and `<event>-<discipline>-results.csv`
+### Timed runs and `<competition>-<event>-results.csv`
 
 On the race page, choose the line (one tab per line when the computer has several; each browser remembers its own), select a participant and click _Ready to start_. The next crossing of the line's start gate starts the run, the next crossing of its finish gate ends it. The time is the difference between the two hardware timestamps. Then the participant can run again: every run is kept, and the page lists the participant's runs with the best one highlighted.
 
 - A line is _ready_ when it is enabled and the app listens to the devices of its start and finish. The race page first asks which line to time on. Every line can be chosen, to see and change its results, but a run can only start on a ready line: a line that is not ready or is disabled has a red dot, and _Ready to start_ is disabled on it. Each browser remembers its line; when the line is removed from `config.yaml`, the page goes back to the choice of a line. `POST /api/lines/:line/ready` refuses a line that is not ready. The configuration page shows the state of each line.
-- One run at a time on each line; the lines are independent, and can time different disciplines. A participant cannot be ready or running on two lines at once. The runs are kept by the backend, so every open page shows them, and reloading the page does not lose them. They are lost if the server restarts before the finish, and the run of a line removed from `config.yaml` is dropped.
-- While a participant is ready or running on the line, the event, discipline and participant cannot change on the page (another line can be chosen). Before the start, _Cancel_ takes the participant off the line without saving anything; once the run has started, the page offers no cancel: the run ends at the finish, or invalidated or disqualified.
+- One run at a time on each line; the lines are independent, and can time different events. A participant cannot be ready or running on two lines at once. The runs are kept by the backend, so every open page shows them, and reloading the page does not lose them. They are lost if the server restarts before the finish, and the run of a line removed from `config.yaml` is dropped.
+- While a participant is ready or running on the line, the competition, event and participant cannot change on the page (another line can be chosen). Before the start, _Cancel_ takes the participant off the line without saving anything; once the run has started, the page offers no cancel: the run ends at the finish, or invalidated or disqualified.
 - While running, _Invalidate_ or _Disqualify_ ends the run at once (no need to wait for the finish) and saves it as `INVALID` or `DQ`, without finish or time. Such a run is listed but never counts as the best.
 - A saved run has a status, changed from the participant's results on the race page: `OK` (counts), `INVALID` (does not count, without the participant being at fault, e.g. a timing problem) or `DQ` (disqualified). A run keeps its time whatever its status (shown struck through when it does not count). A run ended before the finish has no time, so it cannot be set back to `OK`.
-- Each finished run is appended to `<event>-<discipline>-results.csv` in the discipline folder, e.g. `CFM26/100m/CFM26-100m-results.csv` (this file is not read as a participant list):
+- Each finished run is appended to `<competition>-<event>-results.csv` in the event folder, e.g. `CFM26/100m/CFM26-100m-results.csv` (this file is not read as a participant list):
 
   ```csv
   bib;name;start;finish;status;computer;line;updated
@@ -412,8 +412,8 @@ On the race page, choose the line (one tab per line when the computer has severa
   ```
 
   `start` and `finish` are UTC instants with nanoseconds, `status` is `OK`, `INVALID` or `DQ`, `computer` and `line` are the computer (its sync `name` when sync is on, its host name otherwise) and the line that timed the run, `updated` is when the line was last changed (used by the sync). The time is not stored: it is computed as `finish` − `start` (rounded to the millisecond), so editing a date by hand changes the time. A run is identified by `bib` and `start` together. Lines can be deleted by hand to remove a run. Columns are found by their header name: files with an older layout (a `time` column, no `status` column, read as `OK`, no `computer`, `line` or `updated` column) are read too, and rewritten in this layout on their next write.
-- A `results.csv` written by an earlier version is renamed to `<event>-<discipline>-results.csv` the first time the discipline is used (unless that file exists already), and its `uda-results.csv` is removed: it is written again with the next results.
-- Each write of `<event>-<discipline>-results.csv` also rewrites `<event>-<discipline>-uda-results.csv` beside it: the results in the import format of the UDA, to upload them there. One line per participant, sorted by bib, no header, comma separated:
+- A `results.csv` written by an earlier version is renamed to `<competition>-<event>-results.csv` the first time the event is used (unless that file exists already), and its `uda-results.csv` is removed: it is written again with the next results.
+- Each write of `<competition>-<event>-results.csv` also rewrites `<competition>-<event>-uda-results.csv` beside it: the results in the import format of the UDA, to upload them there. One line per participant, sorted by bib, no header, comma separated:
 
   ```csv
   7,,0,29,92
@@ -422,12 +422,12 @@ On the race page, choose the line (one tab per line when the computer has severa
   98,,1,13,23
   ```
 
-  The columns are the bib, the status (empty, `DQ` or `DNF`), then minutes, seconds and the fraction of a second in the unit of the discipline's `precision`: tenths, hundredths (the default) or thousandths, `0` in seconds. Every participant of the discipline is listed (and any other bib with runs). Each participant's best `OK` run is written (the shortest, or the longest with `best: longest`; `98,,1,13,23` is 1:13.23), the time measured with the `precision` and `rounding` of the discipline: `98,,1,13,2` in tenths, `98,,1,13,234` in thousandths). Without an `OK` run, the participant is `DQ` when they have a `DQ` run, else `DNF` (only `INVALID` runs, or none), with a zero time. The file is not synced: each computer writes it from its own merged `<event>-<discipline>-results.csv`.
+  The columns are the bib, the status (empty, `DQ` or `DNF`), then minutes, seconds and the fraction of a second in the unit of the event's `precision`: tenths, hundredths (the default) or thousandths, `0` in seconds. Every participant of the event is listed (and any other bib with runs). Each participant's best `OK` run is written (the shortest, or the longest with `best: longest`; `98,,1,13,23` is 1:13.23), the time measured with the `precision` and `rounding` of the event: `98,,1,13,2` in tenths, `98,,1,13,234` in thousandths). Without an `OK` run, the participant is `DQ` when they have a `DQ` run, else `DNF` (only `INVALID` runs, or none), with a zero time. The file is not synced: each computer writes it from its own merged `<competition>-<event>-results.csv`.
 
 
 ## 🔄 Syncing Several Computers
 
-Instances of the app on the same local network (e.g. one computer at the start line, one at the finish) find each other and keep their event folders in sync. It is enabled by the `sync` section of the device `config.yaml`, also editable on the configuration page:
+Instances of the app on the same local network (e.g. one computer at the start line, one at the finish) find each other and keep their competition folders in sync. It is enabled by the `sync` section of the device `config.yaml`, also editable on the configuration page:
 
 ```yaml
 sync:
@@ -439,10 +439,10 @@ sync:
 
 - Without a `sync` section, or without a key, sync is off. The file is read again every few seconds, so sync can be turned on or off without restarting.
 - **Discovery**: every instance announces itself every 3 s by UDP broadcast on port 41234 (its name, HTTP port and a hash of its key, never the key itself). The firewall must let UDP 41234 and the HTTP port (3001 by default) through; Windows asks the first time.
-- **What is synced**: everything in the event folders.
-  - Participant CSV files, discipline `config.yaml` and `results-reset.yaml`, and the backups of a discipline (`backup/<date>/`): the most recently modified copy wins, and keeps its modification time on the other computers.
-  - `<event>-<discipline>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
-  - Not synced: `<event>-<discipline>-uda-results.csv` (each computer writes it from its `<event>-<discipline>-results.csv`), the root `config.yaml` (devices, port and name differ per computer), and the run in progress (each computer times its own runs).
+- **What is synced**: everything in the competition folders.
+  - Participant CSV files, event `config.yaml` and `results-reset.yaml`, and the backups of an event (`backup/<date>/`): the most recently modified copy wins, and keeps its modification time on the other computers.
+  - `<competition>-<event>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
+  - Not synced: `<competition>-<event>-uda-results.csv` (each computer writes it from its `<competition>-<event>-results.csv`), the root `config.yaml` (devices, port and name differ per computer), and the run in progress (each computer times its own runs).
 - Changes are sent at once to the other computers, which also check every 3 s, so a computer that was off catches up when it comes back.
 - Every computer must run a version of the app with the same sync protocol (`timing-sync/5` since the results are reset when the participants change): a peer with another protocol is ignored.
 - The latest change wins, so the computers' clocks must roughly agree: the navigation bar warns when they differ by more than 2 s.
@@ -453,12 +453,12 @@ The navigation bar shows the sync state ("Synced with 1 computer"); its tooltip 
 
 ### Live page
 
-_Live_ (in the Race part of the title menu, `/live`) is a public display of the selected event and discipline, for a screen facing the audience:
+_Live_ (in the Race part of the title menu, `/live`) is a public display of the selected competition and event, for a screen facing the audience:
 
-- **On track**: one card per line (of this computer and the synced ones) that a race page shows with this discipline, or that times a run in it: _Waiting_, the participant _Ready_, a running clock, or the time (or DQ / Invalid) of the run that just ended. The card also shows the participant's best time and its rank (or _No time yet_), whether ready, running or just finished.
+- **On track**: one card per line (of this computer and the synced ones) that a race page shows with this event, or that times a run in it: _Waiting_, the participant _Ready_, a running clock, or the time (or DQ / Invalid) of the run that just ended. The card also shows the participant's best time and its rank (or _No time yet_), whether ready, running or just finished.
 - **Ranking**: every participant with a run, by best valid time, with their category and number of runs; a run that just ended is highlighted. Invalid runs are left out (not counted, no time): a participant whose runs are all invalid is not listed. DQ runs are counted, without a time.
 
-Each computer shares its activity (the event, discipline and line open on its race pages, and the run and last result of each of its lines) with the synced ones at once when it changes, and in every announcement. A running clock on another computer is corrected by the difference between the clocks; the saved time is always measured by the computer that times the run.
+Each computer shares its activity (the competition, event and line open on its race pages, and the run and last result of each of its lines) with the synced ones at once when it changes, and in every announcement. A running clock on another computer is corrected by the difference between the clocks; the saved time is always measured by the computer that times the run.
 
 ## 🩺 Troubleshooting in the Logs
 
@@ -489,15 +489,15 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 
   Sent for every crossing of a gate of a line, whether or not a run uses it (`deviceName` is `Simulator` for the simulated gates).
 
-- `RUN_UPDATE` `{ line, run }`: the run of a line changed. `run.status` is `idle`, `ready` (with `event`, `discipline`, `participant`) or `running` (also with `startedAt`).
+- `RUN_UPDATE` `{ line, run }`: the run of a line changed. `run.status` is `idle`, `ready` (with `competition`, `event`, `participant`) or `running` (also with `startedAt`).
 - `LINES_UPDATE` `{ lines }`: the lines of this computer changed (`config.yaml`), see `GET /api/lines`.
-- `RUN_RESULT` `{ line, event, discipline, result }`: a run finished or the participant was disqualified. `result` has `bib`, `name`, `start`, `finish`, `timeMs` and `status` (`ok`, `invalid` or `dq`) (`finish` and `timeMs` are `null` when the run was ended before the finish).
-- `RESULT_UPDATE` `{ event, discipline, result }`: the status of a saved run changed.
-- `SETTINGS_UPDATE` `{ event, discipline, settings }`: the settings of a discipline were saved from the race page.
-- `SYNC_UPDATE` `{ event, discipline }`: files of a discipline were changed by the sync with another computer.
-- `EVENTS_UPDATE`: an event or discipline was created from a page.
+- `RUN_RESULT` `{ line, competition, event, result }`: a run finished or the participant was disqualified. `result` has `bib`, `name`, `start`, `finish`, `timeMs` and `status` (`ok`, `invalid` or `dq`) (`finish` and `timeMs` are `null` when the run was ended before the finish).
+- `RESULT_UPDATE` `{ competition, event, result }`: the status of a saved run changed.
+- `SETTINGS_UPDATE` `{ competition, event, settings }`: the settings of an event were saved from the race page.
+- `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
+- `COMPETITIONS_UPDATE`: a competition or event was created from a page.
 - `LIVE_UPDATE` `{ instances }`: the activity of this computer or of a synced one changed (see `GET /api/live`).
-- From the page: `VIEWING` `{ event, discipline, line, participant }` tells which event and discipline a race page shows, the line it times on and the participant selected (`null` for none).
+- From the page: `VIEWING` `{ competition, event, line, participant }` tells which competition and event a race page shows, the line it times on and the participant selected (`null` for none).
 
 ### REST Endpoints
 
@@ -509,23 +509,23 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `PUT /api/config` `{ config, modifiedAt }`: writes the config to `config.yaml`. `422` with the problems if it is invalid; `409` if the file changed since `modifiedAt` (the value returned by `GET`).
 - `GET /api/admin/lock?token=`: whether `config.yaml` has an `adminPassword` (`protected`), and whether the token unlocks the administration (`unlocked`).
 - `POST /api/admin/unlock` `{ password }`: the `token` for the right password, `401` otherwise.
-- `GET /api/events`: the working directory (`workDir`) and its `events`, each with its `disciplines`.
-- `GET /api/events/:event/:discipline/participants`: the discipline's `participants` (`bib`, `name`, `file`: the category, from the `Age Group` column or else the CSV file name without extension), sorted by bib, its `settings` (`attempts`, `null` when unlimited, `start`, `end`, `access`, `best`) and the `problems` of ignored settings and skipped rows. `404` for an unknown event or discipline.
-- `GET /api/events/:event/:discipline/settings`: the discipline's `settings` from its `config.yaml`, and the `problems` found in it.
-- `PUT /api/events/:event/:discipline/settings` `{ settings: { attempts, start, end, access, best } }`: saves the discipline's `config.yaml` (`attempts`: a whole number from 1, or `null` for unlimited; `start`, `end`: ISO 8601 date-times, saved in UTC, or `null`; `access`: `auto`, `open` or `locked`; `best`: `shortest` or `longest`) and returns the `settings` read back with their `problems`. `422` for an invalid value.
-- `POST /api/events/:event/disciplines` `{ name, type? }`: creates a discipline, with the settings of the type of discipline `type` when given (`422` for an unknown one).
-- `GET /api/discipline-types`: the `types` of discipline (`name` and `settings`) and the `problems` found in `discipline-types.yaml`.
-- `POST /api/discipline-types` `{ name, settings }`, `PUT /api/discipline-types/:name` `{ name, settings }`, `DELETE /api/discipline-types/:name`: adds, changes (renames too) or removes a type. `409` for a name taken (case ignored) or a file that cannot be read, `422` for invalid settings, `404` for an unknown type.
-- `GET /api/events/:event/:discipline/results`: every run of the discipline from `<event>-<discipline>-results.csv`, oldest first.
-- `PATCH /api/events/:event/:discipline/results` `{ bib, start, status }`: sets the status (`ok`, `invalid` or `dq`) of the saved run of `bib` that started at `start` (bib and start together identify a run, as several participants can share a start). `404` when there is no such run, `409` to set `ok` on a run without a time, or when the discipline is closed (outside its period with `access: auto`, or `access: locked`).
+- `GET /api/competitions`: the working directory (`workDir`) and its `competitions`, each with its `events`.
+- `GET /api/competitions/:competition/:event/participants`: the event's `participants` (`bib`, `name`, `file`: the category, from the `Age Group` column or else the CSV file name without extension), sorted by bib, its `settings` (`attempts`, `null` when unlimited, `start`, `end`, `access`, `best`) and the `problems` of ignored settings and skipped rows. `404` for an unknown competition or event.
+- `GET /api/competitions/:competition/:event/settings`: the event's `settings` from its `config.yaml`, and the `problems` found in it.
+- `PUT /api/competitions/:competition/:event/settings` `{ settings: { attempts, start, end, access, best } }`: saves the event's `config.yaml` (`attempts`: a whole number from 1, or `null` for unlimited; `start`, `end`: ISO 8601 date-times, saved in UTC, or `null`; `access`: `auto`, `open` or `locked`; `best`: `shortest` or `longest`) and returns the `settings` read back with their `problems`. `422` for an invalid value.
+- `POST /api/competitions/:competition/events` `{ name, type? }`: creates an event, with the settings of the event type `type` when given (`422` for an unknown one).
+- `GET /api/event-types`: the `types` of event (`name` and `settings`) and the `problems` found in `event-types.yaml`.
+- `POST /api/event-types` `{ name, settings }`, `PUT /api/event-types/:name` `{ name, settings }`, `DELETE /api/event-types/:name`: adds, changes (renames too) or removes a type. `409` for a name taken (case ignored) or a file that cannot be read, `422` for invalid settings, `404` for an unknown type.
+- `GET /api/competitions/:competition/:event/results`: every run of the event from `<competition>-<event>-results.csv`, oldest first.
+- `PATCH /api/competitions/:competition/:event/results` `{ bib, start, status }`: sets the status (`ok`, `invalid` or `dq`) of the saved run of `bib` that started at `start` (bib and start together identify a run, as several participants can share a start). `404` when there is no such run, `409` to set `ok` on a run without a time, or when the event is closed (outside its period with `access: auto`, or `access: locked`).
 - `GET /api/lines`: the `computer` name (as written in the results files) and the `lines` of this computer (the enabled lines of `config.yaml`, in its order), each with its `run` (see `RUN_UPDATE`) and `lastResult`.
-- `POST /api/lines/:line/ready` `{ event, discipline, bib }`: the participant is ready on the line, its next start crossing starts their run. `404` for an unknown line or participant, `409` while a run is in progress on the line, when the participant is ready or running on another line, has no attempt left, or when the discipline is closed.
+- `POST /api/lines/:line/ready` `{ competition, event, bib }`: the participant is ready on the line, its next start crossing starts their run. `404` for an unknown line or participant, `409` while a run is in progress on the line, when the participant is ready or running on another line, has no attempt left, or when the event is closed.
 - `POST /api/lines/:line/invalidate`, `POST /api/lines/:line/disqualify`: ends the running run of the line now and saves it as `INVALID` or `DQ`. `409` when no run is in progress on it.
 - `POST /api/lines/:line/cancel`: abandons the run of the line, nothing is saved.
 - `POST /api/simulate/crossing` `{ gate: "start" | "finish", line? }`, `POST /api/simulate/reset`: simulated gates, only when the server is started with `TIMING_SIMULATE_GATES=1` (the end-to-end tests do, and it can be used for training without hardware). A crossing acts as if the gate of the line (the first one by default) was crossed now; reset reads `config.yaml` again and forgets the runs in progress and the last results. Without lines in `config.yaml`, the server then has two simulated lines, `Line 1` and `Line 2`. The server logs a warning when they are on.
-- `GET /api/live`: the `instances` shown on the live page: this computer and the synced ones, each with its `name`, `viewing` (event, discipline and line open on its race pages), `lines` (each with its `run` and `lastResult`) and `clockOffsetMs`.
+- `GET /api/live`: the `instances` shown on the live page: this computer and the synced ones, each with its `name`, `viewing` (competition, event and line open on its race pages), `lines` (each with its `run` and `lastResult`) and `clockOffsetMs`.
 - `GET /api/sync`: whether sync is on, this computer's `name`, and the `peers` found (name, address, port, last sync, error, clock offset).
-- `GET /api/sync/manifest`, `GET /api/sync/file?path=`, `GET /api/sync/results?event=&discipline=`, `POST /api/sync/notify`, `POST /api/sync/activity`: used between instances, only with the hash of the same key in the `x-timing-sync` header (`403` otherwise).
+- `GET /api/sync/manifest`, `GET /api/sync/file?path=`, `GET /api/sync/results?competition=&event=`, `POST /api/sync/notify`, `POST /api/sync/activity`: used between instances, only with the hash of the same key in the `x-timing-sync` header (`403` otherwise).
 - `GET /api/hardware/status`: Device diagnostics, used by the frontend diagnostics page. Lists each device used by a line (`deviceName`) as `listening` (report count, last report, last 50 changed reports, the state of the line gates on it) or `failing` (error, hint, attempts), every HID interface found by the last scan with the rule using it (and `transport: usb` for the ones read with libusb), and explanations for the used devices that match nothing connected. `?monitor=0x046d:0xc548,…` also opens the interfaces of these models that no line uses, and returns their reports in `monitor`: they stay open while requests keep asking, and close 5 seconds after the last one.
 
 ---

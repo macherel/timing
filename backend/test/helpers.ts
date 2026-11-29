@@ -31,7 +31,7 @@ export function readFile(relative: string): string | null {
     }
 }
 
-/** An instant relative to now, as ISO 8601 in UTC to the minute (as the discipline settings store them). */
+/** An instant relative to now, as ISO 8601 in UTC to the minute (as the event settings store them). */
 export function minutesFromNow(minutes: number): string {
     return Temporal.Now.instant().add({ minutes }).toString({ smallestUnit: 'minute' });
 }

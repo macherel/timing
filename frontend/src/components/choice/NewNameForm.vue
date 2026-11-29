@@ -2,12 +2,12 @@
 import { nextTick, ref, watch } from 'vue';
 
 /**
- * "+ New …" on the home page: a discreet button that turns into a name field, to create an event or a discipline.
- * With `choices` (e.g. the types of discipline), a menu beside it chooses one of them too, or none at first.
+ * "+ New …" on the home page: a discreet button that turns into a name field, to create a competition or an event.
+ * With `choices` (e.g. the types of event), a menu beside it chooses one of them too, or none at first.
  * `create` returns why the name was refused, or null once created.
  */
 const props = defineProps<{
-  // Text of the button, e.g. "+ New event"
+  // Text of the button, e.g. "+ New competition"
   label: string;
   // Name of the field, read by screen readers and shown as its placeholder
   fieldLabel: string;
@@ -16,7 +16,7 @@ const props = defineProps<{
   choices?: string[];
   choiceLabel?: string;
   noChoice?: string;
-  // Opens with the field focused when it turns true, e.g. for the first discipline of an event just created
+  // Opens with the field focused when it turns true, e.g. for the first event of a competition just created
   initiallyOpen?: boolean;
 }>();
 

@@ -2,14 +2,14 @@ import fs from 'fs';
 import yaml from 'yaml';
 import { errorMessage } from '../utils/logger.js';
 import { workDirPath } from '../utils/workDir.js';
-import { normalizeDisciplineSettings, parseDisciplineSettings, validateDisciplineSettings, type DisciplineSettings } from './eventService.js';
+import { normalizeEventSettings, parseEventSettings, validateEventSettings, type EventSettings } from './competitionService.js';
 
 /**
- * The types of discipline: named settings, ready to give a discipline (when it is created, or from its settings page,
- * as a copy: a type changed later does not change the disciplines that took it). A type holds every setting of a
- * discipline but its period and access (start, end, access), which belong to each event.
+ * The event types: named settings, ready to give an event (when it is created, or from its settings page,
+ * as a copy: a type changed later does not change the events that took it). A type holds every setting of an
+ * event but its period and access (start, end, access), which belong to each competition.
  *
- * They are kept in discipline-types.yaml at the root of the working directory (not synced, like config.yaml):
+ * They are kept in event-types.yaml at the root of the working directory (not synced, like config.yaml):
  *   types:
  *     - name: Long jump
  *       measure: distance
@@ -17,22 +17,22 @@ import { normalizeDisciplineSettings, parseDisciplineSettings, validateDisciplin
  *       ...
  */
 
-export const TYPES_FILE = 'discipline-types.yaml';
+export const TYPES_FILE = 'event-types.yaml';
 
-/** The settings of a type: those of a discipline but its period and access. */
-export type DisciplineTypeSettings = Omit<DisciplineSettings, 'start' | 'end' | 'access'>;
+/** The settings of a type: those of an event but its period and access. */
+export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access'>;
 
-export interface DisciplineType {
+export interface EventType {
     name: string;
-    settings: DisciplineTypeSettings;
+    settings: EventTypeSettings;
 }
 
 // Settings a type does not keep
-const EVENT_SETTINGS = ['start', 'end', 'access', 'locked'];
+const COMPETITION_SETTINGS = ['start', 'end', 'access', 'locked'];
 
 const MAX_NAME_LENGTH = 64;
 
-const typeSettings = (settings: DisciplineSettings): DisciplineTypeSettings => {
+const typeSettings = (settings: EventSettings): EventTypeSettings => {
     const { start: _start, end: _end, access: _access, ...rest } = settings;
     return rest;
 };
@@ -40,7 +40,7 @@ const typeSettings = (settings: DisciplineSettings): DisciplineTypeSettings => {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** A type that cannot be saved or removed: the HTTP status and why. */
-export class DisciplineTypeError extends Error {
+export class EventTypeError extends Error {
     constructor(readonly status: 404 | 409 | 422, message: string) {
         super(message);
     }
@@ -51,7 +51,7 @@ export class DisciplineTypeError extends Error {
  * type without name or with the name of an earlier one is left out; both are listed in `problems`. `readable` is false
  * when the file cannot be read as a list of types: it is then not written over.
  */
-export async function loadDisciplineTypes(): Promise<{ types: DisciplineType[]; problems: string[]; readable: boolean }> {
+export async function loadEventTypes(): Promise<{ types: EventType[]; problems: string[]; readable: boolean }> {
     let parsed: any;
     try {
         parsed = yaml.parse(await fs.promises.readFile(workDirPath(TYPES_FILE), 'utf8'));
@@ -63,7 +63,7 @@ export async function loadDisciplineTypes(): Promise<{ types: DisciplineType[]; 
     if (parsed !== null && (typeof parsed !== 'object' || Array.isArray(parsed) || !(list === null || Array.isArray(list)))) {
         return { types: [], problems: [`${TYPES_FILE}: the types must be written as a list under "types:"`], readable: false };
     }
-    const types: DisciplineType[] = [];
+    const types: EventType[] = [];
     const problems: string[] = [];
     for (const [index, entry] of (list ?? []).entries()) {
         const name = typeof entry?.name === 'string' ? entry.name.trim() : typeof entry?.name === 'number' ? String(entry.name) : '';
@@ -76,8 +76,8 @@ export async function loadDisciplineTypes(): Promise<{ types: DisciplineType[]; 
             continue;
         }
         const { name: _name, ...written } = entry;
-        for (const key of EVENT_SETTINGS) delete written[key];
-        const { settings, problems: settingProblems } = parseDisciplineSettings(written, `${TYPES_FILE}, ${name}`);
+        for (const key of COMPETITION_SETTINGS) delete written[key];
+        const { settings, problems: settingProblems } = parseEventSettings(written, `${TYPES_FILE}, ${name}`);
         types.push({ name, settings: typeSettings(settings) });
         problems.push(...settingProblems);
     }
@@ -85,8 +85,8 @@ export async function loadDisciplineTypes(): Promise<{ types: DisciplineType[]; 
 }
 
 /** A type by its name (case ignored), or null. */
-export async function findDisciplineType(name: string): Promise<DisciplineType | null> {
-    return (await loadDisciplineTypes()).types.find((type) => same(type.name, name)) ?? null;
+export async function findEventType(name: string): Promise<EventType | null> {
+    return (await loadEventTypes()).types.find((type) => same(type.name, name)) ?? null;
 }
 
 /** Why a name cannot be the name of a type, or null when it can. */
@@ -105,11 +105,11 @@ function enqueue<T>(change: () => Promise<T>): Promise<T> {
     return next;
 }
 
-async function writeTypes(types: DisciplineType[]): Promise<void> {
+async function writeTypes(types: EventType[]): Promise<void> {
     const lines = [
-        '# Types of discipline: settings to give a discipline, when it is created or from its settings page (a copy: a',
-        '# type changed later does not change the disciplines that took it). Each has a name and the settings of a',
-        '# discipline config.yaml (see backend/README.md), but its period and access. Saved from the Types of discipline',
+        '# Event types: settings to give an event, when it is created or from its settings page (a copy: a',
+        '# type changed later does not change the events that took it). Each has a name and the settings of a',
+        '# event config.yaml (see backend/README.md), but its period and access. Saved from the Event types',
         '# page (saving there does not keep comments).',
         yaml.stringify({ types: types.map(({ name, settings }) => ({ name, ...settings })) }, { lineWidth: 0 }).trimEnd(),
     ];
@@ -121,27 +121,27 @@ async function writeTypes(types: DisciplineType[]): Promise<void> {
 
 /**
  * Saves a type: a new one when `previous` is null, or else the type of that name, renamed when the name changes. The
- * name is trimmed, and must not be the one of another type (case ignored). The settings are checked as those of a
- * discipline; its period and access are left out. Throws a DisciplineTypeError when it cannot be saved.
+ * name is trimmed, and must not be the one of another type (case ignored). The settings are checked as those of an
+ * event; its period and access are left out. Throws an EventTypeError when it cannot be saved.
  */
-export function saveDisciplineType(previous: string | null, name: unknown, settings: unknown): Promise<DisciplineType> {
+export function saveEventType(previous: string | null, name: unknown, settings: unknown): Promise<EventType> {
     return enqueue(async () => {
         const problem = nameProblem(name);
-        if (problem) throw new DisciplineTypeError(422, problem);
-        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new DisciplineTypeError(422, 'settings are missing');
-        const kept = Object.fromEntries(Object.entries(settings).filter(([key]) => !EVENT_SETTINGS.includes(key)));
-        const problems = validateDisciplineSettings(kept);
-        if (problems.length > 0) throw new DisciplineTypeError(422, problems.join('; '));
+        if (problem) throw new EventTypeError(422, problem);
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new EventTypeError(422, 'settings are missing');
+        const kept = Object.fromEntries(Object.entries(settings).filter(([key]) => !COMPETITION_SETTINGS.includes(key)));
+        const problems = validateEventSettings(kept);
+        if (problems.length > 0) throw new EventTypeError(422, problems.join('; '));
 
-        const { types, readable } = await loadDisciplineTypes();
-        if (!readable) throw new DisciplineTypeError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
+        const { types, readable } = await loadEventTypes();
+        if (!readable) throw new EventTypeError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
         const index = previous === null ? -1 : types.findIndex((type) => same(type.name, previous));
-        if (previous !== null && index < 0) throw new DisciplineTypeError(404, 'Unknown type of discipline.');
+        if (previous !== null && index < 0) throw new EventTypeError(404, 'Unknown event type.');
         const trimmed = (name as string).trim();
         const taken = types.find((type, other) => other !== index && same(type.name, trimmed));
-        if (taken) throw new DisciplineTypeError(409, `The type of discipline ${taken.name} already exists.`);
+        if (taken) throw new EventTypeError(409, `The event type ${taken.name} already exists.`);
 
-        const type = { name: trimmed, settings: typeSettings(normalizeDisciplineSettings(kept)) };
+        const type = { name: trimmed, settings: typeSettings(normalizeEventSettings(kept)) };
         if (index < 0) types.push(type);
         else types[index] = type;
         await writeTypes(types);
@@ -149,13 +149,13 @@ export function saveDisciplineType(previous: string | null, name: unknown, setti
     });
 }
 
-/** Removes the type of a name (case ignored). Throws a DisciplineTypeError when there is none. */
-export function deleteDisciplineType(name: string): Promise<void> {
+/** Removes the type of a name (case ignored). Throws an EventTypeError when there is none. */
+export function deleteEventType(name: string): Promise<void> {
     return enqueue(async () => {
-        const { types, readable } = await loadDisciplineTypes();
-        if (!readable) throw new DisciplineTypeError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
+        const { types, readable } = await loadEventTypes();
+        if (!readable) throw new EventTypeError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
         const index = types.findIndex((type) => same(type.name, name));
-        if (index < 0) throw new DisciplineTypeError(404, 'Unknown type of discipline.');
+        if (index < 0) throw new EventTypeError(404, 'Unknown event type.');
         types.splice(index, 1);
         await writeTypes(types);
     });

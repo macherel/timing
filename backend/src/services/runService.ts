@@ -7,27 +7,27 @@ import { createLogger } from '../utils/logger.js';
 import { isUsbScanInProgress, waitForUsbScan } from './hardware/usbHid.js';
 import { notifyActivityChange, notifyLocalChange } from '../utils/localChanges.js';
 import { computerName } from '../utils/computerName.js';
-import { listDisciplineFiles } from './disciplineFiles.js';
+import { listEventFiles } from './eventFiles.js';
 import {
     closedReason,
     DEFAULT_SETTINGS,
-    disciplineDir,
-    loadDisciplineSettings,
+    eventDir,
+    loadEventSettings,
     parseCsv,
     BACKUP_DIR,
     backupFileName,
-    withDisciplinePrefix,
+    withEventPrefix,
     readExportParticipants,
     headerKey,
     resultsFile,
     resultsResetAt,
     udaResultsFile,
     writeResultsReset,
-    type DisciplineSettings,
+    type EventSettings,
     type ExportParticipant,
     type Participant,
     type Precision,
-} from './eventService.js';
+} from './competitionService.js';
 
 import {
     compareValues,
@@ -51,14 +51,14 @@ const log = createLogger('Run');
 /**
  * Timed runs, one at a time on each line (see lines.ts):
  *   idle → ready (a participant is announced) → running (first start crossing of the line) → idle (first finish
- *   crossing of the line, the result is appended to <event>/<discipline>/<event>-<discipline>-results.csv) or idle
+ *   crossing of the line, the result is appended to <competition>/<event>/<competition>-<event>-results.csv) or idle
  *   (cancelled, nothing saved).
- * In a discipline that measures a distance, there is no crossing, and its runs are on the manual line:
+ * In an event that measures a distance, there is no crossing, and its runs are on the manual line:
  *   idle → ready (a participant is announced with the distance typed by the operator) → idle (the operator says
  *   whether the distance is valid, invalid or disqualified: the result is saved) or idle (cancelled, nothing saved).
- * Each write of the results file also rewrites <event>-<discipline>-uda-results.csv beside it, the results in the
+ * Each write of the results file also rewrites <competition>-<event>-uda-results.csv beside it, the results in the
  * import format of the UDA.
- * When the participants of a discipline change, its results are reset (see resetResults): runs started before are
+ * When the participants of an event change, its results are reset (see resetResults): runs started before are
  * dropped, after a backup of them (see backupResults); the results files are removed when no run is left.
  */
 
@@ -66,7 +66,7 @@ interface LineState {
     run: RunState;
     // The last run ended on the line, shown on the live pages until the next participant is ready on it
     lastResult: LastResult | null;
-    // How the run in progress is measured, from the settings of its discipline when the participant got ready
+    // How the run in progress is measured, from the settings of its event when the participant got ready
     timeRule: MeasureRule;
     // When the participant got ready: the start of a distance run, as there is no start crossing
     readyAt: string | null;
@@ -142,36 +142,36 @@ function setRun(line: string, next: RunState): void {
 const unknownLine = (line: string) => `Unknown line "${line}".`;
 
 /**
- * Announces that a participant is ready on a line: its next start crossing starts their run. In a discipline that
+ * Announces that a participant is ready on a line: its next start crossing starts their run. In an event that
  * measures a distance, `distance` is the distance typed by the operator, in centimetres: the run then waits for the
  * operator to say whether it is valid (see validateRun and voidRun). `unlock` lets the participant change distance,
  * exceptionally, without validating the one they started.
  */
 export async function prepareRun(
     line: string,
+    competition: string,
     event: string,
-    discipline: string,
     participant: Participant,
     distance?: unknown,
     unlock = false
 ): Promise<string | null> {
     if (!isLine(line)) return unknownLine(line);
     if (stateOf(line).run.status === 'running') return `A run is in progress on ${line}. Cancel it first.`;
-    const dir = await disciplineDir(event, discipline);
-    if (!dir) return 'Unknown event or discipline.';
+    const dir = await eventDir(competition, event);
+    if (!dir) return 'Unknown competition or event.';
 
-    const { settings } = await loadDisciplineSettings(dir);
+    const { settings } = await loadEventSettings(dir);
     const closed = closedReason(settings);
-    if (closed) return `${event} / ${discipline} is closed: ${closed}.`;
-    // The disciplines timed by hand, and those measuring a distance, run on the manual line, and only them
+    if (closed) return `${competition} / ${event} is closed: ${closed}.`;
+    // The events timed by hand, and those measuring a distance, run on the manual line, and only them
     if (settings.measure === 'distance' && !isManualLine(line)) {
-        return `${event} / ${discipline} measures a distance: its runs are on a manual line ("${MANUAL_LINE}").`;
+        return `${competition} / ${event} measures a distance: its runs are on a manual line ("${MANUAL_LINE}").`;
     }
     if (settings.measure === 'time' && settings.trigger === 'keyboard' && !isManualLine(line)) {
-        return `${event} / ${discipline} is timed by hand: its runs are on a manual line ("${MANUAL_LINE}").`;
+        return `${competition} / ${event} is timed by hand: its runs are on a manual line ("${MANUAL_LINE}").`;
     }
     if (settings.measure === 'time' && settings.trigger === 'gates' && isManualLine(line)) {
-        return `${event} / ${discipline} is timed by the gates: the manual lines ("${MANUAL_LINE}") are for the disciplines timed by hand and the distances.`;
+        return `${competition} / ${event} is timed by the gates: the manual lines ("${MANUAL_LINE}") are for the events timed by hand and the distances.`;
     }
     let distanceCm: number | undefined;
     if (settings.measure === 'distance') {
@@ -185,7 +185,7 @@ export async function prepareRun(
     const { attempts } = settings;
     const perDistance = settings.measure === 'distance' ? settings.attemptsPerDistance : null;
     if (attempts !== null || settings.measure === 'distance') {
-        const used = ((await loadResults(event, discipline)) ?? []).filter(
+        const used = ((await loadResults(competition, event)) ?? []).filter(
             (result) => result.bib === participant.bib && countsAsAttempt(result)
         );
         if (attempts !== null && used.length >= attempts) return `${participant.bib} ${participant.name} has used all ${attempts} attempt(s).`;
@@ -197,7 +197,7 @@ export async function prepareRun(
         }
     }
 
-    // Once ready, a start crossing can come at any time, and a USB scan would delay its timestamp (it blocks the event
+    // Once ready, a start crossing can come at any time, and a USB scan would delay its timestamp (it blocks the competition
     // loop on Windows). No scan starts during a run (see hardwareService), so wait for the one running, if any. The
     // checks and the change of state happen in the same tick, so no scan can start in between.
     while (isUsbScanInProgress()) await waitForUsbScan();
@@ -208,8 +208,8 @@ export async function prepareRun(
         (other) =>
             other.line !== line &&
             other.run.status !== 'idle' &&
+            other.run.competition === competition &&
             other.run.event === event &&
-            other.run.discipline === discipline &&
             other.run.participant.bib === participant.bib
     );
     if (elsewhere) return `${participant.bib} ${participant.name} is already ${elsewhere.run.status} on ${elsewhere.line}.`;
@@ -218,11 +218,11 @@ export async function prepareRun(
     state.timeRule = settings;
     state.readyAt = Temporal.Now.instant().toString();
     if (distanceCm === undefined) {
-        setRun(line, { status: 'ready', event, discipline, participant });
-        log.info(`${participant.bib} ${participant.name} is ready on ${line} (${event} / ${discipline}).`);
+        setRun(line, { status: 'ready', competition, event, participant });
+        log.info(`${participant.bib} ${participant.name} is ready on ${line} (${competition} / ${event}).`);
     } else {
-        setRun(line, { status: 'ready', event, discipline, participant, distanceCm });
-        log.info(`${participant.bib} ${participant.name} is ready on ${line} (${event} / ${discipline}) with ${distanceCm} cm.`);
+        setRun(line, { status: 'ready', competition, event, participant, distanceCm });
+        log.info(`${participant.bib} ${participant.name} is ready on ${line} (${competition} / ${event}) with ${distanceCm} cm.`);
     }
     return null;
 }
@@ -350,7 +350,7 @@ function distanceToValidate(run: RunState): number | null {
 }
 
 /**
- * Saves the distance a participant is ready with as valid (a discipline that measures a distance). Returns a problem
+ * Saves the distance a participant is ready with as valid (an event that measures a distance). Returns a problem
  * when no distance waits on the line.
  */
 export function validateRun(line: string): string | null {
@@ -386,7 +386,7 @@ function endRun(line: string, outcome: Pick<RunResult, 'finish' | 'timeMs' | 'di
     // A run starts at its start crossing, a distance when the participant got ready with it
     if (run.status === 'idle' || (run.status === 'ready' && distanceToValidate(run) === null)) return;
     const start = run.status === 'running' ? run.startedAt : (state.readyAt ?? Temporal.Now.instant().toString());
-    const { event, discipline, participant } = run;
+    const { competition, event, participant } = run;
     const result: RunResult = {
         bib: participant.bib,
         name: participant.name,
@@ -395,10 +395,10 @@ function endRun(line: string, outcome: Pick<RunResult, 'finish' | 'timeMs' | 'di
         computer: computerName(),
         line,
     };
-    state.lastResult = { event, discipline, result, endedAt: new Date().toISOString() };
+    state.lastResult = { competition, event, result, endedAt: new Date().toISOString() };
     setRun(line, { status: 'idle' });
     // Announced once saved: the pages that reload the results on this message (the live page) then get it
-    saveResult(event, discipline, result).finally(() => broadcastToUI({ type: 'RUN_RESULT', line, event, discipline, result }));
+    saveResult(competition, event, result).finally(() => broadcastToUI({ type: 'RUN_RESULT', line, competition, event, result }));
 }
 
 /** Seconds with millisecond precision, e.g. "12.345". */
@@ -407,7 +407,7 @@ function formatSeconds(timeMs: number): string {
 }
 
 // Columns of the results file. The time is not stored: it is finish - start. `distance` is the distance typed by the
-// operator in centimetres, in a discipline that measures a distance (empty otherwise). `status` is OK, INVALID or DQ. `computer`
+// operator in centimetres, in an event that measures a distance (empty otherwise). `status` is OK, INVALID or DQ. `computer`
 // and `line` are the computer and the timing line of the run (empty for runs saved before these columns). `updated` is
 // when the line was last changed (UTC), so the sync keeps the latest change of a line edited on two computers.
 // Columns are found by their header name, so files with older layouts (with a time column, without distance, status,
@@ -429,11 +429,11 @@ function enqueueWrite<T>(write: () => Promise<T>): Promise<T> {
     return next;
 }
 
-/** How a run's time is measured: its unit, and how the exact time is brought to it (see DisciplineSettings). */
-export type TimeRule = Pick<DisciplineSettings, 'precision' | 'rounding'>;
+/** How a run's time is measured: its unit, and how the exact time is brought to it (see EventSettings). */
+export type TimeRule = Pick<EventSettings, 'precision' | 'rounding'>;
 
 /** How a run is measured: a time (see TimeRule), or a distance in centimetres. */
-export type MeasureRule = TimeRule & Pick<DisciplineSettings, 'measure'>;
+export type MeasureRule = TimeRule & Pick<EventSettings, 'measure'>;
 
 const NANOSECONDS: Record<Precision, bigint> = {
     second: 1_000_000_000n,
@@ -523,38 +523,38 @@ async function writeUdaFile(dir: string, rows: Row[]): Promise<void> {
     await writeAtomically(udaResultsFile(dir), await udaExportOf(dir, rows));
 }
 
-/** The UDA export of rows of the results file of a discipline folder, for its participants of the moment. */
-async function udaExportOf(dir: string, rows: Row[], settings?: DisciplineSettings, problems?: string[]): Promise<string> {
+/** The UDA export of rows of the results file of an event folder, for its participants of the moment. */
+async function udaExportOf(dir: string, rows: Row[], settings?: EventSettings, problems?: string[]): Promise<string> {
     const read = await readExportParticipants(dir);
-    const names = { event: path.basename(path.dirname(dir)), discipline: path.basename(dir) };
+    const names = { competition: path.basename(path.dirname(dir)), event: path.basename(dir) };
     const errors: string[] = [];
     const text = udaResults(rows, read.participants, settings ?? read.settings, names, errors);
     if (problems) problems.push(...errors);
-    else if (errors.length > 0) log.warn(`UDA export of ${names.event}/${names.discipline}: ${errors.slice(0, 5).join('; ')}`);
+    else if (errors.length > 0) log.warn(`UDA export of ${names.competition}/${names.event}: ${errors.slice(0, 5).join('; ')}`);
     return text;
 }
 
 /**
- * The UDA export of a discipline with settings not saved yet (the settings page shows it while they are edited): its
- * text, and the problems of the settings and of the lines (null for an unknown discipline).
+ * The UDA export of an event with settings not saved yet (the settings page shows it while they are edited): its
+ * text, and the problems of the settings and of the lines (null for an unknown event).
  */
-export async function previewUdaResults(event: string, discipline: string, changes: Partial<DisciplineSettings>): Promise<{ text: string; problems: string[] } | null> {
-    const dir = await disciplineDir(event, discipline);
+export async function previewUdaResults(competition: string, event: string, changes: Partial<EventSettings>): Promise<{ text: string; problems: string[] } | null> {
+    const dir = await eventDir(competition, event);
     if (!dir) return null;
-    const { settings } = await loadDisciplineSettings(dir);
-    const merged: DisciplineSettings = { ...settings, ...changes };
+    const { settings } = await loadEventSettings(dir);
+    const merged: EventSettings = { ...settings, ...changes };
     const problems: string[] = [];
     const text = await udaExportOf(dir, await readRows(resultsFile(dir)), merged, problems);
     return { text, problems };
 }
 
 /**
- * Writes the UDA export again from the results file, e.g. when the discipline settings changed which time is the best.
- * Nothing is written when the discipline has no results file yet.
+ * Writes the UDA export again from the results file, e.g. when the event settings changed which time is the best.
+ * Nothing is written when the event has no results file yet.
  */
-export async function writeUdaResults(event: string, discipline: string): Promise<void> {
+export async function writeUdaResults(competition: string, event: string): Promise<void> {
     await enqueueWrite(async () => {
-        const dir = await disciplineDir(event, discipline);
+        const dir = await eventDir(competition, event);
         if (!dir) return;
         const file = resultsFile(dir);
         if (!fs.existsSync(file)) return;
@@ -570,12 +570,12 @@ async function writeAtomically(file: string, content: string): Promise<void> {
 
 /**
  * The UDA export: one line per participant (of the list, and any other bib with runs), CRLF line ends, written from
- * the columns of the discipline (see udaTemplate.ts), separated by udaSeparator (a value holding it is quoted, as in
+ * the columns of the event (see udaTemplate.ts), separated by udaSeparator (a value holding it is quoted, as in
  * CSV), after a header line of their titles when udaHeader is set, in the order of udaSort (by bib unless set, then
  * by bib).
  * The status of a participant is OK (their best counted run, the shortest time, or the longest for a slow race or a
  * distance), DQ (no OK run, at least one DQ), DNF (no valid run: only INVALID runs, or a valid one without time) or
- * DNS (no run). The time is measured with the precision and rounding of the discipline: minutes, seconds and fraction
+ * DNS (no run). The time is measured with the precision and rounding of the event: minutes, seconds and fraction
  * (in the unit of the precision: tenths, hundredths or thousandths, 0 in seconds), units (the whole time in that
  * unit) and timeMs; a distance is in centimetres. They are 0 without an OK run. The rank (1 for the best, the same for
  * a tie) is among the OK participants, and categoryRank among those of their category: empty without an OK run.
@@ -592,9 +592,9 @@ async function writeAtomically(file: string, content: string): Promise<void> {
 export function udaResults(
     rows: Row[],
     participants: (string | ExportParticipant)[],
-    settings: Pick<DisciplineSettings, 'measure' | 'best' | 'precision' | 'rounding'> &
-        Partial<Pick<DisciplineSettings, 'attempts' | 'udaHeader' | 'udaColumns' | 'udaSeparator' | 'udaSort'>> = DEFAULT_SETTINGS,
-    names: { event: string; discipline: string } = { event: '', discipline: '' },
+    settings: Pick<EventSettings, 'measure' | 'best' | 'precision' | 'rounding'> &
+        Partial<Pick<EventSettings, 'attempts' | 'udaHeader' | 'udaColumns' | 'udaSeparator' | 'udaSort'>> = DEFAULT_SETTINGS,
+    names: { competition: string; event: string } = { competition: '', event: '' },
     problems: string[] = []
 ): string {
     const { measure, precision, rounding } = settings;
@@ -640,7 +640,7 @@ export function udaResults(
     const rankOf = (value: number, among: { value: number }[]) => 1 + among.filter((other) => better(other.value, value)).length;
 
     const separator = settings.udaSeparator ?? DEFAULT_SEPARATOR;
-    const common = { event: names.event, discipline: names.discipline, measure, count: bestOf.size };
+    const common = { competition: names.competition, event: names.event, measure, count: bestOf.size };
     const lines = [...bestOf].map(([bib, result]) => {
         const participant = byBib.get(bib)!;
         const ok = okResult(result);
@@ -770,7 +770,7 @@ const UNITS_PER_SECOND: Record<Precision, number> = { second: 1, tenth: 10, hund
  * An OK run beats a DQ; between OK runs, the shorter time wins (the longer one for a slow race), the longer distance for
  * a distance.
  */
-function isBetter(result: RunResult, than: RunResult, best: DisciplineSettings['best']): boolean {
+function isBetter(result: RunResult, than: RunResult, best: EventSettings['best']): boolean {
     if (result.status !== than.status) return result.status === 'ok';
     if (result.status !== 'ok') return false;
     const value = result.distanceCm ?? result.timeMs!;
@@ -863,7 +863,7 @@ const rowText = (row: Row) => COLUMNS.map((column) => row[column]).join('\t');
  * by the date of the last change of the results (local YYYY-MM-DD_HH-MM-SS), before the runs started before the reset
  * leave it, unless every one of these is in a backup already (e.g. the one copied from the computer that reset the
  * results). A backup of that name is kept: the new one gets a -2, -3... suffix. Each file is suffixed by the name of
- * the backup, and the participant files prefixed by <event>-<discipline>- as the results files, e.g.
+ * the backup, and the participant files prefixed by <competition>-<event>- as the results files, e.g.
  * CFM26-100m-men-2026-11-05_08-03-09.csv. Returns the path of the backup, or null.
  */
 async function backupResults(file: string, rows: Row[], reset: Temporal.Instant): Promise<string | null> {
@@ -893,9 +893,9 @@ async function backupResults(file: string, rows: Row[], reset: Temporal.Instant)
     }
     // Each file is suffixed by the name of the backup, its date
     const suffixed = (fileName: string) => backupFileName(fileName, path.basename(backup));
-    for (const participants of (await listDisciplineFiles(dir)).filter((f) => f.kind === 'participants')) {
+    for (const participants of (await listEventFiles(dir)).filter((f) => f.kind === 'participants')) {
         // Prefixed as the results files, e.g. CFM26-100m-men-2026-11-05_08-03-09.csv
-        const name = withDisciplinePrefix(path.basename(path.dirname(dir)), path.basename(dir), participants.name);
+        const name = withEventPrefix(path.basename(path.dirname(dir)), path.basename(dir), participants.name);
         await fs.promises.copyFile(path.join(dir, participants.name), path.join(backup, suffixed(name)));
     }
     await fs.promises.writeFile(path.join(backup, suffixed(path.basename(file))), resultsText(rows));
@@ -906,18 +906,18 @@ async function backupResults(file: string, rows: Row[], reset: Temporal.Instant)
 }
 
 /**
- * Resets the results of a discipline, when its participants changed: runs started before now are dropped, on every
+ * Resets the results of an event, when its participants changed: runs started before now are dropped, on every
  * synced computer (see RESULTS_RESET_FILE), after a backup of them. The results file and its UDA export are removed
  * when no run is left (they come back with the next run).
  */
-export function resetResults(event: string, discipline: string): Promise<void> {
+export function resetResults(competition: string, event: string): Promise<void> {
     return enqueueWrite(async () => {
-        const dir = await disciplineDir(event, discipline);
+        const dir = await eventDir(competition, event);
         if (!dir) return;
         await writeResultsReset(dir, Temporal.Now.instant());
         const file = resultsFile(dir);
         if (fs.existsSync(file)) await writeRows(file, await readRows(file));
-        log.info(`Results of ${event} / ${discipline} reset.`);
+        log.info(`Results of ${competition} / ${event} reset.`);
     });
 }
 
@@ -925,9 +925,9 @@ export function resetResults(event: string, discipline: string): Promise<void> {
  * Drops from the results file the runs started before its last reset, after a copy in its backup folder (when the
  * reset comes from another computer). Returns whether the file changed.
  */
-export function applyResultsReset(event: string, discipline: string): Promise<boolean> {
+export function applyResultsReset(competition: string, event: string): Promise<boolean> {
     return enqueueWrite(async () => {
-        const dir = await disciplineDir(event, discipline);
+        const dir = await eventDir(competition, event);
         if (!dir) return false;
         const file = resultsFile(dir);
         const all = await readAllRows(file);
@@ -938,17 +938,17 @@ export function applyResultsReset(event: string, discipline: string): Promise<bo
     });
 }
 
-function saveResult(event: string, discipline: string, result: RunResult): Promise<void> {
+function saveResult(competition: string, event: string, result: RunResult): Promise<void> {
     return enqueueWrite(async () => {
-        const dir = await disciplineDir(event, discipline);
+        const dir = await eventDir(competition, event);
         if (!dir) {
-            log.error(`Cannot save the result of ${result.bib}: ${event} / ${discipline} no longer exists.`);
+            log.error(`Cannot save the result of ${result.bib}: ${competition} / ${event} no longer exists.`);
             return;
         }
         const file = resultsFile(dir);
         await writeRows(file, [...(await readRows(file)), toRow(result)]);
         log.info(`Result saved to ${file}`);
-        notifyLocalChange(event, discipline);
+        notifyLocalChange(competition, event);
     }).catch((error) => log.error(`Cannot save the result of ${result.bib}:`, error));
 }
 
@@ -958,19 +958,19 @@ function saveResult(event: string, discipline: string, result: RunResult): Promi
  * A run ended before the finish has no time, so it cannot become OK. Other rows are kept as they are.
  */
 export async function setResultStatus(
+    competition: string,
     event: string,
-    discipline: string,
     bib: string,
     start: string,
     status: RunStatus
 ): Promise<{ result: RunResult } | { status: 404 | 409; problem: string }> {
     return enqueueWrite(async () => {
-        const dir = await disciplineDir(event, discipline);
-        if (!dir) return { status: 404 as const, problem: 'Unknown event or discipline.' };
+        const dir = await eventDir(competition, event);
+        if (!dir) return { status: 404 as const, problem: 'Unknown competition or event.' };
 
-        const { settings } = await loadDisciplineSettings(dir);
+        const { settings } = await loadEventSettings(dir);
         const closed = closedReason(settings);
-        if (closed) return { status: 409 as const, problem: `${event} / ${discipline} is closed: ${closed}.` };
+        if (closed) return { status: 409 as const, problem: `${competition} / ${event} is closed: ${closed}.` };
 
         const file = resultsFile(dir);
         const rows = await readRows(file);
@@ -987,30 +987,30 @@ export async function setResultStatus(
         row.status = STATUS_TEXT[status];
         row.updated = nowText();
         await writeRows(file, rows);
-        notifyLocalChange(event, discipline);
+        notifyLocalChange(competition, event);
         // The live pages show the last run ended on each line: keep its status right
         for (const state of lineStates.values()) {
             const last = state.lastResult;
-            if (last?.event === event && last.discipline === discipline && last.result.bib === bib && last.result.start === start) {
+            if (last?.competition === competition && last.event === event && last.result.bib === bib && last.result.start === start) {
                 state.lastResult = { ...last, result: { ...last.result, status } };
                 notifyActivityChange();
             }
         }
         const result = { ...current, status };
         log.info(`Run of ${result.bib} ${result.name} started at ${start} set to ${STATUS_TEXT[status]}.`);
-        broadcastToUI({ type: 'RESULT_UPDATE', event, discipline, result });
+        broadcastToUI({ type: 'RESULT_UPDATE', competition, event, result });
         return { result };
     });
 }
 
 /**
- * Every result of a discipline, oldest first, with times measured by its settings. Empty when there is no results file
+ * Every result of an event, oldest first, with times measured by its settings. Empty when there is no results file
  * yet.
  */
-export async function loadResults(event: string, discipline: string): Promise<RunResult[] | null> {
-    const dir = await disciplineDir(event, discipline);
+export async function loadResults(competition: string, event: string): Promise<RunResult[] | null> {
+    const dir = await eventDir(competition, event);
     if (!dir) return null;
-    const { settings } = await loadDisciplineSettings(dir);
+    const { settings } = await loadEventSettings(dir);
     return (await readRows(resultsFile(dir))).map((row) => toResult(row, settings)).filter((result) => result !== null);
 }
 
@@ -1018,20 +1018,20 @@ export async function loadResults(event: string, discipline: string): Promise<Ru
 // Sync with other computers (see syncService.ts)
 // ---------------------------------------------------------------------------
 
-/** Every line of a discipline's results file, as written. null when the discipline does not exist. */
-export async function readResultRows(event: string, discipline: string): Promise<ResultRow[] | null> {
-    const dir = await disciplineDir(event, discipline);
+/** Every line of an event's results file, as written. null when the event does not exist. */
+export async function readResultRows(competition: string, event: string): Promise<ResultRow[] | null> {
+    const dir = await eventDir(competition, event);
     return dir ? readRows(resultsFile(dir)) : null;
 }
 
 /**
- * Merges lines from another computer into a discipline's results file: a line it does not have is added, a line it
+ * Merges lines from another computer into an event's results file: a line it does not have is added, a line it
  * has (same bib and start) is replaced when the other one was changed later. Returns whether the file changed.
- * The discipline folder must exist.
+ * The event folder must exist.
  */
-export async function mergeResultRows(event: string, discipline: string, remoteRows: ResultRow[]): Promise<boolean> {
+export async function mergeResultRows(competition: string, event: string, remoteRows: ResultRow[]): Promise<boolean> {
     return enqueueWrite(async () => {
-        const dir = await disciplineDir(event, discipline);
+        const dir = await eventDir(competition, event);
         if (!dir) return false;
         const file = resultsFile(dir);
         const rows = await readRows(file);

@@ -17,18 +17,18 @@ export interface RaceUpdateMessage {
 
 /**
  * The timed run of a line: idle, ready (waiting for a start crossing) or running (waiting for a finish crossing). In a
- * discipline that measures a distance, the participant is ready with the distance typed by the operator (in
+ * event that measures a distance, the participant is ready with the distance typed by the operator (in
  * centimetres), until it is validated, invalidated or disqualified: there is no running state.
  */
 export type RunState =
   | { status: 'idle' }
-  | { status: 'ready'; event: string; discipline: string; participant: Participant; distanceCm?: number }
-  | { status: 'running'; event: string; discipline: string; participant: Participant; startedAt: string };
+  | { status: 'ready'; competition: string; event: string; participant: Participant; distanceCm?: number }
+  | { status: 'running'; competition: string; event: string; participant: Participant; startedAt: string };
 
 /** Only ok runs count. invalid: not the participant's fault (e.g. timing problem); dq: disqualified */
 export type RunStatus = 'ok' | 'invalid' | 'dq';
 
-/** A finished or disqualified run, as saved in <event>/<discipline>/<event>-<discipline>-results.csv */
+/** A finished or disqualified run, as saved in <competition>/<event>/<competition>-<event>-results.csv */
 export interface RunResult {
   bib: string;
   name: string;
@@ -47,8 +47,8 @@ export interface RunResult {
 
 /** The last run a line ended, until the next participant is ready on it */
 export interface LastResult {
+  competition: string;
   event: string;
-  discipline: string;
   result: RunResult;
   endedAt: string;
 }
@@ -67,7 +67,7 @@ export interface LineRun {
   enabled: boolean;
   // Whether the line is enabled and the app listens to the devices of its start and finish (always for the manual line)
   ready: boolean;
-  // Whether it is the manual line, "Manuel": the line of the disciplines timed by hand, with the space bar of the race
+  // Whether it is the manual line, "Manuel": the line of the events timed by hand, with the space bar of the race
   // page. Missing from older computers
   manual?: boolean;
   run: RunState;
@@ -89,30 +89,30 @@ export interface LinesUpdateMessage {
 export interface RunResultMessage {
   type: 'RUN_RESULT';
   line: string;
+  competition: string;
   event: string;
-  discipline: string;
   result: RunResult;
 }
 
 export interface ResultUpdateMessage {
   type: 'RESULT_UPDATE';
+  competition: string;
   event: string;
-  discipline: string;
   result: RunResult;
 }
 
 export interface SettingsUpdateMessage {
   type: 'SETTINGS_UPDATE';
+  competition: string;
   event: string;
-  discipline: string;
-  settings: DisciplineSettings;
+  settings: EventSettings;
 }
 
-/** Files of a discipline were changed by the sync with another computer */
+/** Files of an event were changed by the sync with another computer */
 export interface SyncUpdateMessage {
   type: 'SYNC_UPDATE';
+  competition: string;
   event: string;
-  discipline: string;
 }
 
 /** GET /api/sync */
@@ -133,8 +133,8 @@ export interface SyncStatus {
 
 /** What an instance is doing (keep in sync with backend/src/types/messages.ts) */
 export interface Activity {
-  // What its race pages show: event, discipline, the line they time on and the participant selected there (null: none)
-  viewing: { event: string; discipline: string; line: string | null; participant: { bib: string; name: string } | null }[];
+  // What its race pages show: competition, event, the line they time on and the participant selected there (null: none)
+  viewing: { competition: string; event: string; line: string | null; participant: { bib: string; name: string } | null }[];
   // Its lines, each with its run and the last run it ended
   lines: LineRun[];
 }
@@ -153,15 +153,15 @@ export interface LiveUpdateMessage {
   instances: LiveInstance[];
 }
 
-/** An event or discipline was created from a page */
-export interface EventsUpdateMessage {
-  type: 'EVENTS_UPDATE';
+/** A competition or event was created from a page */
+export interface CompetitionsUpdateMessage {
+  type: 'COMPETITIONS_UPDATE';
 }
 
 export type ServerMessage =
   | LiveUpdateMessage
   | SyncUpdateMessage
-  | EventsUpdateMessage
+  | CompetitionsUpdateMessage
   | RaceUpdateMessage
   | RunUpdateMessage
   | LinesUpdateMessage
@@ -284,7 +284,7 @@ export interface DevicesConfig {
   port?: number;
   // Sync with the computers on the local network that have the same key
   sync?: { key: string | number; name?: string };
-  // Hides the administration pages and the discipline settings until it is typed
+  // Hides the administration pages and the event settings until it is typed
   adminPassword?: string;
   discoveryFilter?: { usagePage: number; usage: number };
   // Missing in a file without lines
@@ -303,14 +303,14 @@ export interface ConfigFileResponse {
   content?: string | null;
 }
 
-/** GET /api/events. Keep in sync with backend/src/services/eventService.ts. */
-export interface EventSummary {
+/** GET /api/competitions. Keep in sync with backend/src/services/eventService.ts. */
+export interface CompetitionSummary {
   name: string;
-  disciplines: string[];
+  events: string[];
 }
 
-/** A file of a discipline folder (GET /api/events/:event/:discipline/files) */
-export interface DisciplineFile {
+/** A file of an event folder (GET /api/competitions/:competition/:event/files) */
+export interface EventFile {
   name: string;
   // A participant list, the results, their UDA export, or the settings (config.yaml)
   kind: 'participants' | 'results' | 'uda' | 'settings';
@@ -318,19 +318,19 @@ export interface DisciplineFile {
   modified: string;
 }
 
-/** Results saved before the participants of a discipline changed, with the participant files of that moment. */
+/** Results saved before the participants of an event changed, with the participant files of that moment. */
 export interface Backup {
   // Folder name: the last change of the results saved, local YYYY-MM-DD_HH-MM-SS
   name: string;
   // That date, ISO 8601, or null when the name is not one
   date: string | null;
   // The results file first (kind results), then the participant files
-  files: DisciplineFile[];
+  files: EventFile[];
 }
 
-export interface EventsResponse {
+export interface CompetitionsResponse {
   workDir: string;
-  events: EventSummary[];
+  competitions: CompetitionSummary[];
 }
 
 export interface Participant {
@@ -340,9 +340,9 @@ export interface Participant {
   category: string;
 }
 
-/** GET /api/events/:event/:discipline/participants */
-/** Settings of a discipline, from its config.yaml (in the discipline folder) */
-export interface DisciplineSettings {
+/** GET /api/competitions/:competition/:event/participants */
+/** Settings of an event, from its config.yaml (in the event folder) */
+export interface EventSettings {
   // What a run measures: a time between the start and finish, or a distance typed on the race page (on the manual line,
   // in centimetres, the longest is the best; best, precision, rounding and trigger are then ignored). Missing from a
   // server of an older version
@@ -389,19 +389,19 @@ export interface DisciplineSettings {
 
 export type Measure = 'time' | 'distance';
 
-/** The settings of a type of discipline: those of a discipline but its period and access, which belong to each event. */
-export type DisciplineTypeSettings = Omit<DisciplineSettings, 'start' | 'end' | 'access'>;
+/** The settings of a type of event: those of an event but its period and access, which belong to each competition. */
+export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access'>;
 
-/** GET /api/discipline-types: named settings to give a discipline (a copy). */
-export interface DisciplineType {
+/** GET /api/event-types: named settings to give an event (a copy). */
+export interface EventType {
   name: string;
-  settings: DisciplineTypeSettings;
+  settings: EventTypeSettings;
 }
 
-/** GET /api/uda-formats: the UDA export settings of a discipline, with its measure (the last saved first). */
+/** GET /api/uda-formats: the UDA export settings of an event, with its measure (the last saved first). */
 export interface UdaFormat {
+  competition: string;
   event: string;
-  discipline: string;
   measure: Measure;
   updated: string;
   udaHeader: boolean;
@@ -422,7 +422,7 @@ export type Precision = 'second' | 'tenth' | 'hundredth' | 'thousandth';
 /** A name column of a participant file: one name, or the first and/or last name. */
 export type NameField = 'name' | 'firstName' | 'lastName';
 
-/** GET /api/events/:event/:discipline/participants/editable: the participants as written in their files. */
+/** GET /api/competitions/:competition/:event/participants/editable: the participants as written in their files. */
 export interface EditableParticipants {
   // The participant files, each with its name columns
   files: { name: string; nameFields: NameField[] }[];
@@ -439,12 +439,12 @@ export interface EditableParticipant extends Participant {
 
 export interface ParticipantsResponse {
   participants: Participant[];
-  settings: DisciplineSettings;
+  settings: EventSettings;
   // Ignored settings and skipped CSV rows, and why
   problems: string[];
 }
 
-/** GET /api/events/:event/:discipline/results */
+/** GET /api/competitions/:competition/:event/results */
 export interface ResultsResponse {
   results: RunResult[];
 }

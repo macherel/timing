@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import type { Backup, DisciplineFile } from '../../types';
+import type { Backup, EventFile } from '../../types';
 import { showDateTime } from '../../race/dateTime';
 import FileTable from './FileTable.vue';
 
 /**
- * Backups of the results of a discipline, newest first: made each time its participants changed, each with its results
+ * Backups of the results of an event, newest first: made each time its participants changed, each with its results
  * file, their UDA export and the participant files they were timed for, to download. Each one folds out, folded at first.
  */
 const props = defineProps<{
+  competition: string;
   event: string;
-  discipline: string;
   backups: Backup[];
 }>();
 
 const { t } = useI18n();
-const LABELS: Partial<Record<DisciplineFile['kind'], string>> = { results: 'files.resultsLabel', uda: 'files.udaLabel' };
-const label = (file: DisciplineFile) => t(LABELS[file.kind] ?? 'files.backupParticipantsLabel');
+const LABELS: Partial<Record<EventFile['kind'], string>> = { results: 'files.resultsLabel', uda: 'files.udaLabel' };
+const label = (file: EventFile) => t(LABELS[file.kind] ?? 'files.backupParticipantsLabel');
 const filePath = (backup: string) => (name: string) =>
-  `/api/events/${encodeURIComponent(props.event)}/${encodeURIComponent(props.discipline)}/backups/${encodeURIComponent(backup)}/${encodeURIComponent(name)}`;
+  `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/backups/${encodeURIComponent(backup)}/${encodeURIComponent(name)}`;
 </script>
 
 <template>

@@ -12,29 +12,29 @@ import {
     writeDevicesConfigFile,
 } from '../services/hardware/deviceConfig.js';
 import {
-    createDiscipline,
     createEvent,
+    createCompetition,
     CreateError,
-    disciplineDir,
-    listEvents,
+    eventDir,
+    listCompetitions,
     listUdaFormats,
-    loadDisciplineSettings,
+    loadEventSettings,
     loadParticipants,
-    normalizeDisciplineSettings,
-    saveDisciplineSettings,
-    validateDisciplineSettings,
-} from '../services/eventService.js';
-import { deleteDisciplineType, DisciplineTypeError, findDisciplineType, loadDisciplineTypes, saveDisciplineType } from '../services/disciplineTypes.js';
+    normalizeEventSettings,
+    saveEventSettings,
+    validateEventSettings,
+} from '../services/competitionService.js';
+import { deleteEventType, EventTypeError, findEventType, loadEventTypes, saveEventType } from '../services/eventTypes.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
 import {
     backupFile,
-    disciplineFile,
+    eventFile,
     listBackups,
-    listDisciplineFiles,
+    listEventFiles,
     MAX_UPLOAD_BYTES,
     UploadError,
     writeParticipantFile,
-} from '../services/disciplineFiles.js';
+} from '../services/eventFiles.js';
 import {
     cancelRun,
     getLineRuns,
@@ -96,75 +96,75 @@ router.get('/hardware/status', (req: Request, res: Response) => {
     res.json(getHardwareStatus(monitor));
 });
 
-// Race page: events of the working directory, with their disciplines
-router.get('/events', async (req: Request, res: Response) => {
-    res.json({ workDir: WORK_DIR, events: await listEvents() });
+// Race page: competitions of the working directory, with their events
+router.get('/competitions', async (req: Request, res: Response) => {
+    res.json({ workDir: WORK_DIR, competitions: await listCompetitions() });
 });
 
-/** Sends why an event or discipline cannot be created, or passes on another error. */
+/** Sends why a competition or event cannot be created, or passes on another error. */
 function sendCreateError(res: Response, error: unknown): void {
     if (!(error instanceof CreateError)) throw error;
     res.status(error.status).json({ problems: [error.message] });
 }
 
-// Home page (administration): creates an event, an empty folder
-router.post('/events', async (req: Request, res: Response) => {
+// Home page (administration): creates a competition, an empty folder
+router.post('/competitions', async (req: Request, res: Response) => {
     if (typeof req.body?.name !== 'string') {
         res.status(400).json({ problems: ['name must be a string.'] });
         return;
     }
     try {
-        const event = await createEvent(req.body.name);
-        broadcastToUI({ type: 'EVENTS_UPDATE' });
-        res.status(201).json({ event });
+        const competition = await createCompetition(req.body.name);
+        broadcastToUI({ type: 'COMPETITIONS_UPDATE' });
+        res.status(201).json({ competition });
     } catch (error) {
         sendCreateError(res, error);
     }
 });
 
-// Home page (administration): creates a discipline in an event, a folder with its settings file
-router.post('/events/:event/disciplines', async (req: Request, res: Response) => {
+// Home page (administration): creates an event in a competition, a folder with its settings file
+router.post('/competitions/:competition/events', async (req: Request, res: Response) => {
     if (typeof req.body?.name !== 'string') {
         res.status(400).json({ problems: ['name must be a string.'] });
         return;
     }
-    const event = String(req.params.event);
-    // The type of discipline whose settings it takes, by name
+    const competition = String(req.params.competition);
+    // The event type whose settings it takes, by name
     const typeName = req.body.type ?? null;
     if (typeName !== null && typeof typeName !== 'string') {
         res.status(400).json({ problems: ['type must be a string or null.'] });
         return;
     }
-    const type = typeName === null ? null : await findDisciplineType(typeName);
+    const type = typeName === null ? null : await findEventType(typeName);
     if (typeName !== null && !type) {
-        res.status(422).json({ problems: ['Unknown type of discipline.'] });
+        res.status(422).json({ problems: ['Unknown event type.'] });
         return;
     }
     try {
-        const discipline = await createDiscipline(event, req.body.name, type?.settings);
-        broadcastToUI({ type: 'EVENTS_UPDATE' });
-        notifyLocalChange(event, discipline);
-        res.status(201).json({ event, discipline });
+        const event = await createEvent(competition, req.body.name, type?.settings);
+        broadcastToUI({ type: 'COMPETITIONS_UPDATE' });
+        notifyLocalChange(competition, event);
+        res.status(201).json({ competition, event });
     } catch (error) {
         sendCreateError(res, error);
     }
 });
 
-// Race page: participants of a discipline, merged from its CSV files. 404 when the event or discipline does not exist
-router.get('/events/:event/:discipline/participants', async (req: Request, res: Response) => {
-    const list = await loadParticipants(String(req.params.event), String(req.params.discipline));
+// Race page: participants of an event, merged from its CSV files. 404 when the competition or event does not exist
+router.get('/competitions/:competition/:event/participants', async (req: Request, res: Response) => {
+    const list = await loadParticipants(String(req.params.competition), String(req.params.event));
     if (!list) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
     res.json(list);
 });
 
-// Settings page of a discipline: its participants as written in their files, to change them by hand
-router.get('/events/:event/:discipline/participants/editable', async (req: Request, res: Response) => {
-    const list = await loadEditableParticipants(String(req.params.event), String(req.params.discipline));
+// Settings page of an event: its participants as written in their files, to change them by hand
+router.get('/competitions/:competition/:event/participants/editable', async (req: Request, res: Response) => {
+    const list = await loadEditableParticipants(String(req.params.competition), String(req.params.event));
     if (!list) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
     res.json(list);
@@ -181,13 +181,13 @@ function participantInput(body: any): ParticipantInput | null {
 }
 
 /**
- * Makes a change to the participants of a discipline, then sends them back as the editor shows them. The results are
+ * Makes a change to the participants of an event, then sends them back as the editor shows them. The results are
  * kept; the UDA export is written again (it lists the participants), the sync copies the file, and pages get a
  * SYNC_UPDATE message.
  */
 async function changeParticipants(req: Request, res: Response, status: 200 | 201, change: () => Promise<void>): Promise<void> {
+    const competition = String(req.params.competition);
     const event = String(req.params.event);
-    const discipline = String(req.params.discipline);
     try {
         await change();
     } catch (error) {
@@ -195,180 +195,180 @@ async function changeParticipants(req: Request, res: Response, status: 200 | 201
         res.status(error.status).json({ problems: [error.message] });
         return;
     }
-    await writeUdaResults(event, discipline);
-    broadcastToUI({ type: 'SYNC_UPDATE', event, discipline });
-    notifyLocalChange(event, discipline);
-    res.status(status).json(await loadEditableParticipants(event, discipline));
+    await writeUdaResults(competition, event);
+    broadcastToUI({ type: 'SYNC_UPDATE', competition, event });
+    notifyLocalChange(competition, event);
+    res.status(status).json(await loadEditableParticipants(competition, event));
 }
 
-// Settings page of a discipline: adds a participant by hand, to the file named (else the first one)
-router.post('/events/:event/:discipline/participants', async (req: Request, res: Response) => {
+// Settings page of an event: adds a participant by hand, to the file named (else the first one)
+router.post('/competitions/:competition/:event/participants', async (req: Request, res: Response) => {
     const input = participantInput(req.body);
     const file = req.body?.file;
     if (!input || (file !== undefined && typeof file !== 'string')) {
         res.status(400).json({ problems: ['bib, fields, category and file must be strings (fields: name, firstName, lastName).'] });
         return;
     }
-    await changeParticipants(req, res, 201, () => addParticipant(String(req.params.event), String(req.params.discipline), input, file));
+    await changeParticipants(req, res, 201, () => addParticipant(String(req.params.competition), String(req.params.event), input, file));
 });
 
-// Settings page of a discipline: changes a participant by hand
-router.put('/events/:event/:discipline/participants/:bib', async (req: Request, res: Response) => {
+// Settings page of an event: changes a participant by hand
+router.put('/competitions/:competition/:event/participants/:bib', async (req: Request, res: Response) => {
     const input = participantInput(req.body);
     if (!input) {
         res.status(400).json({ problems: ['bib, fields and category must be strings (fields: name, firstName, lastName).'] });
         return;
     }
     await changeParticipants(req, res, 200, () =>
-        updateParticipant(String(req.params.event), String(req.params.discipline), String(req.params.bib), input),
+        updateParticipant(String(req.params.competition), String(req.params.event), String(req.params.bib), input),
     );
 });
 
-// Settings page of a discipline: removes a participant by hand
-router.delete('/events/:event/:discipline/participants/:bib', async (req: Request, res: Response) => {
-    await changeParticipants(req, res, 200, () => removeParticipant(String(req.params.event), String(req.params.discipline), String(req.params.bib)));
+// Settings page of an event: removes a participant by hand
+router.delete('/competitions/:competition/:event/participants/:bib', async (req: Request, res: Response) => {
+    await changeParticipants(req, res, 200, () => removeParticipant(String(req.params.competition), String(req.params.event), String(req.params.bib)));
 });
 
-// Race page: the settings of a discipline, from its config.yaml, with the problems found in it
-router.get('/events/:event/:discipline/settings', async (req: Request, res: Response) => {
-    const dir = await disciplineDir(String(req.params.event), String(req.params.discipline));
+// Race page: the settings of an event, from its config.yaml, with the problems found in it
+router.get('/competitions/:competition/:event/settings', async (req: Request, res: Response) => {
+    const dir = await eventDir(String(req.params.competition), String(req.params.event));
     if (!dir) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
-    res.json(await loadDisciplineSettings(dir));
+    res.json(await loadEventSettings(dir));
 });
 
-// Race page: saves the settings of a discipline to its config.yaml, then returns them as read back from the file
-router.put('/events/:event/:discipline/settings', async (req: Request, res: Response) => {
+// Race page: saves the settings of an event to its config.yaml, then returns them as read back from the file
+router.put('/competitions/:competition/:event/settings', async (req: Request, res: Response) => {
+    const competition = String(req.params.competition);
     const event = String(req.params.event);
-    const discipline = String(req.params.discipline);
-    const dir = await disciplineDir(event, discipline);
+    const dir = await eventDir(competition, event);
     if (!dir) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
-    const problems = validateDisciplineSettings(req.body?.settings);
+    const problems = validateEventSettings(req.body?.settings);
     if (problems.length > 0) {
         res.status(422).json({ problems });
         return;
     }
-    await saveDisciplineSettings(dir, normalizeDisciplineSettings(req.body.settings));
+    await saveEventSettings(dir, normalizeEventSettings(req.body.settings));
     // The best result of each participant and its time may have changed (shortest or longest, precision, rounding)
-    await writeUdaResults(event, discipline);
-    const saved = await loadDisciplineSettings(dir);
-    broadcastToUI({ type: 'SETTINGS_UPDATE', event, discipline, settings: saved.settings });
-    notifyLocalChange(event, discipline);
+    await writeUdaResults(competition, event);
+    const saved = await loadEventSettings(dir);
+    broadcastToUI({ type: 'SETTINGS_UPDATE', competition, event, settings: saved.settings });
+    notifyLocalChange(competition, event);
     res.json(saved);
 });
 
-// Settings page of a discipline: the UDA export settings of every discipline, the last saved first, to copy one
+// Settings page of an event: the UDA export settings of every event, the last saved first, to copy one
 router.get('/uda-formats', async (_req: Request, res: Response) => {
     res.json({ formats: await listUdaFormats() });
 });
 
-// Types of discipline page, settings page of a discipline and home page: the types of discipline, with the problems
+// Event types page, settings page of an event and home page: the event types, with the problems
 // found in their file
-router.get('/discipline-types', async (_req: Request, res: Response) => {
-    const { types, problems } = await loadDisciplineTypes();
+router.get('/event-types', async (_req: Request, res: Response) => {
+    const { types, problems } = await loadEventTypes();
     res.json({ types, problems });
 });
 
-/** Sends why a type of discipline cannot be saved or removed, or passes on another error. */
+/** Sends why an event type cannot be saved or removed, or passes on another error. */
 function sendTypeError(res: Response, error: unknown): void {
-    if (!(error instanceof DisciplineTypeError)) throw error;
+    if (!(error instanceof EventTypeError)) throw error;
     res.status(error.status).json({ problems: [error.message] });
 }
 
-// Types of discipline page: adds a type
-router.post('/discipline-types', async (req: Request, res: Response) => {
+// Event types page: adds a type
+router.post('/event-types', async (req: Request, res: Response) => {
     try {
-        res.status(201).json({ type: await saveDisciplineType(null, req.body?.name, req.body?.settings) });
+        res.status(201).json({ type: await saveEventType(null, req.body?.name, req.body?.settings) });
     } catch (error) {
         sendTypeError(res, error);
     }
 });
 
-// Types of discipline page: changes a type, its name too
-router.put('/discipline-types/:name', async (req: Request, res: Response) => {
+// Event types page: changes a type, its name too
+router.put('/event-types/:name', async (req: Request, res: Response) => {
     try {
-        res.json({ type: await saveDisciplineType(String(req.params.name), req.body?.name, req.body?.settings) });
+        res.json({ type: await saveEventType(String(req.params.name), req.body?.name, req.body?.settings) });
     } catch (error) {
         sendTypeError(res, error);
     }
 });
 
-// Types of discipline page: removes a type (the disciplines that took its settings keep them)
-router.delete('/discipline-types/:name', async (req: Request, res: Response) => {
+// Event types page: removes a type (the events that took its settings keep them)
+router.delete('/event-types/:name', async (req: Request, res: Response) => {
     try {
-        await deleteDisciplineType(String(req.params.name));
+        await deleteEventType(String(req.params.name));
         res.json({});
     } catch (error) {
         sendTypeError(res, error);
     }
 });
 
-// Settings page of a discipline: its UDA export with the settings being edited (not saved), and their problems
-router.post('/events/:event/:discipline/uda-preview', async (req: Request, res: Response) => {
+// Settings page of an event: its UDA export with the settings being edited (not saved), and their problems
+router.post('/competitions/:competition/:event/uda-preview', async (req: Request, res: Response) => {
     const changes = req.body?.settings ?? {};
-    const problems = validateDisciplineSettings(changes);
+    const problems = validateEventSettings(changes);
     if (problems.length > 0) {
         res.json({ text: '', problems });
         return;
     }
     const keys = ['measure', 'attempts', 'best', 'precision', 'rounding', 'udaHeader', 'udaColumns', 'udaSeparator', 'udaSort'] as const;
     const picked = Object.fromEntries(keys.filter((key) => changes[key] !== undefined).map((key) => [key, changes[key]]));
-    const preview = await previewUdaResults(String(req.params.event), String(req.params.discipline), picked);
+    const preview = await previewUdaResults(String(req.params.competition), String(req.params.event), picked);
     if (!preview) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
     res.json(preview);
 });
 
-// Settings page of a discipline: its participant files, the files the app writes, and the backups of its results
-router.get('/events/:event/:discipline/files', async (req: Request, res: Response) => {
-    const dir = await disciplineDir(String(req.params.event), String(req.params.discipline));
+// Settings page of an event: its participant files, the files the app writes, and the backups of its results
+router.get('/competitions/:competition/:event/files', async (req: Request, res: Response) => {
+    const dir = await eventDir(String(req.params.competition), String(req.params.event));
     if (!dir) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
-    res.json({ files: await listDisciplineFiles(dir), backups: await listBackups(dir) });
+    res.json({ files: await listEventFiles(dir), backups: await listBackups(dir) });
 });
 
-// Settings page of a discipline: downloads a file of one of its backups
-router.get('/events/:event/:discipline/backups/:backup/:file', async (req: Request, res: Response) => {
-    const dir = await disciplineDir(String(req.params.event), String(req.params.discipline));
+// Settings page of an event: downloads a file of one of its backups
+router.get('/competitions/:competition/:event/backups/:backup/:file', async (req: Request, res: Response) => {
+    const dir = await eventDir(String(req.params.competition), String(req.params.event));
     const file = dir && (await backupFile(dir, String(req.params.backup), String(req.params.file)));
     if (!file) {
-        res.status(404).json({ problems: ['Unknown event, discipline, backup or file.'] });
+        res.status(404).json({ problems: ['Unknown competition, event, backup or file.'] });
         return;
     }
     res.download(file);
 });
 
-// Settings page of a discipline: downloads one of its files
-router.get('/events/:event/:discipline/files/:file', async (req: Request, res: Response) => {
-    const dir = await disciplineDir(String(req.params.event), String(req.params.discipline));
-    const file = dir && (await disciplineFile(dir, String(req.params.file)));
+// Settings page of an event: downloads one of its files
+router.get('/competitions/:competition/:event/files/:file', async (req: Request, res: Response) => {
+    const dir = await eventDir(String(req.params.competition), String(req.params.event));
+    const file = dir && (await eventFile(dir, String(req.params.file)));
     if (!file) {
-        res.status(404).json({ problems: ['Unknown event, discipline or file.'] });
+        res.status(404).json({ problems: ['Unknown competition, event or file.'] });
         return;
     }
     res.download(file);
 });
 
-// Settings page of a discipline: uploads its participant file (the first one, or one replacing a file), as the raw
+// Settings page of an event: uploads its participant file (the first one, or one replacing a file), as the raw
 // bytes of the body
 router.put(
-    '/events/:event/:discipline/files/:file',
+    '/competitions/:competition/:event/files/:file',
     express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }),
     async (req: Request, res: Response) => {
+        const competition = String(req.params.competition);
         const event = String(req.params.event);
-        const discipline = String(req.params.discipline);
-        const dir = await disciplineDir(event, discipline);
+        const dir = await eventDir(competition, event);
         if (!dir) {
-            res.status(404).json({ problems: ['Unknown event or discipline.'] });
+            res.status(404).json({ problems: ['Unknown competition or event.'] });
             return;
         }
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -379,25 +379,25 @@ router.put(
         try {
             // New participants, new results: the runs timed so far are saved with the participants they were timed
             // for, then dropped
-            written = await writeParticipantFile(dir, String(req.params.file), req.body, () => resetResults(event, discipline));
+            written = await writeParticipantFile(dir, String(req.params.file), req.body, () => resetResults(competition, event));
         } catch (error) {
             if (!(error instanceof UploadError)) throw error;
             res.status(error.status).json({ problems: [error.message] });
             return;
         }
         // The participants decide which bibs the UDA export lists
-        await writeUdaResults(event, discipline);
-        broadcastToUI({ type: 'SYNC_UPDATE', event, discipline });
-        notifyLocalChange(event, discipline);
+        await writeUdaResults(competition, event);
+        broadcastToUI({ type: 'SYNC_UPDATE', competition, event });
+        notifyLocalChange(competition, event);
         res.status(written.created ? 201 : 200).json(written);
     },
 );
 
-// Race page: results of a discipline (every run, oldest first)
-router.get('/events/:event/:discipline/results', async (req: Request, res: Response) => {
-    const results = await loadResults(String(req.params.event), String(req.params.discipline));
+// Race page: results of an event (every run, oldest first)
+router.get('/competitions/:competition/:event/results', async (req: Request, res: Response) => {
+    const results = await loadResults(String(req.params.competition), String(req.params.event));
     if (!results) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
     res.json({ results });
@@ -405,13 +405,13 @@ router.get('/events/:event/:discipline/results', async (req: Request, res: Respo
 
 // Race page: changes the status of a saved run (ok, invalid or dq). `bib` and `start` (the run's start instant)
 // together identify it
-router.patch('/events/:event/:discipline/results', async (req: Request, res: Response) => {
+router.patch('/competitions/:competition/:event/results', async (req: Request, res: Response) => {
     const { bib, start, status } = req.body ?? {};
     if (typeof bib !== 'string' || typeof start !== 'string' || !RUN_STATUSES.includes(status)) {
         res.status(400).json({ problems: [`bib (string), start (string) and status (${RUN_STATUSES.join(', ')}) are required.`] });
         return;
     }
-    const outcome = await setResultStatus(String(req.params.event), String(req.params.discipline), bib, start, status);
+    const outcome = await setResultStatus(String(req.params.competition), String(req.params.event), bib, start, status);
     if ('problem' in outcome) {
         res.status(outcome.status).json({ problems: [outcome.problem] });
         return;
@@ -432,8 +432,8 @@ function lineRun(req: Request, res: Response): { line: string; ready: boolean } 
     return null;
 }
 
-// Race page: a participant is ready on a line, its next start crossing starts their run. `bib` must be in the discipline.
-// In a discipline that measures a distance, `distance` is the distance typed by the operator, in centimetres: it then waits
+// Race page: a participant is ready on a line, its next start crossing starts their run. `bib` must be in the event.
+// In an event that measures a distance, `distance` is the distance typed by the operator, in centimetres: it then waits
 // for the operator to say whether it is valid (validate, invalidate or disqualify)
 router.post('/lines/:line/ready', async (req: Request, res: Response) => {
     const target = lineRun(req, res);
@@ -442,14 +442,14 @@ router.post('/lines/:line/ready', async (req: Request, res: Response) => {
         res.status(409).json({ problems: [`${target.line} is not ready: it is disabled, or the app does not listen to the device of its start or finish.`] });
         return;
     }
-    const { event, discipline, bib, distance, unlock } = req.body ?? {};
-    const list = typeof event === 'string' && typeof discipline === 'string' ? await loadParticipants(event, discipline) : null;
+    const { competition, event, bib, distance, unlock } = req.body ?? {};
+    const list = typeof competition === 'string' && typeof event === 'string' ? await loadParticipants(competition, event) : null;
     const participant = list?.participants.find((p) => p.bib === String(bib));
     if (!participant) {
-        res.status(404).json({ problems: ['Unknown event, discipline or participant.'] });
+        res.status(404).json({ problems: ['Unknown competition, event or participant.'] });
         return;
     }
-    const problem = await prepareRun(target.line, event, discipline, participant, distance, unlock === true);
+    const problem = await prepareRun(target.line, competition, event, participant, distance, unlock === true);
     if (problem) {
         res.status(409).json({ problems: [problem] });
         return;
@@ -484,7 +484,7 @@ for (const [action, status] of [['disqualify', 'dq'], ['invalidate', 'invalid']]
     });
 }
 
-// Race page of the manual line (disciplines timed by hand): the trigger key of the discipline was pressed. It is the start crossing of the
+// Race page of the manual line (events timed by hand): the trigger key of the event was pressed. It is the start crossing of the
 // participant who is ready, or the finish crossing of the run in progress. Timestamped on arrival, before anything else
 router.post('/lines/:line/key', (req: Request, res: Response) => {
     const instant = Temporal.Now.instant();
@@ -555,12 +555,12 @@ router.use('/sync', (req: Request, res: Response, next) => {
     else res.status(403).json({ problems: ['Sync is off, or the sync key differs.'] });
 });
 
-// Sync: the event files and results digests this instance offers
+// Sync: the competition files and results digests this instance offers
 router.get('/sync/manifest', async (req: Request, res: Response) => {
     res.json(await buildManifest());
 });
 
-// Sync: one event file, "<event>/<discipline>/<file>"
+// Sync: one competition file, "<competition>/<event>/<file>"
 router.get('/sync/file', async (req: Request, res: Response) => {
     const file = syncedFilePath(req.query.path);
     const content = file && (await fs.promises.readFile(file).catch(() => null));
@@ -571,12 +571,12 @@ router.get('/sync/file', async (req: Request, res: Response) => {
     res.type('application/octet-stream').send(content);
 });
 
-// Sync: every line of the results file of a discipline
+// Sync: every line of the results file of an event
 router.get('/sync/results', async (req: Request, res: Response) => {
-    const { event, discipline } = req.query;
-    const rows = isFolderName(event) && isFolderName(discipline) ? await readResultRows(event, discipline) : null;
+    const { competition, event } = req.query;
+    const rows = isFolderName(competition) && isFolderName(event) ? await readResultRows(competition, event) : null;
     if (!rows) {
-        res.status(404).json({ problems: ['Unknown event or discipline.'] });
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
     res.json({ rows });

@@ -79,7 +79,7 @@ test.describe('configuration page', () => {
     await expect(page.getByText('port must be a whole number from 1 to 65535')).toBeVisible();
     await page.getByLabel('Port of the app').fill('8080');
 
-    await page.getByText('Sync the events with the other computers').click();
+    await page.getByText('Sync the competitions with the other computers').click();
     await page.getByLabel('Key', { exact: true }).fill('amber-otter-glide');
     await page.getByLabel('Name of this computer').fill('Finish line');
     await expect(page.getByText('✔ valid')).toBeVisible();
@@ -128,11 +128,11 @@ test('the administration password hides the administration until it is typed', a
   await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
   await page.getByRole('button', { name: /Timing/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Diagnostics' })).toHaveCount(0);
-  await expect(page.getByRole('menuitem', { name: 'Events' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Competitions' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('link', { name: 'Discipline settings' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Event settings' })).toHaveCount(0);
 
-  // The administration URLs lead to the home page, the settings of a discipline to its race page
+  // The administration URLs lead to the home page, the settings of an event to its race page
   await page.goto('/diagnostics');
   await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
   await page.goto('/CFM26/100m/config');
@@ -180,7 +180,7 @@ test.describe('language', () => {
   test("uses the browser's language the first time", async ({ browser }) => {
     const context = await browser.newContext({ locale: 'fr-FR' });
     const page = await context.newPage();
-    await page.goto('/live');
+    await page.goto('/CFM26/100m/live');
     await expect(page).toHaveTitle('Direct · Timing');
     await expect(page.getByRole('heading', { name: 'Classement' })).toBeVisible();
     await context.close();

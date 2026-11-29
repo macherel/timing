@@ -3,7 +3,7 @@
  * A line is ready when it is enabled and the app listens to the devices of its start and its finish, so that both
  * crossings can be recorded. A disabled line is still listed, so the race page can show it, but it is never ready.
  *
- * Every computer also has manual lines, after those of config.yaml: the lines of the disciplines timed by hand, whose
+ * Every computer also has manual lines, after those of config.yaml: the lines of the events timed by hand, whose
  * runs are started and finished with the space bar of the race page, and of those that measure a distance. They have
  * no device, so they are always ready. Each tab of the race page takes its own ("Manuel", then "Manuel 2", "Manuel 3"…,
  * see the frontend's manualLine), so several participants can run at once on one computer. "Manuel" is always

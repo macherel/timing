@@ -2,24 +2,24 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import type { Backup, DisciplineFile, EditableParticipants, ParticipantsResponse } from '../types';
+import type { Backup, EventFile, EditableParticipants, ParticipantsResponse } from '../types';
 import { useRaceSocket } from '../composables/useRaceSocket';
-import DisciplineSettingsForm, { type SettingsSection } from '../components/discipline/DisciplineSettingsForm.vue';
-import ParticipantFiles from '../components/discipline/ParticipantFiles.vue';
-import ParticipantEditor from '../components/discipline/ParticipantEditor.vue';
-import ResultFiles from '../components/discipline/ResultFiles.vue';
-import BackupFiles from '../components/discipline/BackupFiles.vue';
+import EventSettingsForm, { type SettingsSection } from '../components/event/EventSettingsForm.vue';
+import ParticipantFiles from '../components/event/ParticipantFiles.vue';
+import ParticipantEditor from '../components/event/ParticipantEditor.vue';
+import ResultFiles from '../components/event/ResultFiles.vue';
+import BackupFiles from '../components/event/BackupFiles.vue';
 import PageTabs from '../components/PageTabs.vue';
-import { discipline, disciplineExists, eventName, eventsLoaded, leaveSettings, loadEvents } from '../selection';
+import { event, eventExists, competitionName, competitionsLoaded, leaveSettings, loadCompetitions } from '../selection';
 
 /**
- * The settings page of a discipline (/<event>/<discipline>/config), hidden while the administration is locked, in
+ * The settings page of an event (/<competition>/<event>/config), hidden while the administration is locked, in
  * five tabs, each with its URL. The first four are the sections of one form, saved together:
  * - settings (…/config): the basic settings, what triggers the runs, attempts and best time;
  * - advanced (…/config/advanced): precision and rounding of the times, last runs shown;
  * - lock (…/config/lock): period and access;
  * - export (…/config/export): the templates of the UDA export, with a preview.
- *   Saving or cancelling goes back to the page of the discipline it came from, as the gear beside the title does;
+ *   Saving or cancelling goes back to the page of the event it came from, as the gear beside the title does;
  *   leaving another way with unsaved changes asks first. Switching tabs keeps them;
  * - data (…/config/data): its participant files, to download, replace or add, and its participants, to change by hand (folded at first); its results file and their UDA export,
  *   to download; and the backups of its results made when its participants changed, to download.
@@ -37,13 +37,13 @@ const section = computed(() => SECTIONS[tab.value] ?? null);
 const tabs = computed(() =>
   TABS.map((name) => ({
     key: name,
-    label: t(`disciplineConfig.tabs.${name}`),
+    label: t(`eventConfig.tabs.${name}`),
     to: tabRoute(name),
   })),
 );
 
 function tabRoute(name: Tab) {
-  return { name: 'disciplineConfig', params: { event: eventName.value, discipline: discipline.value, ...(name === 'settings' ? {} : { tab: name }) } };
+  return { name: 'eventConfig', params: { competition: competitionName.value, event: event.value, ...(name === 'settings' ? {} : { tab: name }) } };
 }
 
 /** Shows the tab of a section of the settings form, e.g. the one of an invalid field. */
@@ -52,14 +52,14 @@ function showSection(wanted: SettingsSection): void {
   if (name) router.replace(tabRoute(name));
 }
 
-const form = ref<InstanceType<typeof DisciplineSettingsForm> | null>(null);
+const form = ref<InstanceType<typeof EventSettingsForm> | null>(null);
 // Cancel leaves without asking: the changes are dropped on purpose
 let discarding = false;
 
 const mayLeave = () => discarding || !form.value?.dirty || confirm(t('config.confirmLeave'));
 onBeforeRouteLeave(mayLeave);
-// Another discipline chosen in the title menu asks too, not another tab
-onBeforeRouteUpdate((to, from) => (to.params.event === from.params.event && to.params.discipline === from.params.discipline) || mayLeave());
+// Another event chosen in the title menu asks too, not another tab
+onBeforeRouteUpdate((to, from) => (to.params.competition === from.params.competition && to.params.event === from.params.event) || mayLeave());
 
 function onDone(): void {
   discarding = true;
@@ -72,8 +72,8 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
 onMounted(() => window.addEventListener('beforeunload', onBeforeUnload));
 onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload));
 
-// The files of the discipline, with its participants count and the problems found in their files
-const files = ref<DisciplineFile[]>([]);
+// The files of the event, with its participants count and the problems found in their files
+const files = ref<EventFile[]>([]);
 const backups = ref<Backup[]>([]);
 const count = ref<number | null>(null);
 const problems = ref<string[]>([]);
@@ -83,13 +83,13 @@ let filesRequest = 0;
 
 async function loadFiles(): Promise<void> {
   const request = ++filesRequest;
-  const base = `/api/events/${encodeURIComponent(eventName.value)}/${encodeURIComponent(discipline.value)}`;
+  const base = `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;
   try {
     const responses = await Promise.all([fetch(`${base}/files`), fetch(`${base}/participants`), fetch(`${base}/participants/editable`)]);
     const failed = responses.find((response) => !response.ok);
     if (failed) throw new Error(`HTTP ${failed.status}`);
     const [filesResponse, participantsResponse, editableResponse] = responses;
-    const list: { files: DisciplineFile[]; backups: Backup[] } = await filesResponse.json();
+    const list: { files: EventFile[]; backups: Backup[] } = await filesResponse.json();
     const participants: ParticipantsResponse = await participantsResponse.json();
     const editableList: EditableParticipants = await editableResponse.json();
     if (request !== filesRequest) return;
@@ -105,9 +105,9 @@ async function loadFiles(): Promise<void> {
 }
 
 watch(
-  [eventName, discipline, disciplineExists],
+  [competitionName, event, eventExists],
   () => {
-    if (disciplineExists.value) loadFiles();
+    if (eventExists.value) loadFiles();
   },
   { immediate: true },
 );
@@ -115,31 +115,31 @@ watch(
 // New results, or files copied by the sync or uploaded from another page
 useRaceSocket({
   onMessage: (message) => {
-    const here = 'event' in message && message.event === eventName.value && 'discipline' in message && message.discipline === discipline.value;
+    const here = 'competition' in message && message.competition === competitionName.value && 'event' in message && message.event === event.value;
     if (here && (message.type === 'SYNC_UPDATE' || message.type === 'RUN_RESULT' || message.type === 'RESULT_UPDATE')) loadFiles();
   },
 });
 
-if (!eventsLoaded.value) loadEvents();
+if (!competitionsLoaded.value) loadCompetitions();
 </script>
 
 <template>
   <main class="page settings-page">
-    <h2>{{ $t('switcher.settingsOf', { event: eventName, discipline }) }}</h2>
-    <div v-if="eventsLoaded && !disciplineExists" class="alert hint choose">
-      <span>{{ $t('race.chooseEventAndDiscipline') }}</span>
+    <h2>{{ $t('switcher.settingsOf', { competition: competitionName, event }) }}</h2>
+    <div v-if="competitionsLoaded && !eventExists" class="alert hint choose">
+      <span>{{ $t('race.chooseCompetitionAndEvent') }}</span>
       <RouterLink to="/" class="button">{{ $t('common.choose') }}</RouterLink>
     </div>
-    <template v-else-if="disciplineExists">
-      <PageTabs :tabs="tabs" :current="tab" :label="$t('disciplineConfig.tabsLabel')" />
+    <template v-else-if="eventExists">
+      <PageTabs :tabs="tabs" :current="tab" :label="$t('eventConfig.tabsLabel')" />
 
       <!-- Kept while another tab is shown, so its changes are not lost -->
       <section v-show="section" :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="card">
-        <DisciplineSettingsForm
+        <EventSettingsForm
           ref="form"
-          :key="`${eventName}\n${discipline}`"
-          :event="eventName"
-          :discipline="discipline"
+          :key="`${competitionName}\n${event}`"
+          :competition="competitionName"
+          :event="event"
           :section="section ?? 'basic'"
           @done="onDone"
           @show-section="showSection"
@@ -149,7 +149,7 @@ if (!eventsLoaded.value) loadEvents();
         <p v-if="filesError" class="alert error">{{ filesError }}</p>
         <section aria-labelledby="data-participants">
           <h3 id="data-participants">{{ $t('files.sections.participants') }}</h3>
-          <ParticipantFiles :event="eventName" :discipline="discipline" :files="files" :count="count" :problems="problems" @changed="loadFiles" />
+          <ParticipantFiles :competition="competitionName" :event="event" :files="files" :count="count" :problems="problems" @changed="loadFiles" />
         </section>
         <section aria-labelledby="data-participant-list">
           <!-- Folded at first: the list can be long -->
@@ -157,16 +157,16 @@ if (!eventsLoaded.value) loadEvents();
             <summary>
               <h3 id="data-participant-list">{{ $t('participantEditor.title') }}</h3>
             </summary>
-            <ParticipantEditor :event="eventName" :discipline="discipline" :list="editable" @changed="loadFiles" />
+            <ParticipantEditor :competition="competitionName" :event="event" :list="editable" @changed="loadFiles" />
           </details>
         </section>
         <section aria-labelledby="data-results">
           <h3 id="data-results">{{ $t('files.sections.results') }}</h3>
-          <ResultFiles :event="eventName" :discipline="discipline" :files="files" />
+          <ResultFiles :competition="competitionName" :event="event" :files="files" />
         </section>
         <section aria-labelledby="data-backups">
           <h3 id="data-backups">{{ $t('files.sections.backups') }}</h3>
-          <BackupFiles :event="eventName" :discipline="discipline" :backups="backups" />
+          <BackupFiles :competition="competitionName" :event="event" :backups="backups" />
         </section>
       </section>
     </template>

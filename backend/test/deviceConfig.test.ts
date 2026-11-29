@@ -56,10 +56,10 @@ describe('config.yaml', () => {
 
     it('keeps the names of the manual lines for them', () => {
         expect(validateDevicesConfig({ lines: [{ name: 'Manuel', enabled: true, start: gate('G'), finish: gate('G') }], devices: [{ name: 'G', vendorId: 1, productId: 1 }] })).toEqual([
-            'lines[0].name "Manuel" is the name of a manual line (the disciplines timed by hand)',
+            'lines[0].name "Manuel" is the name of a manual line (the events timed by hand)',
         ]);
         expect(validateDevicesConfig({ lines: [{ name: 'Manuel 2', enabled: true, start: gate('G'), finish: gate('G') }], devices: [{ name: 'G', vendorId: 1, productId: 1 }] })).toEqual([
-            'lines[0].name "Manuel 2" is the name of a manual line (the disciplines timed by hand)',
+            'lines[0].name "Manuel 2" is the name of a manual line (the events timed by hand)',
         ]);
     });
 

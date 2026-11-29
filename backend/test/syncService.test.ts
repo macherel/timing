@@ -3,7 +3,7 @@ import { buildManifest, isFolderName, syncedFilePath } from '../src/services/syn
 import { resetWorkDir, workDir, writeFiles } from './helpers.js';
 
 describe('names received from peers', () => {
-    it('only allows event files: <event>/<discipline>/<file> with a synced extension', () => {
+    it('only allows competition files: <competition>/<event>/<file> with a synced extension', () => {
         expect(syncedFilePath('CFM26/100m/men.csv')).toBe(`${workDir()}/CFM26/100m/men.csv`);
         expect(syncedFilePath('CFM26/100m/config.yaml')).toBe(`${workDir()}/CFM26/100m/config.yaml`);
         expect(syncedFilePath('CFM26/100m/results-reset.yaml')).toBe(`${workDir()}/CFM26/100m/results-reset.yaml`);
@@ -39,7 +39,7 @@ describe('names received from peers', () => {
 describe('buildManifest', () => {
     beforeEach(resetWorkDir);
 
-    it('lists the event files with their hash, and a digest of each results file', async () => {
+    it('lists the competition files with their hash, and a digest of each results file', async () => {
         writeFiles({
             'config.yaml': 'devices: []',
             'CFM26/100m/men.csv': '1;Hugo',
@@ -51,7 +51,7 @@ describe('buildManifest', () => {
         const manifest = await buildManifest();
         expect(manifest.files.map((f) => f.path)).toEqual(['CFM26/100m/men.csv', 'CFM26/100m/backup/2026-11-05_08-03-09/men.csv']);
         expect(manifest.files[0].hash).toMatch(/^[0-9a-f]{64}$/);
-        expect(manifest.results).toEqual([{ event: 'CFM26', discipline: '100m', digest: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+        expect(manifest.results).toEqual([{ competition: 'CFM26', event: '100m', digest: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
     });
 
     it('gives the same results digest whatever the order of the lines', async () => {

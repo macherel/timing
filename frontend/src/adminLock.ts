@@ -2,7 +2,7 @@ import { computed, ref } from 'vue';
 
 /**
  * The administration lock (adminPassword in config.yaml): while it is locked, the menu hides the administration pages,
- * the event switcher hides the discipline settings, and the administration URLs lead to the race page.
+ * the competition switcher hides the event settings, and the administration URLs lead to the race page.
  *
  * Unlocking gives a token from the server, remembered by this browser. The server says whether it still unlocks:
  * changing the password or restarting the app locks every browser again.

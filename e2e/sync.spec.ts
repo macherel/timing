@@ -82,7 +82,7 @@ test('resets the results on both computers when the participants change, and sha
   // Runs from the test before
   await expect.poll(() => readFile('CFM26/100m/CFM26-100m-results.csv', b.dir), { timeout: 15_000 }).toMatch(/\n12;Léa Martin;/);
 
-  const response = await request.put(url(a, '/api/events/CFM26/100m/files/women.csv'), {
+  const response = await request.put(url(a, '/api/competitions/CFM26/100m/files/women.csv'), {
     headers: { 'Content-Type': 'text/csv' },
     data: 'bib;name\n13;Inès Roux\n',
   });

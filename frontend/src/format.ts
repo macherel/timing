@@ -23,12 +23,12 @@ export function parseInstant(iso: string): number {
   return Date.parse(iso.replace(/(\.\d{3})\d+/, '$1'));
 }
 
-/** Decimals of a time with the precision of a discipline: 12 s, 12.3, 12.34 or 12.345. */
+/** Decimals of a time with the precision of an event: 12 s, 12.3, 12.34 or 12.345. */
 export const DECIMALS: Record<Precision, number> = { second: 0, tenth: 1, hundredth: 2, thousandth: 3 };
 
 /**
  * A race time, e.g. "12.345" or "1:02.345" from one minute, truncated to `decimals` (see DECIMALS). The times of the
- * results are already at the precision of their discipline, so nothing is lost.
+ * results are already at the precision of their event, so nothing is lost.
  */
 export function formatDuration(ms: number, decimals = 3): string {
   const factor = 10 ** decimals;
@@ -43,7 +43,7 @@ export function formatDistance(centimetres: number): string {
   return `${centimetres} cm`;
 }
 
-/** A result value of its discipline: a time with its precision (see formatDuration), or a distance in centimetres. */
+/** A result value of its event: a time with its precision (see formatDuration), or a distance in centimetres. */
 export function formatValue(value: number, measure: Measure, precision: Precision): string {
   return measure === 'distance' ? formatDistance(value) : formatDuration(value, DECIMALS[precision]);
 }

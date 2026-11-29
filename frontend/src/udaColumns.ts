@@ -4,7 +4,7 @@ import type { Measure, UdaColumn, UdaFormat } from './types';
 export const MAX_UDA_COLUMNS = 50;
 
 /**
- * The columns of the UDA export when a discipline has none: the import format of the UDA, without header (as
+ * The columns of the UDA export when an event has none: the import format of the UDA, without header (as
  * defaultColumns in udaTemplate.ts on the server).
  */
 export function defaultColumns(measure: Measure): UdaColumn[] {
@@ -29,7 +29,7 @@ export interface UdaExport {
 /** The UDA format: no header, its columns for the measure, comma separated, by bib. */
 export const defaultExport = (measure: Measure): UdaExport => ({ header: false, columns: defaultColumns(measure), separator: ',', sort: 'bib' });
 
-/** The export settings of a format, for a discipline of a measure (columns not set: those of the UDA format). */
+/** The export settings of a format, for an event of a measure (columns not set: those of the UDA format). */
 export const exportOf = (format: UdaFormat, measure: Measure): UdaExport => ({
   header: format.udaHeader,
   columns: format.udaColumns ?? defaultColumns(measure),
@@ -40,7 +40,7 @@ export const exportOf = (format: UdaFormat, measure: Measure): UdaExport => ({
 /** Whether a format is not the UDA format. */
 export const isCustom = (format: UdaFormat) => format.udaHeader || format.udaColumns !== null || format.udaSeparator !== ',' || format.udaSort !== 'bib';
 
-/** The UDA export formats of every discipline, the last saved first. */
+/** The UDA export formats of every event, the last saved first. */
 export async function loadUdaFormats(): Promise<UdaFormat[]> {
   const response = await fetch('/api/uda-formats');
   if (!response.ok) throw new Error(`HTTP ${response.status}`);

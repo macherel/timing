@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     closedReason,
-    disciplineDir,
-    listEvents,
-    loadDisciplineSettings,
+    eventDir,
+    listCompetitions,
+    loadEventSettings,
     loadParticipants,
     parseCsv,
     titleCase,
-    saveDisciplineSettings,
+    saveEventSettings,
     toDateTime,
-    validateDisciplineSettings,
-    type DisciplineSettings,
-} from '../src/services/eventService.js';
+    validateEventSettings,
+    type EventSettings,
+} from '../src/services/competitionService.js';
 import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
-const SETTINGS: DisciplineSettings = {
+const SETTINGS: EventSettings = {
     measure: 'time',
     attempts: null,
     attemptsPerDistance: null,
@@ -63,8 +63,8 @@ describe('parseCsv', () => {
     });
 });
 
-describe('events and disciplines', () => {
-    it('lists the event folders with their disciplines, hidden folders and files left out', async () => {
+describe('competitions and events', () => {
+    it('lists the competition folders with their events, hidden folders and files left out', async () => {
         writeFiles({
             'CFM26/100m/men.csv': '',
             'CFM26/10km/men.csv': '',
@@ -73,28 +73,28 @@ describe('events and disciplines', () => {
             '.hidden/x/a.csv': '',
             'config.yaml': 'devices: []',
         });
-        expect(await listEvents()).toEqual([
+        expect(await listCompetitions()).toEqual([
             // Numbers are compared by value: 10km comes before 100m
-            { name: 'CFM26', disciplines: ['10km', '100m'] },
-            { name: 'UNICON22', disciplines: ['Slalom'] },
+            { name: 'CFM26', events: ['10km', '100m'] },
+            { name: 'UNICON22', events: ['Slalom'] },
         ]);
     });
 
-    it('lists no event when the working directory is empty', async () => {
-        expect(await listEvents()).toEqual([]);
+    it('lists no competition when the working directory is empty', async () => {
+        expect(await listCompetitions()).toEqual([]);
     });
 
-    it('finds a discipline folder only by the names in the listing', async () => {
+    it('finds an event folder only by the names in the listing', async () => {
         writeFiles({ 'CFM26/100m/men.csv': '' });
-        expect(await disciplineDir('CFM26', '100m')).toBe(`${workDir()}/CFM26/100m`);
-        expect(await disciplineDir('CFM26', 'unknown')).toBeNull();
-        expect(await disciplineDir('..', '..')).toBeNull();
-        expect(await disciplineDir('CFM26', '../CFM26')).toBeNull();
+        expect(await eventDir('CFM26', '100m')).toBe(`${workDir()}/CFM26/100m`);
+        expect(await eventDir('CFM26', 'unknown')).toBeNull();
+        expect(await eventDir('..', '..')).toBeNull();
+        expect(await eventDir('CFM26', '../CFM26')).toBeNull();
     });
 
-    it('renames the results.csv of an earlier version with the event and discipline, and drops its UDA export', async () => {
+    it('renames the results.csv of an earlier version with the competition and event, and drops its UDA export', async () => {
         writeFiles({ 'CFM26/100m/results.csv': 'bib;name;start;finish;status;updated\n', 'CFM26/100m/uda-results.csv': '' });
-        await disciplineDir('CFM26', '100m');
+        await eventDir('CFM26', '100m');
         expect(readFile('CFM26/100m/results.csv')).toBeNull();
         expect(readFile('CFM26/100m/uda-results.csv')).toBeNull();
         expect(readFile('CFM26/100m/CFM26-100m-results.csv')).toBe('bib;name;start;finish;status;updated\n');
@@ -102,14 +102,14 @@ describe('events and disciplines', () => {
 
     it('keeps the results.csv of an earlier version when the prefixed results file exists already', async () => {
         writeFiles({ 'CFM26/100m/results.csv': 'old\n', 'CFM26/100m/CFM26-100m-results.csv': 'new\n' });
-        await disciplineDir('CFM26', '100m');
+        await eventDir('CFM26', '100m');
         expect(readFile('CFM26/100m/results.csv')).toBe('old\n');
         expect(readFile('CFM26/100m/CFM26-100m-results.csv')).toBe('new\n');
     });
 });
 
 describe('loadParticipants', () => {
-    it('merges the CSV files of a discipline, sorted by bib, with no category when they have no Age Group column', async () => {
+    it('merges the CSV files of an event, sorted by bib, with no category when they have no Age Group column', async () => {
         writeFiles({
             'CFM26/100m/women.csv': 'bib;name\n12;Léa Martin\n3;Emma Petit\n',
             'CFM26/100m/men.csv': 'Dossard;Nom\n7;Hugo Guérin\n',
@@ -189,7 +189,7 @@ describe('loadParticipants', () => {
         ]);
     });
 
-    it('returns null for an unknown discipline', async () => {
+    it('returns null for an unknown event', async () => {
         expect(await loadParticipants('nope', 'nope')).toBeNull();
     });
 });
@@ -244,13 +244,13 @@ describe('closedReason', () => {
     });
 });
 
-describe('discipline settings', () => {
+describe('event settings', () => {
     const dir = () => `${workDir()}/E/D`;
 
     beforeEach(() => writeFiles({ 'E/D/list.csv': '1;Ann' }));
 
     it('uses the defaults without config.yaml', async () => {
-        expect(await loadDisciplineSettings(dir())).toEqual({ settings: SETTINGS, problems: [] });
+        expect(await loadEventSettings(dir())).toEqual({ settings: SETTINGS, problems: [] });
     });
 
     it('reads every setting', async () => {
@@ -258,7 +258,7 @@ describe('discipline settings', () => {
             'E/D/config.yaml':
                 'measure: distance\nattempts: 3\nattemptsPerDistance: 2\nminDistance: 250\nallowDistanceChange: true\nstart: 2026-11-05T07:00Z\nend: 2026-11-05T17:00Z\naccess: open\nbest: longest\nprecision: thousandth\nrounding: nearest\nrecentRuns: 5\nresultRows: 8\ntrigger: keyboard\ntriggerKey: Enter\nudaHeader: true\nudaColumns:\n  - title: Bib\n    value: "{bib}"\n  - title: ""\n    value: "{rank}"\nudaSeparator: ";"\nudaSort: category, -distance\n',
         });
-        expect(await loadDisciplineSettings(dir())).toEqual({
+        expect(await loadEventSettings(dir())).toEqual({
             settings: {
                 measure: 'distance',
                 attempts: 3,
@@ -289,12 +289,12 @@ describe('discipline settings', () => {
 
     it('reads the older locked: true as access: locked', async () => {
         writeFiles({ 'E/D/config.yaml': 'locked: true\n' });
-        expect((await loadDisciplineSettings(dir())).settings.access).toBe('locked');
+        expect((await loadEventSettings(dir())).settings.access).toBe('locked');
     });
 
     it('ignores wrong settings and lists them', async () => {
         writeFiles({ 'E/D/config.yaml': 'attempts: 0\naccess: maybe\nstart: someday\nbest: fastest\nprecision: minute\nrounding: down\nrecentRuns: -1\nresultRows: 0\nminDistance: 0\ntrigger: mouse\ntriggerKey: "Ctrl+A"\nudaHeader: yes\nudaColumns:\n  - title: "{bib}"\n    value: "{if x}"\nudaSeparator: ""\nudaSort: speed\ncolour: red\n' });
-        const { settings, problems } = await loadDisciplineSettings(dir());
+        const { settings, problems } = await loadEventSettings(dir());
         expect(settings).toEqual(SETTINGS);
         expect(problems).toHaveLength(16);
         expect(problems.join('\n')).toMatch(/attempts.*access.*start.*best.*precision.*rounding.*recentRuns.*resultRows.*minDistance.*trigger.*triggerKey.*udaHeader.*udaColumns column 1 title: unknown variable "bib".*column 1 value: unknown variable "x".*udaSeparator.*udaSort "speed".*unknown setting "colour"/s);
@@ -302,24 +302,24 @@ describe('discipline settings', () => {
 
     it('ignores a period whose start is not before its end', async () => {
         writeFiles({ 'E/D/config.yaml': 'start: 2026-11-05T17:00Z\nend: 2026-11-05T07:00Z\n' });
-        const { settings, problems } = await loadDisciplineSettings(dir());
+        const { settings, problems } = await loadEventSettings(dir());
         expect([settings.start, settings.end]).toEqual([null, null]);
         expect(problems[0]).toMatch(/is not before end/);
     });
 
     it('validates settings sent by the page', () => {
-        expect(validateDisciplineSettings({ attempts: 2, start: '2026-11-05T07:00Z', end: null, access: 'auto' })).toEqual([]);
-        expect(validateDisciplineSettings({})).toEqual([]);
-        expect(validateDisciplineSettings(null)).toEqual(['settings are missing']);
-        expect(validateDisciplineSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, trigger: 'mouse', triggerKey: '', measure: 'height', attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(19);
-        expect(validateDisciplineSettings({ udaColumns: [], udaSort: 'bib' })).toEqual(['udaColumns must be a list of 1 to 50 columns']);
-        expect(validateDisciplineSettings({ udaColumns: [{ title: '', value: '{bib}' }, { title: 'Rank', value: '{if status == "OK"}{rank}{end}' }], udaSeparator: '\t', udaSort: '-rank' })).toEqual([]);
-        expect(validateDisciplineSettings({ start: '2026-11-05T17:00Z', end: '2026-11-05T07:00Z' })).toEqual(['start must be before end']);
+        expect(validateEventSettings({ attempts: 2, start: '2026-11-05T07:00Z', end: null, access: 'auto' })).toEqual([]);
+        expect(validateEventSettings({})).toEqual([]);
+        expect(validateEventSettings(null)).toEqual(['settings are missing']);
+        expect(validateEventSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, trigger: 'mouse', triggerKey: '', measure: 'height', attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(19);
+        expect(validateEventSettings({ udaColumns: [], udaSort: 'bib' })).toEqual(['udaColumns must be a list of 1 to 50 columns']);
+        expect(validateEventSettings({ udaColumns: [{ title: '', value: '{bib}' }, { title: 'Rank', value: '{if status == "OK"}{rank}{end}' }], udaSeparator: '\t', udaSort: '-rank' })).toEqual([]);
+        expect(validateEventSettings({ start: '2026-11-05T17:00Z', end: '2026-11-05T07:00Z' })).toEqual(['start must be before end']);
     });
 
     it('saves the settings so they read back the same, keeping other settings', async () => {
         writeFiles({ 'E/D/config.yaml': 'attempts: 5\nlocked: true\nnote: keep me\n' });
-        const saved: DisciplineSettings = {
+        const saved: EventSettings = {
             measure: 'distance',
             attempts: 2,
             attemptsPerDistance: 3,
@@ -338,19 +338,19 @@ describe('discipline settings', () => {
             udaHeader: true,
             udaColumns: [
                 { title: 'Dossard', value: '{bib}' },
-                { title: '"Résultat" de {discipline}', value: "{if status == 'OK'}{distance / 100}.{pad(distance % 100, 2)}{else}{status}{end}" },
+                { title: '"Résultat" de {event}', value: "{if status == 'OK'}{distance / 100}.{pad(distance % 100, 2)}{else}{status}{end}" },
             ],
             udaSeparator: '\t',
             udaSort: 'category, rank',
         };
-        await saveDisciplineSettings(dir(), saved);
+        await saveEventSettings(dir(), saved);
 
         const text = readFile('E/D/config.yaml')!;
         expect(text).toContain('attempts: 2');
         expect(text).toContain('#end:');
         expect(text).not.toContain('locked: true');
         expect(text).toContain('note: keep me');
-        const { settings, problems } = await loadDisciplineSettings(dir());
+        const { settings, problems } = await loadEventSettings(dir());
         expect(settings).toEqual(saved);
         expect(problems).toEqual(['config.yaml: unknown setting "note" is ignored']);
     });

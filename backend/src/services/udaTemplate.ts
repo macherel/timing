@@ -411,7 +411,7 @@ export function renderTemplate(template: Template, scope: Scope, errors: Templat
 }
 
 // Variables of the header line, and of the line of each participant
-export const HEADER_VARIABLES: ReadonlySet<string> = new Set(['event', 'discipline', 'measure', 'count']);
+export const HEADER_VARIABLES: ReadonlySet<string> = new Set(['competition', 'event', 'measure', 'count']);
 export const LINE_VARIABLES: ReadonlySet<string> = new Set([
     ...HEADER_VARIABLES,
     'bib',
@@ -444,7 +444,7 @@ export interface UdaColumn {
 export const MAX_UDA_COLUMNS = 50;
 
 /**
- * The columns of the UDA export when the discipline has none: the import format of the UDA, without header. The
+ * The columns of the UDA export when the event has none: the import format of the UDA, without header. The
  * results are 0 without an OK run, and DNS (no run) is written DNF, as the UDA knows DQ and DNF only.
  */
 export function defaultColumns(measure: 'time' | 'distance'): UdaColumn[] {

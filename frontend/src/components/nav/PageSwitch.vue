@@ -5,8 +5,8 @@ import { listTarget } from '../../selection';
 
 /**
  * Discreet race / live toggle of the navigation bar, as two small icons (a stopwatch, a broadcast), named by their
- * tooltip. On a race page, goes to the other page on the same event and
- * discipline; on the home page, chooses which of them a click in the list of the events opens.
+ * tooltip. On a race page, goes to the other page on the same competition and
+ * event; on the home page, chooses which of them a click in the list of the competitions opens.
  */
 const PAGES = ['race', 'live'] as const;
 

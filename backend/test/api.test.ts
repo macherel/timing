@@ -47,56 +47,56 @@ async function call(method: string, path: string, body?: unknown): Promise<{ sta
 
 const cross = (gate: string, line?: string) => call('POST', '/simulate/crossing', { gate, line });
 
-describe('events and participants', () => {
-    it('lists the events with the working directory', async () => {
-        expect(await call('GET', '/events')).toEqual({
+describe('competitions and participants', () => {
+    it('lists the competitions with the working directory', async () => {
+        expect(await call('GET', '/competitions')).toEqual({
             status: 200,
-            body: { workDir: workDir(), events: [{ name: 'CFM26', disciplines: ['100m'] }] },
+            body: { workDir: workDir(), competitions: [{ name: 'CFM26', events: ['100m'] }] },
         });
     });
 
-    it('gives the participants with the settings, and 404 for an unknown discipline', async () => {
-        const { status, body } = await call('GET', '/events/CFM26/100m/participants');
+    it('gives the participants with the settings, and 404 for an unknown event', async () => {
+        const { status, body } = await call('GET', '/competitions/CFM26/100m/participants');
         expect(status).toBe(200);
         expect(body.participants.map((p: any) => p.bib)).toEqual(['7', '12']);
         expect(body.settings).toEqual({ measure: 'time', attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, trigger: 'gates', triggerKey: 'Space', udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
-        expect((await call('GET', '/events/CFM26/nope/participants')).status).toBe(404);
+        expect((await call('GET', '/competitions/CFM26/nope/participants')).status).toBe(404);
     });
 });
 
-describe('creating events and disciplines', () => {
-    it('creates an event, then a discipline in it with its settings file', async () => {
-        expect(await call('POST', '/events', { name: ' UNICON22 ' })).toEqual({ status: 201, body: { event: 'UNICON22' } });
-        expect((await call('GET', '/events')).body.events).toContainEqual({ name: 'UNICON22', disciplines: [] });
+describe('creating competitions and events', () => {
+    it('creates a competition, then an event in it with its settings file', async () => {
+        expect(await call('POST', '/competitions', { name: ' UNICON22 ' })).toEqual({ status: 201, body: { competition: 'UNICON22' } });
+        expect((await call('GET', '/competitions')).body.competitions).toContainEqual({ name: 'UNICON22', events: [] });
 
-        expect(await call('POST', '/events/UNICON22/disciplines', { name: 'Slalom' })).toEqual({
+        expect(await call('POST', '/competitions/UNICON22/events', { name: 'Slalom' })).toEqual({
             status: 201,
-            body: { event: 'UNICON22', discipline: 'Slalom' },
+            body: { competition: 'UNICON22', event: 'Slalom' },
         });
-        expect((await call('GET', '/events')).body.events).toContainEqual({ name: 'UNICON22', disciplines: ['Slalom'] });
+        expect((await call('GET', '/competitions')).body.competitions).toContainEqual({ name: 'UNICON22', events: ['Slalom'] });
         expect(readFile('UNICON22/Slalom/config.yaml')).toContain('access: auto');
-        expect((await call('GET', '/events/UNICON22/Slalom/participants')).body.participants).toEqual([]);
+        expect((await call('GET', '/competitions/UNICON22/Slalom/participants')).body.participants).toEqual([]);
     });
 
     it('refuses a name that exists already, case ignored', async () => {
-        expect(await call('POST', '/events', { name: 'cfm26' })).toEqual({ status: 409, body: { problems: ['The event CFM26 already exists.'] } });
-        expect(await call('POST', '/events/CFM26/disciplines', { name: '100M' })).toEqual({
+        expect(await call('POST', '/competitions', { name: 'cfm26' })).toEqual({ status: 409, body: { problems: ['The competition CFM26 already exists.'] } });
+        expect(await call('POST', '/competitions/CFM26/events', { name: '100M' })).toEqual({
             status: 409,
-            body: { problems: ['The discipline 100m already exists.'] },
+            body: { problems: ['The event 100m already exists.'] },
         });
     });
 
     it('refuses names that are not valid folder names everywhere', async () => {
         for (const name of ['', '  ', 'a/b', '..', '.hidden', 'end.', 'what?', 'CON', 'nul.txt', 'x'.repeat(65)]) {
-            expect((await call('POST', '/events', { name })).status, name).toBe(422);
+            expect((await call('POST', '/competitions', { name })).status, name).toBe(422);
         }
-        // /api/<discipline>/race would be an API URL
-        expect((await call('POST', '/events', { name: 'API' })).status).toBe(422);
-        expect((await call('POST', '/events/CFM26/disciplines', { name: 'api' })).status).toBe(201);
-        expect((await call('POST', '/events', {})).status).toBe(400);
+        // /api/<event>/race would be an API URL
+        expect((await call('POST', '/competitions', { name: 'API' })).status).toBe(422);
+        expect((await call('POST', '/competitions/CFM26/events', { name: 'api' })).status).toBe(201);
+        expect((await call('POST', '/competitions', {})).status).toBe(400);
     });
 
-    it('gives a new discipline the UDA export format of the last discipline saved that measures a time', async () => {
+    it('gives a new event the UDA export format of the last event saved that measures a time', async () => {
         const columns = (value: string) => `udaColumns:\n  - title: T\n    value: "${value}"\n`;
         writeFiles({
             'CFM26/old/config.yaml': `udaHeader: true\n${columns('{bib}')}`,
@@ -112,10 +112,10 @@ describe('creating events and disciplines', () => {
         at('CFM26/jump/config.yaml', 3);
 
         const { formats } = (await call('GET', '/uda-formats')).body;
-        expect(formats.map((format: any) => `${format.event}/${format.discipline}`).slice(0, 3)).toEqual(['CFM26/jump', 'CFM26/last', 'CFM26/old']);
+        expect(formats.map((format: any) => `${format.competition}/${format.event}`).slice(0, 3)).toEqual(['CFM26/jump', 'CFM26/last', 'CFM26/old']);
         expect(formats[1]).toEqual({
-            event: 'CFM26',
-            discipline: 'last',
+            competition: 'CFM26',
+            event: 'last',
             measure: 'time',
             udaHeader: false,
             udaColumns: [{ title: 'T', value: '{rank}' }],
@@ -124,8 +124,8 @@ describe('creating events and disciplines', () => {
             updated: '2026-11-05T10:02:00.000Z',
         });
 
-        expect((await call('POST', '/events/CFM26/disciplines', { name: 'new' })).status).toBe(201);
-        expect((await call('GET', '/events/CFM26/new/settings')).body.settings).toMatchObject({
+        expect((await call('POST', '/competitions/CFM26/events', { name: 'new' })).status).toBe(201);
+        expect((await call('GET', '/competitions/CFM26/new/settings')).body.settings).toMatchObject({
             measure: 'time',
             udaHeader: false,
             udaColumns: [{ title: 'T', value: '{rank}' }],
@@ -134,20 +134,20 @@ describe('creating events and disciplines', () => {
         });
     });
 
-    it('needs an existing event for a discipline', async () => {
-        expect(await call('POST', '/events/NOPE/disciplines', { name: 'Slalom' })).toEqual({ status: 404, body: { problems: ['Unknown event.'] } });
-        expect(await call('POST', '/events/..%2F..%2Ftmp/disciplines', { name: 'x' })).toMatchObject({ status: 404 });
+    it('needs an existing competition for an event', async () => {
+        expect(await call('POST', '/competitions/NOPE/events', { name: 'Slalom' })).toEqual({ status: 404, body: { problems: ['Unknown competition.'] } });
+        expect(await call('POST', '/competitions/..%2F..%2Ftmp/events', { name: 'x' })).toMatchObject({ status: 404 });
     });
 });
 
-describe('types of discipline', () => {
+describe('event types', () => {
     const jump = { measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100, udaColumns: [{ title: '', value: '{distance}', extra: 'dropped' }] };
 
-    it('adds, lists, changes, renames and removes a type, kept in discipline-types.yaml', async () => {
-        expect(await call('GET', '/discipline-types')).toEqual({ status: 200, body: { types: [], problems: [] } });
+    it('adds, lists, changes, renames and removes a type, kept in event-types.yaml', async () => {
+        expect(await call('GET', '/event-types')).toEqual({ status: 200, body: { types: [], problems: [] } });
 
-        // The period and access belong to each event: left out
-        const created = await call('POST', '/discipline-types', { name: ' Long jump ', settings: { ...jump, start: '2026-11-05T07:00Z', access: 'locked' } });
+        // The period and access belong to each competition: left out
+        const created = await call('POST', '/event-types', { name: ' Long jump ', settings: { ...jump, start: '2026-11-05T07:00Z', access: 'locked' } });
         expect(created.status).toBe(201);
         expect(created.body.type).toEqual({
             name: 'Long jump',
@@ -170,64 +170,64 @@ describe('types of discipline', () => {
                 udaSort: 'bib',
             },
         });
-        expect(readFile('discipline-types.yaml')).toContain('- name: Long jump');
-        expect(readFile('discipline-types.yaml')).not.toMatch(/(start|end|access|extra):/);
-        expect((await call('POST', '/discipline-types', { name: 'Slow race', settings: { best: 'longest' } })).status).toBe(201);
-        expect((await call('GET', '/discipline-types')).body.types.map((type: any) => type.name)).toEqual(['Long jump', 'Slow race']);
+        expect(readFile('event-types.yaml')).toContain('- name: Long jump');
+        expect(readFile('event-types.yaml')).not.toMatch(/(start|end|access|extra):/);
+        expect((await call('POST', '/event-types', { name: 'Slow race', settings: { best: 'longest' } })).status).toBe(201);
+        expect((await call('GET', '/event-types')).body.types.map((type: any) => type.name)).toEqual(['Long jump', 'Slow race']);
 
-        const changed = await call('PUT', '/discipline-types/long%20JUMP', { name: 'Jump', settings: { ...jump, attempts: 6 } });
+        const changed = await call('PUT', '/event-types/long%20JUMP', { name: 'Jump', settings: { ...jump, attempts: 6 } });
         expect(changed).toMatchObject({ status: 200, body: { type: { name: 'Jump', settings: { attempts: 6 } } } });
-        expect((await call('GET', '/discipline-types')).body.types.map((type: any) => type.name)).toEqual(['Jump', 'Slow race']);
+        expect((await call('GET', '/event-types')).body.types.map((type: any) => type.name)).toEqual(['Jump', 'Slow race']);
 
-        expect(await call('DELETE', '/discipline-types/Jump')).toEqual({ status: 200, body: {} });
-        expect((await call('GET', '/discipline-types')).body.types.map((type: any) => type.name)).toEqual(['Slow race']);
+        expect(await call('DELETE', '/event-types/Jump')).toEqual({ status: 200, body: {} });
+        expect((await call('GET', '/event-types')).body.types.map((type: any) => type.name)).toEqual(['Slow race']);
     });
 
     it('refuses a name taken or missing, invalid settings, and unknown types', async () => {
-        await call('POST', '/discipline-types', { name: 'Jump', settings: jump });
-        await call('POST', '/discipline-types', { name: 'Race', settings: {} });
-        expect(await call('POST', '/discipline-types', { name: 'jump', settings: {} })).toEqual({
+        await call('POST', '/event-types', { name: 'Jump', settings: jump });
+        await call('POST', '/event-types', { name: 'Race', settings: {} });
+        expect(await call('POST', '/event-types', { name: 'jump', settings: {} })).toEqual({
             status: 409,
-            body: { problems: ['The type of discipline Jump already exists.'] },
+            body: { problems: ['The event type Jump already exists.'] },
         });
-        expect((await call('PUT', '/discipline-types/Race', { name: 'JUMP', settings: {} })).status).toBe(409);
+        expect((await call('PUT', '/event-types/Race', { name: 'JUMP', settings: {} })).status).toBe(409);
         // Its own name, in another case
-        expect((await call('PUT', '/discipline-types/Race', { name: 'RACE', settings: {} })).status).toBe(200);
+        expect((await call('PUT', '/event-types/Race', { name: 'RACE', settings: {} })).status).toBe(200);
         for (const name of [undefined, '', '  ', 'a\nb', 'x'.repeat(65)]) {
-            expect((await call('POST', '/discipline-types', { name, settings: {} })).status, String(name)).toBe(422);
+            expect((await call('POST', '/event-types', { name, settings: {} })).status, String(name)).toBe(422);
         }
-        expect((await call('POST', '/discipline-types', { name: 'Other' })).status).toBe(422);
-        expect((await call('POST', '/discipline-types', { name: 'Other', settings: { attempts: 0 } })).status).toBe(422);
-        expect((await call('PUT', '/discipline-types/nope', { name: 'nope', settings: {} })).status).toBe(404);
-        expect((await call('DELETE', '/discipline-types/nope')).status).toBe(404);
+        expect((await call('POST', '/event-types', { name: 'Other' })).status).toBe(422);
+        expect((await call('POST', '/event-types', { name: 'Other', settings: { attempts: 0 } })).status).toBe(422);
+        expect((await call('PUT', '/event-types/nope', { name: 'nope', settings: {} })).status).toBe(404);
+        expect((await call('DELETE', '/event-types/nope')).status).toBe(404);
     });
 
     it('lists the problems of the file, and does not write over a file it cannot read', async () => {
-        writeFiles({ 'discipline-types.yaml': 'types:\n  - name: A\n    attempts: 0\n    start: 2026-11-05T07:00Z\n  - measure: time\n  - name: a\n' });
-        expect((await call('GET', '/discipline-types')).body).toEqual({
+        writeFiles({ 'event-types.yaml': 'types:\n  - name: A\n    attempts: 0\n    start: 2026-11-05T07:00Z\n  - measure: time\n  - name: a\n' });
+        expect((await call('GET', '/event-types')).body).toEqual({
             types: [{ name: 'A', settings: expect.objectContaining({ attempts: null }) }],
             problems: [
-                'discipline-types.yaml, A: attempts must be a whole number from 1 (attempts are unlimited)',
-                'discipline-types.yaml: type 2 has no name and is ignored',
-                'discipline-types.yaml: type "a" is written twice, the second one is ignored',
+                'event-types.yaml, A: attempts must be a whole number from 1 (attempts are unlimited)',
+                'event-types.yaml: type 2 has no name and is ignored',
+                'event-types.yaml: type "a" is written twice, the second one is ignored',
             ],
         });
 
-        writeFiles({ 'discipline-types.yaml': 'types: [' });
-        const { body } = await call('GET', '/discipline-types');
+        writeFiles({ 'event-types.yaml': 'types: [' });
+        const { body } = await call('GET', '/event-types');
         expect(body.types).toEqual([]);
         expect(body.problems).toHaveLength(1);
-        expect((await call('POST', '/discipline-types', { name: 'B', settings: {} })).status).toBe(409);
-        expect(readFile('discipline-types.yaml')).toBe('types: [');
+        expect((await call('POST', '/event-types', { name: 'B', settings: {} })).status).toBe(409);
+        expect(readFile('event-types.yaml')).toBe('types: [');
     });
 
-    it('gives a new discipline the settings of a type, without a period', async () => {
-        await call('POST', '/discipline-types', { name: 'Jump', settings: jump });
-        expect(await call('POST', '/events/CFM26/disciplines', { name: 'Long jump', type: 'jump' })).toEqual({
+    it('gives a new event the settings of a type, without a period', async () => {
+        await call('POST', '/event-types', { name: 'Jump', settings: jump });
+        expect(await call('POST', '/competitions/CFM26/events', { name: 'Long jump', type: 'jump' })).toEqual({
             status: 201,
-            body: { event: 'CFM26', discipline: 'Long jump' },
+            body: { competition: 'CFM26', event: 'Long jump' },
         });
-        expect((await call('GET', '/events/CFM26/Long%20jump/settings')).body.settings).toMatchObject({
+        expect((await call('GET', '/competitions/CFM26/Long%20jump/settings')).body.settings).toMatchObject({
             measure: 'distance',
             attempts: 12,
             attemptsPerDistance: 3,
@@ -238,18 +238,18 @@ describe('types of discipline', () => {
             access: 'auto',
         });
 
-        expect(await call('POST', '/events/CFM26/disciplines', { name: 'Other', type: 'nope' })).toEqual({
+        expect(await call('POST', '/competitions/CFM26/events', { name: 'Other', type: 'nope' })).toEqual({
             status: 422,
-            body: { problems: ['Unknown type of discipline.'] },
+            body: { problems: ['Unknown event type.'] },
         });
-        expect((await call('POST', '/events/CFM26/disciplines', { name: 'Other', type: 3 })).status).toBe(400);
-        expect((await call('GET', '/events')).body.events).toContainEqual({ name: 'CFM26', disciplines: ['100m', 'Long jump'] });
+        expect((await call('POST', '/competitions/CFM26/events', { name: 'Other', type: 3 })).status).toBe(400);
+        expect((await call('GET', '/competitions')).body.competitions).toContainEqual({ name: 'CFM26', events: ['100m', 'Long jump'] });
     });
 });
 
-describe('files of a discipline', () => {
+describe('files of an event', () => {
     async function upload(file: string, content: string): Promise<{ status: number; body: any }> {
-        const response = await fetch(`${base}/events/CFM26/100m/files/${encodeURIComponent(file)}`, {
+        const response = await fetch(`${base}/competitions/CFM26/100m/files/${encodeURIComponent(file)}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'text/csv' },
             body: content,
@@ -259,20 +259,20 @@ describe('files of a discipline', () => {
 
     it('lists the participant files and the files the app writes', async () => {
         writeFiles({ 'CFM26/100m/CFM26-100m-results.csv': 'bib;name;start;finish;status;updated\n', 'CFM26/100m/notes.txt': 'x' });
-        const { status, body } = await call('GET', '/events/CFM26/100m/files');
+        const { status, body } = await call('GET', '/competitions/CFM26/100m/files');
         expect(status).toBe(200);
         expect(body.files.map((file: any) => [file.name, file.kind])).toEqual([
             ['CFM26-100m-results.csv', 'results'],
             ['men.csv', 'participants'],
         ]);
         expect(body.files[1]).toMatchObject({ size: Buffer.byteLength('bib;name\n7;Hugo Guérin\n12;Léa Martin\n'), modified: expect.stringMatching(/^\d{4}-/) });
-        expect((await call('GET', '/events/CFM26/nope/files')).status).toBe(404);
+        expect((await call('GET', '/competitions/CFM26/nope/files')).status).toBe(404);
     });
 
-    it('saves the first participant file as <event>-<discipline>-competitors.csv, then only replaces it', async () => {
+    it('saves the first participant file as <competition>-<event>-competitors.csv, then only replaces it', async () => {
         writeFiles({ 'CFM26/200m/config.yaml': 'access: auto\n' });
         const upload200 = (file: string, content: string) =>
-            fetch(`${base}/events/CFM26/200m/files/${file}`, { method: 'PUT', headers: { 'Content-Type': 'text/csv' }, body: content }).then(
+            fetch(`${base}/competitions/CFM26/200m/files/${file}`, { method: 'PUT', headers: { 'Content-Type': 'text/csv' }, body: content }).then(
                 async (response) => ({ status: response.status, body: await response.json() }),
             );
         expect(await upload200('export.csv', 'bib;name\n21;Ann Martin\n')).toEqual({ status: 201, body: { name: 'CFM26-200m-competitors.csv', created: true } });
@@ -281,13 +281,13 @@ describe('files of a discipline', () => {
         // Another file is refused, the file itself replaced
         expect(await upload200('other.csv', 'bib;name\n22;Bea Martin\n')).toEqual({
             status: 409,
-            body: { problems: ['The discipline has its participant files already: replace one of them.'] },
+            body: { problems: ['The event has its participant files already: replace one of them.'] },
         });
         expect(await upload200('CFM26-200m-competitors.csv', 'bib;name\n22;Bea Martin\n')).toEqual({
             status: 200,
             body: { name: 'CFM26-200m-competitors.csv', created: false },
         });
-        expect((await call('GET', '/events/CFM26/200m/participants')).body.participants.map((p: any) => p.bib)).toEqual(['22']);
+        expect((await call('GET', '/competitions/CFM26/200m/participants')).body.participants.map((p: any) => p.bib)).toEqual(['22']);
     });
 
     it('replaces one of several participant files, but adds none', async () => {
@@ -297,7 +297,7 @@ describe('files of a discipline', () => {
         // Another case: the file keeps its name
         expect(await upload('WOMEN.csv', 'bib;name\n22;Bea Martin\n')).toEqual({ status: 200, body: { name: 'women.csv', created: false } });
         expect(readFile('CFM26/100m/women.csv')).toBe('bib;name\n22;Bea Martin\n');
-        expect((await call('GET', '/events/CFM26/100m/participants')).body.participants.map((p: any) => p.bib)).toEqual(['7', '12', '22']);
+        expect((await call('GET', '/competitions/CFM26/100m/participants')).body.participants.map((p: any) => p.bib)).toEqual(['7', '12', '22']);
     });
 
     it('saves the results, then resets them, when the participants change', async () => {
@@ -305,13 +305,13 @@ describe('files of a discipline', () => {
         writeFiles({ 'CFM26/100m/CFM26-100m-results.csv': `bib;name;start;finish;status;computer;line;updated\n${run}\n` });
 
         expect((await upload('men.csv', 'bib;name\n8;Max Petit\n')).status).toBe(200);
-        expect((await call('GET', '/events/CFM26/100m/results')).body.results).toEqual([]);
-        expect((await call('GET', '/events/CFM26/100m/participants')).body.participants.map((p: any) => p.bib)).toEqual(['8']);
+        expect((await call('GET', '/competitions/CFM26/100m/results')).body.results).toEqual([]);
+        expect((await call('GET', '/competitions/CFM26/100m/participants')).body.participants.map((p: any) => p.bib)).toEqual(['8']);
         expect(readFile('CFM26/100m/CFM26-100m-results.csv')).toBeNull();
         expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBeNull();
 
         // The backup, with the participants of before, is listed apart, the reset not at all
-        const { files, backups } = (await call('GET', '/events/CFM26/100m/files')).body;
+        const { files, backups } = (await call('GET', '/competitions/CFM26/100m/files')).body;
         expect(files.map((file: any) => file.name)).toEqual(['men.csv']);
         expect(backups).toEqual([
             {
@@ -327,11 +327,11 @@ describe('files of a discipline', () => {
             [`CFM26-100m-uda-results-${date}.csv`, 'uda'],
             [`CFM26-100m-men-${date}.csv`, 'participants'],
         ]);
-        const backup = `${base}/events/CFM26/100m/backups/${date}`;
+        const backup = `${base}/competitions/CFM26/100m/backups/${date}`;
         expect(await (await fetch(`${backup}/CFM26-100m-results-${date}.csv`)).text()).toContain(run.replace(';OK;', ';;OK;'));
         expect(await (await fetch(`${backup}/CFM26-100m-men-${date}.csv`)).text()).toBe('bib;name\n7;Hugo Guérin\n12;Léa Martin\n');
         expect((await fetch(`${backup}/..%2F..%2Fconfig.yaml`)).status).toBe(404);
-        expect((await fetch(`${base}/events/CFM26/100m/backups/nope/men.csv`)).status).toBe(404);
+        expect((await fetch(`${base}/competitions/CFM26/100m/backups/nope/men.csv`)).status).toBe(404);
     });
 
     it('refuses what is not a participant file', async () => {
@@ -342,18 +342,18 @@ describe('files of a discipline', () => {
         expect(await upload('empty.csv', '')).toEqual({ status: 400, body: { problems: ['The file is empty.'] } });
     });
 
-    it('downloads a file of the discipline, and only those', async () => {
-        const response = await fetch(`${base}/events/CFM26/100m/files/men.csv`);
+    it('downloads a file of the event, and only those', async () => {
+        const response = await fetch(`${base}/competitions/CFM26/100m/files/men.csv`);
         expect(response.status).toBe(200);
         expect(response.headers.get('content-disposition')).toContain('attachment; filename=men.csv');
         expect(await response.text()).toBe('bib;name\n7;Hugo Guérin\n12;Léa Martin\n');
-        expect((await fetch(`${base}/events/CFM26/100m/files/..%2F..%2Fconfig.yaml`)).status).toBe(404);
-        expect((await fetch(`${base}/events/CFM26/100m/files/nope.csv`)).status).toBe(404);
+        expect((await fetch(`${base}/competitions/CFM26/100m/files/..%2F..%2Fconfig.yaml`)).status).toBe(404);
+        expect((await fetch(`${base}/competitions/CFM26/100m/files/nope.csv`)).status).toBe(404);
     });
 });
 
 describe('participants changed by hand', () => {
-    const P = '/events/CFM26/100m/participants';
+    const P = '/competitions/CFM26/100m/participants';
     const RESULTS = 'bib;name;start;finish;status;updated\n7;Hugo Guérin;2026-11-05T10:00:00Z;2026-11-05T10:00:12Z;OK;2026-11-05T10:00:12Z\n';
 
     it('lists the participants as written in their files, with the name columns of each file', async () => {
@@ -372,7 +372,7 @@ describe('participants changed by hand', () => {
             { bib: '12', name: 'Léa Martin', category: '', file: 'men.csv', fields: { name: 'Léa Martin', firstName: '', lastName: '' }, timed: false },
             { bib: '21', name: 'Jean-Luc Martin', category: 'Sénior M', file: 'uda.csv', fields: { name: '', firstName: 'jean-luc', lastName: 'MARTIN' }, timed: false },
         ]);
-        expect((await call('GET', '/events/CFM26/nope/participants/editable')).status).toBe(404);
+        expect((await call('GET', '/competitions/CFM26/nope/participants/editable')).status).toBe(404);
     });
 
     it('adds, changes and removes a participant in its file, keeping the results', async () => {
@@ -398,7 +398,7 @@ describe('participants changed by hand', () => {
     });
 
     it('keeps the bib of a participant ready on a line', async () => {
-        expect((await call('POST', '/lines/Line%201/ready', { event: 'CFM26', discipline: '100m', bib: '12' })).status).toBe(200);
+        expect((await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '12' })).status).toBe(200);
         expect((await call('DELETE', `${P}/12`)).status).toBe(409);
     });
 
@@ -425,7 +425,7 @@ describe('participants changed by hand', () => {
         writeFiles({ 'CFM26/100m/men.csv': '7;Hugo Guérin;x\n' });
         await call('POST', P, { bib: '12', fields: { name: 'Léa Martin' }, category: 'Sénior F' });
         expect(readFile('CFM26/100m/men.csv')).toBe('Bib;Name;;Category\n7;Hugo Guérin;x\n12;Léa Martin;;Sénior F\n');
-        expect((await call('GET', '/events/CFM26/100m/participants')).body.participants).toEqual([
+        expect((await call('GET', '/competitions/CFM26/100m/participants')).body.participants).toEqual([
             { bib: '7', name: 'Hugo Guérin', category: '' },
             { bib: '12', name: 'Léa Martin', category: 'Sénior F' },
         ]);
@@ -439,17 +439,17 @@ describe('participants changed by hand', () => {
         expect(readFile('CFM26/100m/men.csv')).toBe('\uFEFFbib;name\r\n7;Éloïse Vernier\r\n8;Zoé Œuvray\r\n9;Ōta\r\n');
     });
 
-    it('creates the competitors file of a discipline without participants', async () => {
+    it('creates the competitors file of an event without participants', async () => {
         writeFiles({ 'CFM26/200m/config.yaml': 'access: auto\n' });
-        expect((await call('POST', '/events/CFM26/200m/participants', { bib: '1', fields: { name: 'Ann' }, category: 'Open' })).status).toBe(201);
+        expect((await call('POST', '/competitions/CFM26/200m/participants', { bib: '1', fields: { name: 'Ann' }, category: 'Open' })).status).toBe(201);
         expect(readFile('CFM26/200m/CFM26-200m-competitors.csv')).toBe('Bib;Name;Category\r\n1;Ann;Open\r\n');
     });
 });
 
-describe('discipline settings', () => {
+describe('event settings', () => {
     it('saves valid settings and returns them as read back from config.yaml', async () => {
         const settings = { attempts: 3, start: '2026-11-05T08:00+01:00', end: null, access: 'open' };
-        const { status, body } = await call('PUT', '/events/CFM26/100m/settings', { settings });
+        const { status, body } = await call('PUT', '/competitions/CFM26/100m/settings', { settings });
         expect(status).toBe(200);
         // Stored in UTC
         expect(body.settings).toEqual({
@@ -474,7 +474,7 @@ describe('discipline settings', () => {
             udaSort: 'bib',
         });
         expect(readFile('CFM26/100m/config.yaml')).toContain('start: 2026-11-05T07:00Z');
-        expect((await call('GET', '/events/CFM26/100m/settings')).body.settings).toEqual(body.settings);
+        expect((await call('GET', '/competitions/CFM26/100m/settings')).body.settings).toEqual(body.settings);
     });
 
     it('rewrites the UDA export when the best time becomes the longest', async () => {
@@ -485,7 +485,7 @@ describe('discipline settings', () => {
                 '7;Hugo;2026-11-05T10:01:00Z;2026-11-05T10:01:20Z;OK;',
             ].join('\n'),
         });
-        const { status, body } = await call('PUT', '/events/CFM26/100m/settings', { settings: { best: 'longest' } });
+        const { status, body } = await call('PUT', '/competitions/CFM26/100m/settings', { settings: { best: 'longest' } });
         expect(status).toBe(200);
         expect(body.settings.best).toBe('longest');
         expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBe('7,,0,20,0\r\n12,DNF,0,0,0\r\n');
@@ -495,11 +495,11 @@ describe('discipline settings', () => {
         writeFiles({
             'CFM26/100m/CFM26-100m-results.csv': ['bib;name;start;finish;status;updated', '7;Hugo;2026-11-05T10:00:00Z;2026-11-05T10:00:10.341Z;OK;'].join('\n'),
         });
-        const { status, body } = await call('PUT', '/events/CFM26/100m/settings', { settings: { precision: 'tenth', rounding: 'truncate' } });
+        const { status, body } = await call('PUT', '/competitions/CFM26/100m/settings', { settings: { precision: 'tenth', rounding: 'truncate' } });
         expect(status).toBe(200);
         expect(body.settings).toMatchObject({ precision: 'tenth', rounding: 'truncate' });
         expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBe('7,,0,10,3\r\n12,DNF,0,0,0\r\n');
-        expect((await call('GET', '/events/CFM26/100m/results')).body.results[0].timeMs).toBe(10300);
+        expect((await call('GET', '/competitions/CFM26/100m/results')).body.results[0].timeMs).toBe(10300);
     });
 
     it('rewrites the UDA export with its templates, and previews it with settings not saved', async () => {
@@ -515,29 +515,29 @@ describe('discipline settings', () => {
             udaSeparator: ';',
             udaSort: '-bib',
         };
-        const preview = await call('POST', '/events/CFM26/100m/uda-preview', { settings: uda });
+        const preview = await call('POST', '/competitions/CFM26/100m/uda-preview', { settings: uda });
         expect(preview.status).toBe(200);
         expect(preview.body).toEqual({ text: 'Bib;Time\r\n12;DNS\r\n7;70.25\r\n', problems: [] });
         // Not saved by the preview
         expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBeNull();
 
-        expect((await call('POST', '/events/CFM26/100m/uda-preview', { settings: { udaColumns: [{ title: '', value: '{bib}' }, { title: '', value: '{bib / 0}' }] } })).body).toEqual({
+        expect((await call('POST', '/competitions/CFM26/100m/uda-preview', { settings: { udaColumns: [{ title: '', value: '{bib}' }, { title: '', value: '{bib / 0}' }] } })).body).toEqual({
             text: '7,#ERROR\r\n12,#ERROR\r\n',
             problems: ['column 2, bib 7: division by 0 (character 6)', 'column 2, bib 12: division by 0 (character 6)'],
         });
-        expect((await call('POST', '/events/CFM26/100m/uda-preview', { settings: { udaColumns: [{ title: '', value: '{nope}' }] } })).body).toEqual({
+        expect((await call('POST', '/competitions/CFM26/100m/uda-preview', { settings: { udaColumns: [{ title: '', value: '{nope}' }] } })).body).toEqual({
             text: '',
             problems: ['udaColumns column 1 value: unknown variable "nope" (character 2)'],
         });
 
-        expect((await call('PUT', '/events/CFM26/100m/settings', { settings: uda })).status).toBe(200);
+        expect((await call('PUT', '/competitions/CFM26/100m/settings', { settings: uda })).status).toBe(200);
         expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBe('Bib;Time\r\n12;DNS\r\n7;70.25\r\n');
         expect(readFile('CFM26/100m/config.yaml')).not.toContain('extra');
-        expect((await call('POST', '/events/CFM26/nope/uda-preview', { settings: {} })).status).toBe(404);
+        expect((await call('POST', '/competitions/CFM26/nope/uda-preview', { settings: {} })).status).toBe(404);
     });
 
     it('refuses invalid settings with 422', async () => {
-        const { status, body } = await call('PUT', '/events/CFM26/100m/settings', { settings: { attempts: 0 } });
+        const { status, body } = await call('PUT', '/competitions/CFM26/100m/settings', { settings: { attempts: 0 } });
         expect(status).toBe(422);
         expect(body.problems).toHaveLength(1);
     });
@@ -547,7 +547,7 @@ describe('a run with simulated gates', () => {
     const LINE = '/lines/Line%201';
 
     it('is timed from the start to the finish crossing and saved', async () => {
-        expect((await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '7' })).body.status).toBe('ready');
+        expect((await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '7' })).body.status).toBe('ready');
         expect((await cross('start')).body.status).toBe('running');
         expect((await cross('finish')).body).toEqual({ status: 'idle' });
 
@@ -557,11 +557,11 @@ describe('a run with simulated gates', () => {
     });
 
     it('lists the simulated lines when config.yaml has none, with their runs', async () => {
-        await call('POST', '/lines/Line%202/ready', { event: 'CFM26', discipline: '100m', bib: '12' });
+        await call('POST', '/lines/Line%202/ready', { competition: 'CFM26', event: '100m', bib: '12' });
         expect((await call('GET', '/lines')).body.lines).toEqual([
             { line: 'Line 1', enabled: true, ready: true, manual: false, run: { status: 'idle' }, lastResult: null },
             { line: 'Line 2', enabled: true, ready: true, manual: false, run: expect.objectContaining({ status: 'ready', participant: expect.objectContaining({ bib: '12' }) }), lastResult: null },
-            // The line of the disciplines timed by hand
+            // The line of the events timed by hand
             { line: 'Manuel', enabled: true, ready: true, manual: true, run: { status: 'idle' }, lastResult: null },
         ]);
         // The gates of another line do not start it
@@ -584,37 +584,37 @@ describe('a run with simulated gates', () => {
             { line: 'Off', enabled: false, ready: false },
             { line: 'Manuel', enabled: true, ready: true },
         ]);
-        expect((await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '7' })).status).toBe(404);
-        expect((await call('POST', '/lines/Off/ready', { event: 'CFM26', discipline: '100m', bib: '7' })).status).toBe(409);
-        expect((await call('POST', '/lines/North/ready', { event: 'CFM26', discipline: '100m', bib: '7' })).body.status).toBe('ready');
+        expect((await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '7' })).status).toBe(404);
+        expect((await call('POST', '/lines/Off/ready', { competition: 'CFM26', event: '100m', bib: '7' })).status).toBe(409);
+        expect((await call('POST', '/lines/North/ready', { competition: 'CFM26', event: '100m', bib: '7' })).body.status).toBe('ready');
     });
 
     it('can be disqualified while running, then its status edited', async () => {
-        await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '12' });
+        await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '12' });
         await cross('start');
         expect((await call('POST', `${LINE}/disqualify`)).body).toEqual({ status: 'idle' });
         const [result] = await waitForResults(1);
         expect(result).toMatchObject({ bib: '12', status: 'dq', timeMs: null });
 
-        const edited = await call('PATCH', '/events/CFM26/100m/results', { bib: '12', start: result.start, status: 'invalid' });
+        const edited = await call('PATCH', '/competitions/CFM26/100m/results', { bib: '12', start: result.start, status: 'invalid' });
         expect(edited).toMatchObject({ status: 200, body: { status: 'invalid' } });
         // A run ended before the finish has no time: it cannot become valid
-        expect((await call('PATCH', '/events/CFM26/100m/results', { bib: '12', start: result.start, status: 'ok' })).status).toBe(409);
+        expect((await call('PATCH', '/competitions/CFM26/100m/results', { bib: '12', start: result.start, status: 'ok' })).status).toBe(409);
     });
 
     it('answers 409 to invalidate when no run is in progress, and 404 for an unknown participant or line', async () => {
         expect((await call('POST', `${LINE}/invalidate`)).status).toBe(409);
-        expect((await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '99' })).status).toBe(404);
+        expect((await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '99' })).status).toBe(404);
         expect((await call('POST', '/lines/Nope/cancel')).status).toBe(404);
     });
 
     it('refuses a participant without attempts left with 409', async () => {
         writeFiles({ 'CFM26/100m/config.yaml': 'attempts: 1\n' });
-        await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '7' });
+        await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '7' });
         await cross('start');
         await cross('finish');
         await waitForResults(1);
-        const { status, body } = await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '7' });
+        const { status, body } = await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '7' });
         expect(status).toBe(409);
         expect(body.problems[0]).toMatch(/used all 1 attempt/);
     });
@@ -625,11 +625,11 @@ describe('a run with simulated gates', () => {
     });
 
     it('starts over on reset: no run and no last result on the live page', async () => {
-        await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '7' });
+        await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '7' });
         await cross('start');
         await cross('finish');
         expect((await call('GET', '/live')).body.instances[0].lines[0].lastResult).not.toBeNull();
-        await call('POST', `${LINE}/ready`, { event: 'CFM26', discipline: '100m', bib: '12' });
+        await call('POST', `${LINE}/ready`, { competition: 'CFM26', event: '100m', bib: '12' });
 
         expect((await call('POST', '/simulate/reset')).body.lines[0]).toEqual({ line: 'Line 1', enabled: true, ready: true, manual: false, run: { status: 'idle' }, lastResult: null });
         expect((await call('GET', '/live')).body.instances[0].lines[0]).toMatchObject({ run: { status: 'idle' }, lastResult: null });
@@ -638,7 +638,7 @@ describe('a run with simulated gates', () => {
 
 describe('a run timed by hand', () => {
     const press = (line = 'Manuel') => call('POST', `/lines/${encodeURIComponent(line)}/key`);
-    const ready = (line: string) => call('POST', `/lines/${encodeURIComponent(line)}/ready`, { event: 'CFM26', discipline: '100m', bib: '7' });
+    const ready = (line: string) => call('POST', `/lines/${encodeURIComponent(line)}/ready`, { competition: 'CFM26', event: '100m', bib: '7' });
 
     beforeEach(() => writeFiles({ 'CFM26/100m/config.yaml': 'trigger: keyboard\n' }));
 
@@ -654,7 +654,7 @@ describe('a run timed by hand', () => {
         expect(result.timeMs).toBeGreaterThanOrEqual(0);
     });
 
-    it('only runs on the manual line, which only runs the disciplines timed by hand', async () => {
+    it('only runs on the manual line, which only runs the events timed by hand', async () => {
         const onGates = await ready('Line 1');
         expect(onGates.status).toBe(409);
         expect(onGates.body.problems[0]).toMatch(/timed by hand: its runs are on a manual line \("Manuel"\)/);
@@ -674,11 +674,11 @@ describe('a run timed by hand', () => {
         const lineNames = async () => ((await call('GET', '/lines')).body.lines as { line: string }[]).map((line) => line.line);
         expect(await lineNames()).not.toContain('Manuel 2');
         expect((await ready('Manuel')).body.status).toBe('ready');
-        const other = await call('POST', `/lines/${encodeURIComponent('Manuel 2')}/ready`, { event: 'CFM26', discipline: '100m', bib: '12' });
+        const other = await call('POST', `/lines/${encodeURIComponent('Manuel 2')}/ready`, { competition: 'CFM26', event: '100m', bib: '12' });
         expect(other.body.status).toBe('ready');
         expect((await lineNames()).slice(-2)).toEqual(['Manuel', 'Manuel 2']);
         // The same participant cannot be on two lines
-        expect((await call('POST', `/lines/${encodeURIComponent('Manuel 3')}/ready`, { event: 'CFM26', discipline: '100m', bib: '7' })).status).toBe(409);
+        expect((await call('POST', `/lines/${encodeURIComponent('Manuel 3')}/ready`, { competition: 'CFM26', event: '100m', bib: '7' })).status).toBe(409);
 
         expect((await press('Manuel')).body.status).toBe('running');
         expect((await press('Manuel 2')).body.status).toBe('running');
@@ -692,7 +692,7 @@ describe('a run timed by hand', () => {
 });
 
 describe('a distance', () => {
-    const ready = (body: object) => call('POST', '/lines/Manuel/ready', { event: 'CFM26', discipline: '100m', bib: '7', ...body });
+    const ready = (body: object) => call('POST', '/lines/Manuel/ready', { competition: 'CFM26', event: '100m', bib: '7', ...body });
 
     beforeEach(() => writeFiles({ 'CFM26/100m/config.yaml': 'measure: distance\n' }));
 
@@ -760,7 +760,7 @@ describe('sync routes', () => {
 
 async function waitForResults(count: number): Promise<any[]> {
     for (let i = 0; i < 50; i++) {
-        const { body } = await call('GET', '/events/CFM26/100m/results');
+        const { body } = await call('GET', '/competitions/CFM26/100m/results');
         if (body.results.length >= count) return body.results;
         await new Promise((resolve) => setTimeout(resolve, 20));
     }

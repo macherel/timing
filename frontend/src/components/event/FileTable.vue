@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import type { DisciplineFile } from '../../types';
+import type { EventFile } from '../../types';
 import { showDateTime } from '../../race/dateTime';
 
 /**
- * Files of a discipline as a table: name, label, last change, size, and a download link, then the actions given in the
+ * Files of an event as a table: name, label, last change, size, and a download link, then the actions given in the
  * `actions` slot.
  */
 defineProps<{
-  files: DisciplineFile[];
-  // URL of a file of the discipline
+  files: EventFile[];
+  // URL of a file of the event
   path: (name: string) => string;
   // Shown when there is no file
   empty: string;
   // Text shown under the name of a file, e.g. what it holds
-  label?: (file: DisciplineFile) => string;
+  label?: (file: EventFile) => string;
 }>();
 
 function size(bytes: number): string {

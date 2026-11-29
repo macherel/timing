@@ -60,7 +60,7 @@ export interface DevicesConfig {
     port?: number;
     // Optional: sync with the instances on the local network that have the same key
     sync?: SyncSettings;
-    // Optional: hides the administration pages and the discipline settings until it is typed (see adminLock.ts)
+    // Optional: hides the administration pages and the event settings until it is typed (see adminLock.ts)
     adminPassword?: string;
     // Optional default HID interface for all rules (usagePage 1 / usage 2 = mouse)
     discoveryFilter?: {
@@ -159,7 +159,7 @@ export function stringifyDevicesConfig(config: DevicesConfig): string {
 
     if (config.adminPassword !== undefined) {
         lines.push(
-            '# Password that unlocks the administration pages and the discipline settings',
+            '# Password that unlocks the administration pages and the event settings',
             `adminPassword: ${text(config.adminPassword)}`,
             ''
         );
@@ -338,7 +338,7 @@ export function validateDevicesConfig(config: any): string[] {
         problems.push(...validateLine(line, `lines[${i}]`, deviceNames));
         if (typeof line?.name === 'string') {
             if (lineNames.has(line.name)) problems.push(`lines[${i}].name "${line.name}" is used twice (it must be unique)`);
-            if (isManualLine(line.name)) problems.push(`lines[${i}].name "${line.name}" is the name of a manual line (the disciplines timed by hand)`);
+            if (isManualLine(line.name)) problems.push(`lines[${i}].name "${line.name}" is the name of a manual line (the events timed by hand)`);
             lineNames.add(line.name);
         }
     });

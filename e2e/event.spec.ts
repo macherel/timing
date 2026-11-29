@@ -9,7 +9,7 @@ test.beforeEach(async ({ request }) => {
   await resetServer(request);
 });
 
-test('replaces the participant files of a discipline that has several, but adds none', async ({ page }) => {
+test('replaces the participant files of an event that has several, but adds none', async ({ page }) => {
   await page.goto('/CFM26/100m/config');
   await expect(page.getByRole('tab', { name: 'Basic settings' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Data' }).click();
@@ -91,11 +91,9 @@ test('adds, changes and removes participants by hand, keeping the results', asyn
   expect(readFile('CFM26/100m/CFM26-100m-results.csv')).toContain('7;Hugo Guérin;');
 });
 
-test('saves the first participant file of a discipline as <event>-<discipline>-competitors.csv, then replaces it', async ({ page }) => {
+test('saves the first participant file of an event as <competition>-<event>-competitors.csv, then replaces it', async ({ page }) => {
   writeFiles({ 'CFM26/200m/config.yaml': 'access: auto\n' });
-  // The address of the former participants tab opens the data tab
-  await page.goto('/CFM26/200m/config/participants');
-  await expect(page).toHaveURL(/\/CFM26\/200m\/config\/data$/);
+  await page.goto('/CFM26/200m/config/data');
   await expect(page.getByText('No participant file yet')).toBeVisible();
 
   await page.getByTestId('add-participant-file').setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from('bib;name\n30;Zoé Petit\n') });
@@ -165,9 +163,8 @@ test('resets the results, after a backup with the participants and a confirmatio
   expect(readFile(`CFM26/100m/backup/${folder}/CFM26-100m-uda-results-${folder}.csv`)).toContain('7,,0,10,0');
 });
 
-test('downloads the results of a discipline, and keeps the settings changed in another tab', async ({ page }) => {
-  await page.goto('/CFM26/100m/config/results');
-  await expect(page).toHaveURL(/\/CFM26\/100m\/config\/data$/);
+test('downloads the results of an event, and keeps the settings changed in another tab', async ({ page }) => {
+  await page.goto('/CFM26/100m/config/data');
   await expect(page.getByText('No result yet')).toBeVisible();
 
   writeFiles({
@@ -250,7 +247,7 @@ test('writes the UDA export from columns set one by one in the export tab, previ
   expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBe('21,DNF,0,0,0\r\n12,DQ,0,0,0\r\n7,,1,10,25\r\n');
 });
 
-test('reuses the UDA export format of the other disciplines: copied, at creation, and when the performance changes', async ({ page, request }) => {
+test('reuses the UDA export format of the other events: copied, at creation, and when the performance changes', async ({ page, request }) => {
   const columns = (value: string) => `udaHeader: true\nudaColumns:\n  - title: T\n    value: "${value}"\n`;
   writeFiles({
     'CFM26/relay/config.yaml': columns('{bib}-time'),
@@ -263,19 +260,19 @@ test('reuses the UDA export format of the other disciplines: copied, at creation
   at('CFM26/relay/config.yaml', 1);
   at('CFM26/jump/config.yaml', 2);
 
-  // A new discipline has the format of the last one saved that measures a time
-  expect((await request.post('/api/events/CFM26/disciplines', { data: { name: 'sprint' } })).status()).toBe(201);
+  // A new event has the format of the last one saved that measures a time
+  expect((await request.post('/api/competitions/CFM26/events', { data: { name: 'sprint' } })).status()).toBe(201);
   await page.goto('/CFM26/sprint/config/export');
   await expect(page.getByLabel('Value of column 1')).toHaveValue('{bib}-time');
   await expect(page.getByTestId('uda-header')).toBeChecked();
 
-  // Another performance: the format of the last discipline that measures it
+  // Another performance: the format of the last event that measures it
   await page.getByRole('tab', { name: 'Basic settings' }).click();
   await page.getByText('Distance', { exact: true }).click();
   await page.getByRole('tab', { name: 'UDA export' }).click();
   await expect(page.getByLabel('Value of column 1')).toHaveValue('{bib}-distance');
 
-  // Copied from another discipline, those of the same performance first
+  // Copied from another event, those of the same performance first
   const copy = page.getByTestId('uda-copy');
   await expect(copy.locator('optgroup')).toHaveCount(2);
   await expect(copy.locator('optgroup').first()).toHaveAttribute('label', 'Same performance');

@@ -125,24 +125,24 @@ describe('RunPanel', () => {
     expect(readyButton(none).attributes('title')).toBe('No attempt left');
   });
 
-  it('says why it cannot start when the discipline is closed', () => {
+  it('says why it cannot start when the event is closed', () => {
     const wrapper = mountPanel({ closed: 'its results are locked' });
     expect(readyButton(wrapper).attributes('disabled')).toBeDefined();
     expect(readyButton(wrapper).attributes('title')).toBe('Closed: its results are locked');
   });
 
   it('waits for the start, then offers invalidate and disqualify while running, but not cancel', async () => {
-    const ready = mountPanel({ run: { status: 'ready', event: 'CFM26', discipline: '100m', participant: HUGO } });
+    const ready = mountPanel({ run: { status: 'ready', competition: 'CFM26', event: '100m', participant: HUGO } });
     expect(ready.text()).toContain('Waiting for the start…');
 
     const running = mountPanel({
-      run: { status: 'running', event: 'CFM26', discipline: '100m', participant: HUGO, startedAt: new Date().toISOString() },
+      run: { status: 'running', competition: 'CFM26', event: '100m', participant: HUGO, startedAt: new Date().toISOString() },
     });
     expect(running.find('[role="timer"]').exists()).toBe(true);
     expect(actions(running).map((button) => button.text())).toEqual(['Invalidate', 'Disqualify']);
-    for (const [label, event] of [['Invalidate', 'invalidate'], ['Disqualify', 'disqualify']]) {
+    for (const [label, action] of [['Invalidate', 'invalidate'], ['Disqualify', 'disqualify']]) {
       await running.findAll('button').find((button) => button.text() === label)!.trigger('click');
-      expect(running.emitted(event), event).toHaveLength(1);
+      expect(running.emitted(action), action).toHaveLength(1);
     }
   });
 
@@ -160,7 +160,7 @@ describe('RunPanel', () => {
   });
 
   it('tells when another participant is running', () => {
-    const wrapper = mountPanel({ run: { status: 'ready', event: 'CFM26', discipline: '100m', participant: LEA } });
+    const wrapper = mountPanel({ run: { status: 'ready', competition: 'CFM26', event: '100m', participant: LEA } });
     expect(wrapper.find('.other').text()).toBe('12 Léa Martin (CFM26 / 100m) is waiting for the start.');
     expect(readyButton(wrapper).attributes('disabled')).toBeDefined();
   });
@@ -204,12 +204,12 @@ describe('RunPanel', () => {
     await idle.find('form.distance').trigger('submit');
     expect(idle.emitted('ready')).toEqual([[345]]);
 
-    const ready = mountPanel({ measure: 'distance', line: 'Manuel', run: { status: 'ready', event: 'CFM26', discipline: 'jump', participant: HUGO, distanceCm: 345 } });
+    const ready = mountPanel({ measure: 'distance', line: 'Manuel', run: { status: 'ready', competition: 'CFM26', event: 'jump', participant: HUGO, distanceCm: 345 } });
     expect(ready.find('[data-testid="distance-to-validate"]').text()).toBe('345 cm');
     expect(actions(ready).map((button) => button.text())).toEqual(['Validate', 'Invalidate', 'Disqualify']);
-    for (const [label, event] of [['Validate', 'validate'], ['Invalidate', 'invalidate'], ['Disqualify', 'disqualify']]) {
+    for (const [label, action] of [['Validate', 'validate'], ['Invalidate', 'invalidate'], ['Disqualify', 'disqualify']]) {
       await ready.findAll('button').find((button) => button.text() === label)!.trigger('click');
-      expect(ready.emitted(event), event).toHaveLength(1);
+      expect(ready.emitted(action), action).toHaveLength(1);
     }
   });
 

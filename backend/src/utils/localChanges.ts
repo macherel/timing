@@ -1,16 +1,16 @@
 import { EventEmitter } from 'events';
 
 /**
- * Tells the sync service that files of a discipline were changed on this computer (a result saved, a status or the
+ * Tells the sync service that files of an event were changed on this computer (a result saved, a status or the
  * settings changed), so peers can be asked to sync at once instead of at their next check.
  */
 const emitter = new EventEmitter();
 
-export function notifyLocalChange(event: string, discipline: string): void {
-    emitter.emit('change', event, discipline);
+export function notifyLocalChange(competition: string, event: string): void {
+    emitter.emit('change', competition, event);
 }
 
-export function onLocalChange(listener: (event: string, discipline: string) => void): void {
+export function onLocalChange(listener: (competition: string, event: string) => void): void {
     emitter.on('change', listener);
 }
 

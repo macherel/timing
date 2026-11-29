@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 
 /**
- * The keys of the disciplines timed by hand, kept as the KeyboardEvent.code of the browser: the key at that place on
+ * The keys of the events timed by hand, kept as the KeyboardEvent.code of the browser: the key at that place on
  * the keyboard, whatever its layout (KeyA is the key of A on a QWERTY keyboard, of Q on an AZERTY one).
  */
 
@@ -36,7 +36,7 @@ keyboardApi
   .catch(() => undefined);
 
 /**
- * Whether a key can be the trigger key of a discipline: any key the browser names (all but a few, e.g. Fn), except the
+ * Whether a key can be the trigger key of an event: any key the browser names (all but a few, e.g. Fn), except the
  * Windows key (Meta, OS in older browsers), whose release opens the Start menu of the system, which the page cannot stop.
  */
 export const canTrigger = (code: string): boolean => /^[A-Za-z][A-Za-z0-9]{0,31}$/.test(code) && !/^(Meta|OS)(Left|Right)$/.test(code);

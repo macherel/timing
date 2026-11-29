@@ -1,5 +1,5 @@
 /**
- * The discipline period is stored as ISO 8601 date-times in UTC, and shown and edited in the browser's local time.
+ * The event period is stored as ISO 8601 date-times in UTC, and shown and edited in the browser's local time.
  */
 
 /** An ISO 8601 date-time as the browser's local YYYY-MM-DDTHH:MM, for a datetime-local input. Empty for null. */

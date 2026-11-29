@@ -12,7 +12,7 @@ const route = useRoute();
 <template>
   <nav class="nav">
     <NavMenu />
-    <EventSwitcher v-if="usesSelection(route)" class="event-title" />
+    <EventSwitcher v-if="usesSelection(route)" class="competition-title" />
     <div class="tools">
       <PageSwitch v-if="switchesPage(route)" />
       <LockButton />
@@ -22,7 +22,7 @@ const route = useRoute();
 </template>
 
 <style scoped>
-/* Page menu on the left; on race pages, the event and discipline in the middle as the title */
+/* Page menu on the left; on race pages, the competition and event in the middle as the title */
 .nav {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -32,7 +32,7 @@ const route = useRoute();
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
-.event-title {
+.competition-title {
   grid-column: 2;
 }
 /* At the right: the discreet race / live switch, and the padlock of the administration lock */
@@ -50,7 +50,7 @@ const route = useRoute();
     grid-template-columns: 1fr;
     justify-items: start;
   }
-  .event-title {
+  .competition-title {
     grid-column: 1;
     justify-self: center;
   }

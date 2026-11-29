@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseDevicesConfig } from '../src/services/hardware/deviceConfig.js';
-import { listEvents, loadParticipants } from '../src/services/eventService.js';
+import { listCompetitions, loadParticipants } from '../src/services/competitionService.js';
 import { workDir } from './helpers.js';
 
 /**
@@ -23,15 +23,15 @@ describe('sample data of the release packages', () => {
         expect(config?.sync).toBeUndefined();
     });
 
-    it('has events whose participant files and settings have no problem', async () => {
-        const events = await listEvents();
-        expect(events.length).toBeGreaterThan(0);
-        for (const { name, disciplines } of events) {
-            expect(disciplines.length, name).toBeGreaterThan(0);
-            for (const discipline of disciplines) {
-                const list = await loadParticipants(name, discipline);
-                expect(list?.problems, `${name} / ${discipline}`).toEqual([]);
-                expect(list?.participants.length, `${name} / ${discipline}`).toBeGreaterThan(0);
+    it('has competitions whose participant files and settings have no problem', async () => {
+        const competitions = await listCompetitions();
+        expect(competitions.length).toBeGreaterThan(0);
+        for (const { name, events } of competitions) {
+            expect(events.length, name).toBeGreaterThan(0);
+            for (const event of events) {
+                const list = await loadParticipants(name, event);
+                expect(list?.problems, `${name} / ${event}`).toEqual([]);
+                expect(list?.participants.length, `${name} / ${event}`).toBeGreaterThan(0);
             }
         }
     });

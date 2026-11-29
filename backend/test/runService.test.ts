@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, type Precision, type Rounding } from '../src/services/eventService.js';
+import { DEFAULT_SETTINGS, type Precision, type Rounding } from '../src/services/competitionService.js';
 import type { ResultRow } from '../src/services/runService.js';
 import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
@@ -46,7 +46,7 @@ describe('a timed run', () => {
         expect(runs.getRunState(LINE)!).toEqual({ status: 'idle' });
 
         await runs.prepareRun(LINE, 'CFM26', '100m', HUGO);
-        expect(runs.getRunState(LINE)!).toMatchObject({ status: 'ready', event: 'CFM26', discipline: '100m', participant: HUGO });
+        expect(runs.getRunState(LINE)!).toMatchObject({ status: 'ready', competition: 'CFM26', event: '100m', participant: HUGO });
 
         runs.onCrossing(LINE, 'start', 'Start gate', at('2026-11-05T10:00:00Z'));
         expect(runs.getRunState(LINE)!).toMatchObject({ status: 'running', startedAt: '2026-11-05T10:00:00Z' });
@@ -133,8 +133,8 @@ describe('a timed run', () => {
         expect(await runs.prepareRun(LINE, 'CFM26', '100m', LEA)).toBe('A run is in progress on Line 1. Cancel it first.');
     });
 
-    it('cannot start in an unknown discipline', async () => {
-        expect(await runs.prepareRun(LINE, 'CFM26', 'nope', HUGO)).toBe('Unknown event or discipline.');
+    it('cannot start in an unknown event', async () => {
+        expect(await runs.prepareRun(LINE, 'CFM26', 'nope', HUGO)).toBe('Unknown competition or event.');
     });
 });
 
@@ -194,7 +194,7 @@ describe('attempts and access', () => {
         expect(await runs.prepareRun(LINE, 'CFM26', '100m', LEA)).toBeNull();
     });
 
-    it('refuses runs when the discipline is locked or outside its period', async () => {
+    it('refuses runs when the event is locked or outside its period', async () => {
         writeFiles({ 'CFM26/100m/config.yaml': 'access: locked\n' });
         expect(await runs.prepareRun(LINE, 'CFM26', '100m', HUGO)).toBe('CFM26 / 100m is closed: its results are locked.');
 
@@ -234,7 +234,7 @@ describe('runTimeMs', () => {
         expect(time('soon', 'hundredth', 'up')).toBeNull();
     });
 
-    it('gives the time of a run with the settings of its discipline', async () => {
+    it('gives the time of a run with the settings of its event', async () => {
         writeFiles({ 'CFM26/100m/config.yaml': 'precision: tenth\nrounding: truncate\n' });
         await timeRun(HUGO, '2026-11-05T10:00:00Z', '2026-11-05T10:00:12.399Z');
         expect(lastResult()?.result.timeMs).toBe(12300);
@@ -279,7 +279,7 @@ describe('setResultStatus', () => {
         expect(await runs.setResultStatus('CFM26', '100m', '12', '2026-11-05T10:05:00Z', 'ok')).toMatchObject({ status: 409 });
     });
 
-    it('answers 409 when the discipline is closed', async () => {
+    it('answers 409 when the event is closed', async () => {
         writeFiles({ 'CFM26/100m/config.yaml': 'access: locked\n' });
         expect(await runs.setResultStatus('CFM26', '100m', '7', '2026-11-05T10:00:00Z', 'dq')).toMatchObject({ status: 409 });
     });
@@ -365,7 +365,7 @@ describe('UDA export', () => {
         await vi.waitFor(() => expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBe('7,,0,12,35\r\n12,DNF,0,0,0\r\n'));
     });
 
-    it('uses the precision and rounding of the discipline, the fraction of a second in its unit', () => {
+    it('uses the precision and rounding of the event, the fraction of a second in its unit', () => {
         const rows = [{ bib: '7', name: 'X', start: '2026-11-05T10:00:00Z', finish: '2026-11-05T10:00:12.3449Z', distance: '', status: 'OK', computer: '', line: '', updated: '' }];
         const uda = (precision: Precision, rounding: Rounding) => runs.udaResults(rows, ['7'], { measure: 'time', best: 'shortest', precision, rounding });
         expect(uda('second', 'up')).toBe('7,,0,13,0\r\n');
@@ -387,7 +387,7 @@ describe('UDA export', () => {
         expect(runs.udaResults(rows, ['7', '12', '21'], settings)).toBe('7,4,2,3,4,3\r\n12,1,0,1,,\r\n21,0,0,0,,\r\n');
     });
 
-    it('writes the lines with the templates of the discipline: statuses, ranks, order, header and separator', () => {
+    it('writes the lines with the templates of the event: statuses, ranks, order, header and separator', () => {
         const row = (bib: string, seconds: number | null, status: string): ResultRow => ({
             bib, name: 'X', start: '2026-11-05T10:00:00Z', finish: seconds === null ? '' : `2026-11-05T10:00:${String(seconds).padStart(2, '0')}Z`,
             distance: '', status, computer: '', line: '', updated: '',
@@ -399,8 +399,8 @@ describe('UDA export', () => {
             ...DEFAULT_SETTINGS,
             udaHeader: true,
             udaColumns: [
-                { title: '{event}', value: '{bib}' },
-                { title: '{discipline}', value: '{status}' },
+                { title: '{competition}', value: '{bib}' },
+                { title: '{event}', value: '{status}' },
                 { title: '{count}', value: '{rank}' },
                 { title: '', value: '{categoryRank}' },
                 { title: '', value: '{category}' },
@@ -411,12 +411,12 @@ describe('UDA export', () => {
             udaSort: 'category, rank',
         };
         const problems: string[] = [];
-        expect(runs.udaResults(rows, participants, settings, { event: 'E', discipline: 'D' }, problems)).toBe(
+        expect(runs.udaResults(rows, participants, settings, { competition: 'E', event: 'D' }, problems)).toBe(
             ['E;D;7;;;;', '1;OK;2;1;A;c1;Roy', '3;OK;2;1;A;c3;', '4;DQ;;;A;c4;', '7;DNS;;;A;c7;', '2;OK;1;1;B;c2;', '6;OK;4;2;B;c6;', '5;DNF;;;B;c5;', ''].join('\r\n')
         );
         expect(problems).toEqual([]);
         // Without header line, the titles are not written
-        expect(runs.udaResults(rows, participants, { ...settings, udaHeader: false }, { event: 'E', discipline: 'D' }).split('\r\n')[0]).toBe('1;OK;2;1;A;c1;Roy');
+        expect(runs.udaResults(rows, participants, { ...settings, udaHeader: false }, { competition: 'E', event: 'D' }).split('\r\n')[0]).toBe('1;OK;2;1;A;c1;Roy');
         // The UDA format writes DNS as DNF
         expect(runs.udaResults([], ['7'])).toBe('7,DNF,0,0,0\r\n');
         // A value holding the separator is quoted
@@ -598,7 +598,7 @@ describe('mergeResultRows (sync)', () => {
         expect(readFile(RESULTS)).toContain('12;Runner 12;2026-11-05T10:00:00Z;2026-11-05T10:00:10Z;;OK;');
     });
 
-    it('does nothing for an unknown discipline', async () => {
+    it('does nothing for an unknown event', async () => {
         expect(await runs.mergeResultRows('nope', 'nope', [row('7', '2026-11-05T10:00:00Z', 'OK', '')])).toBe(false);
     });
 });

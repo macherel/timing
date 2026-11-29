@@ -1,26 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { DisciplineSettings, Measure, UdaColumn, UdaFormat } from '../../types';
+import type { EventSettings, Measure, UdaColumn, UdaFormat } from '../../types';
 import { defaultColumns, exportOf, isCustom, isDefault, loadUdaFormats, MAX_UDA_COLUMNS } from '../../udaColumns';
 
 /**
- * The export section of the settings of a discipline: whether the UDA export has a header line, its columns, one by
+ * The export section of the settings of an event: whether the UDA export has a header line, its columns, one by
  * one (a title, in the header line, shown only with it, and a value for each participant, both templates), added,
- * removed and moved, or copied from another discipline,
+ * removed and moved, or copied from another event,
  * its separator and the order of its lines, with a preview of the export of the results of the moment made by the
  * server with these settings, not saved yet, and a reminder of the template syntax.
- * Without discipline (for a type of discipline), the preview is made with the results of a discipline chosen beside it.
+ * Without event (for a type of event), the preview is made with the results of an event chosen beside it.
  */
 const props = defineProps<{
+  competition: string | null;
   event: string | null;
-  discipline: string | null;
   // The settings being edited that change the export
   measure: Measure;
   attempts: number | null;
-  best: DisciplineSettings['best'];
-  precision: DisciplineSettings['precision'];
-  rounding: DisciplineSettings['rounding'];
+  best: EventSettings['best'];
+  precision: EventSettings['precision'];
+  rounding: EventSettings['rounding'];
 }>();
 const header = defineModel<boolean>('header', { required: true });
 const columns = defineModel<UdaColumn[]>('columns', { required: true });
@@ -46,27 +46,27 @@ function setColumn(index: number, part: keyof UdaColumn, text: string): void {
 }
 const usesDefault = computed(() => isDefault(columns.value, props.measure));
 
-// The formats of the other disciplines that are not the UDA format, to copy one: those of the same measure first
+// The formats of the other events that are not the UDA format, to copy one: those of the same measure first
 const formats = ref<UdaFormat[]>([]);
-const otherFormats = computed(() => formats.value.filter((format) => isCustom(format) && !(format.event === props.event && format.discipline === props.discipline)));
+const otherFormats = computed(() => formats.value.filter((format) => isCustom(format) && !(format.competition === props.competition && format.event === props.event)));
 const formatGroups = computed(() =>
   [
     { label: t('settings.uda.sameMeasure'), formats: otherFormats.value.filter((format) => format.measure === props.measure) },
     { label: t('settings.uda.otherMeasure'), formats: otherFormats.value.filter((format) => format.measure !== props.measure) },
   ].filter((group) => group.formats.length > 0),
 );
-const formatKey = (format: UdaFormat) => `${format.event}\n${format.discipline}`;
+const formatKey = (format: UdaFormat) => `${format.competition}\n${format.event}`;
 onMounted(async () => {
   try {
     formats.value = await loadUdaFormats();
-    // The preview of a type shows the results of the last discipline saved that measures the same, at first
+    // The preview of a type shows the results of the last event saved that measures the same, at first
     const first = formats.value.find((format) => format.measure === props.measure) ?? formats.value[0];
     if (first && !previewChoice.value) previewChoice.value = formatKey(first);
   } catch {
     // Nothing to copy from, then
   }
 });
-/** Copies the format of another discipline (chosen in the menu, which goes back to its prompt). */
+/** Copies the format of another event (chosen in the menu, which goes back to its prompt). */
 function copyFormat(event: Event): void {
   const select = event.target as HTMLSelectElement;
   const format = otherFormats.value.find((other) => formatKey(other) === select.value);
@@ -115,8 +115,8 @@ const VARIABLES: { name: string; measure?: Measure }[] = [
   { name: 'timeMs', measure: 'time' },
   { name: 'distance', measure: 'distance' },
   { name: 'count' },
+  { name: 'competition' },
   { name: 'event' },
-  { name: 'discipline' },
 ];
 const variables = computed(() => VARIABLES.filter((variable) => !variable.measure || variable.measure === props.measure));
 
@@ -161,21 +161,21 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let previewRequest = 0;
 const PREVIEW_DELAY_MS = 300;
 
-// Without discipline: the one whose results the preview shows, chosen among those that have settings (the last saved
+// Without event: the one whose results the preview shows, chosen among those that have settings (the last saved
 // that measures the same first)
 const previewChoice = ref('');
 const previewOptions = computed(() => [...formats.value].sort((a, b) => Number(b.measure === props.measure) - Number(a.measure === props.measure)));
 const previewTarget = computed(() => {
-  if (props.event !== null && props.discipline !== null) return { event: props.event, discipline: props.discipline };
+  if (props.competition !== null && props.event !== null) return { competition: props.competition, event: props.event };
   const chosen = formats.value.find((format) => formatKey(format) === previewChoice.value) ?? previewOptions.value[0];
-  return chosen ? { event: chosen.event, discipline: chosen.discipline } : null;
+  return chosen ? { competition: chosen.competition, event: chosen.event } : null;
 });
 
 async function preview(): Promise<void> {
   const request = ++previewRequest;
   const target = previewTarget.value;
   if (!target) return;
-  const path = `/api/events/${encodeURIComponent(target.event)}/${encodeURIComponent(target.discipline)}/uda-preview`;
+  const path = `/api/competitions/${encodeURIComponent(target.competition)}/${encodeURIComponent(target.event)}/uda-preview`;
   try {
     const response = await fetch(path, {
       method: 'POST',
@@ -206,7 +206,7 @@ async function preview(): Promise<void> {
 }
 
 watch(
-  () => [header.value, columns.value, separator.value, sort.value, props.measure, props.attempts, props.best, props.precision, props.rounding, previewTarget.value?.event, previewTarget.value?.discipline],
+  () => [header.value, columns.value, separator.value, sort.value, props.measure, props.attempts, props.best, props.precision, props.rounding, previewTarget.value?.competition, previewTarget.value?.event],
   () => {
     clearTimeout(timer);
     timer = setTimeout(preview, PREVIEW_DELAY_MS);
@@ -225,7 +225,7 @@ const visible = (text: string) => text.replace(/\t/g, '→');
     <select data-testid="uda-copy" @change="copyFormat">
       <option value="">{{ $t('settings.uda.copyPrompt') }}</option>
       <optgroup v-for="group in formatGroups" :key="group.label" :label="group.label">
-        <option v-for="format in group.formats" :key="formatKey(format)" :value="formatKey(format)">{{ format.event }} · {{ format.discipline }}</option>
+        <option v-for="format in group.formats" :key="formatKey(format)" :value="formatKey(format)">{{ format.competition }} · {{ format.event }}</option>
       </optgroup>
     </select>
   </label>
@@ -327,10 +327,10 @@ const visible = (text: string) => text.replace(/\t/g, '→');
   <p class="muted small">{{ $t('settings.uda.sortHint') }}</p>
 
   <h4>{{ $t('settings.uda.preview') }}</h4>
-  <label v-if="event === null && previewOptions.length > 0" class="field">
+  <label v-if="competition === null && previewOptions.length > 0" class="field">
     {{ $t('settings.uda.previewWith') }}
     <select v-model="previewChoice" data-testid="uda-preview-with">
-      <option v-for="format in previewOptions" :key="formatKey(format)" :value="formatKey(format)">{{ format.event }} · {{ format.discipline }}</option>
+      <option v-for="format in previewOptions" :key="formatKey(format)" :value="formatKey(format)">{{ format.competition }} · {{ format.event }}</option>
     </select>
   </label>
   <p v-if="previewError" class="alert error">{{ previewError }}</p>

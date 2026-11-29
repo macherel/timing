@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SAMPLE, resetServer, cross, getReady, participantInput, pickParticipant, readFile, chooseLine, resetWorkDir, startRun, writeFiles } from './helpers';
 
-/** Opens the settings page of the discipline with the gear beside the title. */
+/** Opens the settings page of the event with the gear beside the title. */
 async function openSettings(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Discipline settings' }).click();
+  await page.getByRole('link', { name: 'Event settings' }).click();
   await expect(page).toHaveURL(/\/CFM26\/100m\/config$/);
 }
 
@@ -109,7 +109,7 @@ test('shows participants without attempts left as done in the list', async ({ pa
   await expect(page.getByRole('option', { name: '12 Léa Martin' })).not.toContainText('done');
 });
 
-test('locks the discipline from its settings, which disables runs and result changes', async ({ page }) => {
+test('locks the event from its settings, which disables runs and result changes', async ({ page }) => {
   writeFiles({
     'CFM26/100m/CFM26-100m-results.csv':
       'bib;name;start;finish;status;updated\n7;Hugo Guérin;2026-11-05T10:00:00Z;2026-11-05T10:00:10Z;OK;2026-11-05T10:00:10Z\n',
@@ -132,7 +132,7 @@ test('locks the discipline from its settings, which disables runs and result cha
   expect(readFile('CFM26/100m/config.yaml')).toContain('access: locked');
 });
 
-test('shows the times with the precision and rounding of the discipline settings', async ({ page }) => {
+test('shows the times with the precision and rounding of the event settings', async ({ page }) => {
   writeFiles({
     'CFM26/100m/CFM26-100m-results.csv':
       'bib;name;start;finish;status;updated\n7;Hugo Guérin;2026-11-05T10:00:00Z;2026-11-05T10:00:10.3441Z;OK;2026-11-05T10:00:11Z\n',
@@ -211,13 +211,13 @@ test('opens a disabled line to see its results, but starts no run on it', async 
   await page.context().close();
 });
 
-test('times a discipline by hand with its trigger key, on the manual line', async ({ page }) => {
+test('times an event by hand with its trigger key, on the manual line', async ({ page }) => {
   await page.goto('/CFM26/100m/race');
   // The manual line is not one of the lines to choose
   await expect(page.getByTestId('line-choice').getByRole('button')).toHaveCount(2);
 
   await openSettings(page);
-  // Without the setting, the discipline is timed by the gates
+  // Without the setting, the event is timed by the gates
   await expect(page.getByRole('radio', { name: 'Gates' })).toBeChecked();
   await expect(page.getByTestId('trigger-key')).toHaveCount(0);
   await page.getByText('Manual (keyboard)', { exact: true }).click();
@@ -235,7 +235,7 @@ test('times a discipline by hand with its trigger key, on the manual line', asyn
   await page.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => readFile('CFM26/100m/config.yaml')).toMatch(/trigger: keyboard\n.*\ntriggerKey: Enter\n/);
 
-  // No line to choose: the discipline runs on the manual line
+  // No line to choose: the event runs on the manual line
   await expect(page.getByTestId('current-line')).toHaveText('Manuel');
   await expect(page.getByRole('button', { name: 'Back to the choice of a line' })).toHaveCount(0);
   await pickParticipant(page, 'hug', '7 Hugo Guérin');
@@ -333,10 +333,10 @@ test('gives each tab its own manual line, so several participants run at once on
   await expect(other.getByTestId('current-line')).toHaveText('Manuel 2');
 });
 
-test('closes the discipline settings with the gear, asking first when changes are not saved', async ({ page }) => {
+test('closes the event settings with the gear, asking first when changes are not saved', async ({ page }) => {
   await page.goto('/CFM26/100m/race');
   await chooseLine(page);
-  const gear = page.getByRole('link', { name: 'Discipline settings' });
+  const gear = page.getByRole('link', { name: 'Event settings' });
 
   // Nothing changed: closed at once
   await openSettings(page);
@@ -361,7 +361,7 @@ test('closes the discipline settings with the gear, asking first when changes ar
   expect(readFile('CFM26/100m/config.yaml')).toBeNull();
 });
 
-test('refuses invalid discipline settings', async ({ page }) => {
+test('refuses invalid event settings', async ({ page }) => {
   await page.goto('/CFM26/100m/race');
   await chooseLine(page);
   await openSettings(page);

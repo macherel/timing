@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type {
-  DisciplineSettings,
+  EventSettings,
   LineRun,
   LinesResponse,
   RunStatus,
@@ -22,13 +22,13 @@ import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
 import { isModifierKey, keyLabel } from '../race/keys';
 import {
-  currentEvent,
-  discipline,
-  disciplineExists,
-  eventName,
-  eventsError,
-  eventsLoaded,
-  loadEvents,
+  currentCompetition,
+  event,
+  eventExists,
+  competitionName,
+  competitionsError,
+  competitionsLoaded,
+  loadCompetitions,
   reloadRequests,
   select,
   selectedLine,
@@ -42,7 +42,7 @@ const loadError = ref<string | null>(null);
 
 const participants = ref<Participant[]>([]);
 const problems = ref<string[]>([]);
-const NO_SETTINGS: DisciplineSettings = {
+const NO_SETTINGS: EventSettings = {
   measure: 'time',
   attempts: null,
   start: null,
@@ -56,24 +56,24 @@ const NO_SETTINGS: DisciplineSettings = {
   trigger: 'gates',
   triggerKey: 'Space',
 };
-const settings = ref<DisciplineSettings>({ ...NO_SETTINGS });
-// The event and discipline whose settings are loaded: until then, whether it is timed by hand is not known
+const settings = ref<EventSettings>({ ...NO_SETTINGS });
+// The competition and event whose settings are loaded: until then, whether it is timed by hand is not known
 const settingsOf = ref<string | null>(null);
-const disciplineKey = () => `${eventName.value}\n${discipline.value}`;
-const settingsKnown = computed(() => !disciplineExists.value || settingsOf.value === disciplineKey());
-// What a run of the discipline measures: a time, or a distance typed by the operator
+const eventKey = () => `${competitionName.value}\n${event.value}`;
+const settingsKnown = computed(() => !eventExists.value || settingsOf.value === eventKey());
+// What a run of the event measures: a time, or a distance typed by the operator
 const measure = computed(() => settings.value.measure ?? 'time');
 const isDistance = computed(() => measure.value === 'distance');
-// A discipline timed by hand runs on the manual line of this computer, with the space bar, and so does one that measures
+// An event timed by hand runs on the manual line of this computer, with the space bar, and so does one that measures
 // a distance (without key): no line to choose
-const manual = computed(() => disciplineExists.value && (isDistance.value || settings.value.trigger === 'keyboard'));
+const manual = computed(() => eventExists.value && (isDistance.value || settings.value.trigger === 'keyboard'));
 
 // The current time, refreshed often enough that the page opens and closes on the minute
 const now = ref(Date.now());
 const clockTimer = setInterval(() => (now.value = Date.now()), 5_000);
 onUnmounted(() => clearInterval(clockTimer));
 
-// Why the start - end period closes the discipline now, or null when it is within the period
+// Why the start - end period closes the event now, or null when it is within the period
 const outsidePeriod = computed(() => {
   const { start, end } = settings.value;
   if (start && now.value < Date.parse(start)) return t('race.reason.notStarted', { date: showDateTime(start) });
@@ -101,7 +101,7 @@ const linesLoaded = ref(false);
 const computer = ref<string | null>(null);
 // A line can start runs when it is enabled and the app listens to its start and finish devices. Any line can be chosen
 // though, to edit its results, or to invalidate a run in progress after a device is unplugged
-// The lines of config.yaml, to choose from for a discipline timed by the gates (the manual line is not one of them)
+// The lines of config.yaml, to choose from for an event timed by the gates (the manual line is not one of them)
 const gateLines = computed(() => lines.value.filter((item) => !item.manual));
 const readyLines = computed(() => gateLines.value.filter((item) => item.ready));
 // Why a line cannot start a run, or null when it can
@@ -117,7 +117,7 @@ const manualLineRun = computed<LineRun | null>(() => {
   if (name === null || !linesLoaded.value) return null;
   return lines.value.find((l) => l.line === name) ?? { line: name, enabled: true, ready: true, manual: true, run: { status: 'idle' }, lastResult: null };
 });
-// The line this page times on: the manual line of this tab for a discipline timed by hand or measuring a distance,
+// The line this page times on: the manual line of this tab for an event timed by hand or measuring a distance,
 // otherwise the one chosen in this tab. None is chosen for the user: until they choose one, the page only shows the
 // lines to choose from
 const line = computed(() =>
@@ -133,7 +133,7 @@ const run = computed<RunState>(() => line.value?.run ?? { status: 'idle' });
 const results = ref<RunResult[]>([]);
 const lastResult = ref<RunResult | null>(null);
 const busy = ref(false);
-// While a participant is ready or running on the line, the event, discipline and participant cannot change
+// While a participant is ready or running on the line, the competition, event and participant cannot change
 const locked = computed(() => run.value.status !== 'idle');
 watch(
   [locked, locale],
@@ -163,19 +163,19 @@ const finishedBibs = computed(() => {
 });
 const remainingCount = computed(() => participants.value.filter((p) => !finishedBibs.value.has(p.bib)).length);
 const participantResults = computed(() => results.value.filter((result) => result.bib === selected.value?.bib));
-// How many last runs are shown: as many as the discipline settings say, unless changed for now from the title of the
+// How many last runs are shown: as many as the event settings say, unless changed for now from the title of the
 // list (until the page is reloaded, or the settings change)
 const recentCountOverride = ref<number | null>(null);
 const recentCount = computed(() => recentCountOverride.value ?? settings.value.recentRuns);
 watch(() => settings.value.recentRuns, () => (recentCountOverride.value = null));
-// The last runs of the discipline timed on this line of this computer, the latest first
+// The last runs of the event timed on this line of this computer, the latest first
 const recentRuns = computed(() => {
   const name = line.value?.line;
   if (!name || computer.value === null) return [];
   return recentRunsOf(results.value, computer.value, name, recentCount.value);
 });
 
-// How many runs of the participant the results show at once: as many as the discipline settings say, unless changed
+// How many runs of the participant the results show at once: as many as the event settings say, unless changed
 // for now from their title (until the page is reloaded, or the settings change)
 const resultRowsOverride = ref<number | null>(null);
 const settingsResultRows = computed(() => settings.value.resultRows ?? 5);
@@ -198,16 +198,16 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-const disciplinePath = () => `/api/events/${encodeURIComponent(eventName.value)}/${encodeURIComponent(discipline.value)}`;
+const eventPath = () => `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;
 const runIsHere = () =>
-  run.value.status !== 'idle' && run.value.event === eventName.value && run.value.discipline === discipline.value;
+  run.value.status !== 'idle' && run.value.competition === competitionName.value && run.value.event === event.value;
 
-// Ignores the answer of a request when another one was started meanwhile (fast discipline changes)
+// Ignores the answer of a request when another one was started meanwhile (fast event changes)
 let participantsRequest = 0;
 
 async function loadResults(): Promise<void> {
   try {
-    results.value = (await getJson<ResultsResponse>(`${disciplinePath()}/results`)).results;
+    results.value = (await getJson<ResultsResponse>(`${eventPath()}/results`)).results;
     const last = lastResult.value;
     if (last) lastResult.value = results.value.find((result) => sameRun(result, last)) ?? last;
   } catch (e) {
@@ -215,12 +215,12 @@ async function loadResults(): Promise<void> {
   }
 }
 
-/** Shows the event, discipline and participant of the run in progress on the line, e.g. started from another browser. */
+/** Shows the competition, event and participant of the run in progress on the line, e.g. started from another browser. */
 function showRun(): void {
   const current = run.value;
   if (current.status === 'idle') return;
-  if (current.event !== eventName.value || current.discipline !== discipline.value) {
-    select(current.event, current.discipline);
+  if (current.competition !== competitionName.value || current.event !== event.value) {
+    select(current.competition, current.event);
   } else if (selected.value?.bib !== current.participant.bib) {
     selected.value = participants.value.find((p) => p.bib === current.participant.bib) ?? null;
   }
@@ -269,22 +269,22 @@ function onMessage(message: ServerMessage): void {
   } else if (message.type === 'LINES_UPDATE') {
     lines.value = message.lines;
     showRun();
-  } else if (message.type === 'RUN_RESULT' && message.event === eventName.value && message.discipline === discipline.value) {
+  } else if (message.type === 'RUN_RESULT' && message.competition === competitionName.value && message.event === event.value) {
     results.value = [...results.value, message.result];
     if (message.result.bib === selected.value?.bib) lastResult.value = message.result;
-  } else if (message.type === 'RESULT_UPDATE' && message.event === eventName.value && message.discipline === discipline.value) {
+  } else if (message.type === 'RESULT_UPDATE' && message.competition === competitionName.value && message.event === event.value) {
     replaceResult(message.result);
-  } else if (message.type === 'SETTINGS_UPDATE' && message.event === eventName.value && message.discipline === discipline.value) {
+  } else if (message.type === 'SETTINGS_UPDATE' && message.competition === competitionName.value && message.event === event.value) {
     settings.value = message.settings;
     // The times depend on the precision and rounding
     loadResults();
-  } else if (message.type === 'EVENTS_UPDATE') {
-    // An event or discipline was created: the lists of the title menu
-    loadEvents();
+  } else if (message.type === 'COMPETITIONS_UPDATE') {
+    // A competition or event was created: the lists of the title menu
+    loadCompetitions();
   } else if (message.type === 'SYNC_UPDATE') {
-    // Another computer added or changed files: new events or disciplines, participants, settings or results
-    loadEvents().then(() => {
-      if (message.event === eventName.value && message.discipline === discipline.value) loadParticipants();
+    // Another computer added or changed files: new competitions or events, participants, settings or results
+    loadCompetitions().then(() => {
+      if (message.competition === competitionName.value && message.event === event.value) loadParticipants();
     });
   }
 }
@@ -300,7 +300,7 @@ async function setStatus(result: RunResult, status: RunStatus): Promise<void> {
   busy.value = true;
   try {
     replaceResult(
-      await getJson<RunResult>(`${disciplinePath()}/results`, {
+      await getJson<RunResult>(`${eventPath()}/results`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bib: result.bib, start: result.start, status }),
@@ -314,15 +314,15 @@ async function setStatus(result: RunResult, status: RunStatus): Promise<void> {
   }
 }
 
-// Tells the backend which event, discipline, line and participant this race page shows, for the live page of every
+// Tells the backend which competition, event, line and participant this race page shows, for the live page of every
 // synced computer
 function sendViewing(): void {
   send({
     type: 'VIEWING',
-    event: disciplineExists.value ? eventName.value : null,
-    discipline: disciplineExists.value ? discipline.value : null,
+    competition: eventExists.value ? competitionName.value : null,
+    event: eventExists.value ? event.value : null,
     line: line.value?.line ?? null,
-    participant: disciplineExists.value && selected.value ? { bib: selected.value.bib, name: selected.value.name } : null,
+    participant: eventExists.value && selected.value ? { bib: selected.value.bib, name: selected.value.name } : null,
   });
 }
 // Reloads the lines on each WebSocket (re)connection, so a run that changed while disconnected is shown
@@ -333,14 +333,14 @@ const { send } = useRaceSocket({
     sendViewing();
   },
 });
-watch([eventName, discipline, disciplineExists, selected, () => line.value?.line], sendViewing);
+watch([competitionName, event, eventExists, selected, () => line.value?.line], sendViewing);
 
 async function postRun(action: 'ready' | 'validate' | 'cancel' | 'invalidate' | 'disqualify', distance?: number, unlock = false): Promise<void> {
   const name = line.value?.line;
   if (!name) return;
   busy.value = true;
   try {
-    const body = action === 'ready' ? { event: eventName.value, discipline: discipline.value, bib: selected.value?.bib, distance, unlock } : {};
+    const body = action === 'ready' ? { competition: competitionName.value, event: event.value, bib: selected.value?.bib, distance, unlock } : {};
     const next = await getJson<RunState>(`/api/lines/${encodeURIComponent(name)}/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -376,7 +376,7 @@ function voidRun(action: 'invalidate' | 'disqualify'): void {
   postRun(action);
 }
 
-// The manual line is started and finished with the trigger key of the discipline (the space bar by default), while a
+// The manual line is started and finished with the trigger key of the event (the space bar by default), while a
 // participant is ready or running on it. The press is sent at once: the backend timestamps it on arrival, and makes it
 // the start or the finish. A distance is typed: no key
 const keyboardLine = computed(() => (line.value?.manual && !isDistance.value ? line.value.line : null));
@@ -448,7 +448,7 @@ onUnmounted(() => {
 
 async function loadParticipants(): Promise<void> {
   const request = ++participantsRequest;
-  if (!disciplineExists.value) {
+  if (!eventExists.value) {
     participants.value = [];
     problems.value = [];
     settings.value = { ...NO_SETTINGS };
@@ -459,12 +459,12 @@ async function loadParticipants(): Promise<void> {
 
   loadingParticipants.value = true;
   try {
-    const [list] = await Promise.all([getJson<ParticipantsResponse>(`${disciplinePath()}/participants`), loadResults()]);
+    const [list] = await Promise.all([getJson<ParticipantsResponse>(`${eventPath()}/participants`), loadResults()]);
     if (request !== participantsRequest) return;
     participants.value = list.participants;
     problems.value = list.problems;
     settings.value = list.settings;
-    settingsOf.value = disciplineKey();
+    settingsOf.value = eventKey();
     loadError.value = null;
     // The participant of a run in progress here, or else the one selected before a reload when still in the list
     const wanted = runIsHere() && run.value.status !== 'idle' ? run.value.participant : selected.value;
@@ -480,16 +480,16 @@ async function loadParticipants(): Promise<void> {
 }
 
 async function reload(): Promise<void> {
-  await loadEvents();
+  await loadCompetitions();
   await loadParticipants();
 }
 
-watch([eventName, discipline], () => {
+watch([competitionName, event], () => {
   selected.value = null;
   loadParticipants();
 });
 watch(selected, () => (lastResult.value = null));
-// "Reload lists" in the event switcher
+// "Reload lists" in the competition switcher
 watch(reloadRequests, loadParticipants);
 
 onMounted(reload);
@@ -497,7 +497,7 @@ onMounted(reload);
 
 <template>
   <main class="page">
-    <p v-if="loadError || eventsError" class="alert error">{{ loadError ?? eventsError }}</p>
+    <p v-if="loadError || competitionsError" class="alert error">{{ loadError ?? competitionsError }}</p>
 
     <i18n-t v-if="linesLoaded && settingsKnown && !manual && gateLines.length === 0" keypath="race.noLine" tag="p" class="alert warn">
       <template #config><RouterLink to="/config">{{ $t('pages.config') }}</RouterLink></template>
@@ -538,12 +538,12 @@ onMounted(reload);
 
     <template v-if="line">
     <p v-if="startBlocked && run.status === 'idle'" class="alert warn" data-testid="start-blocked">{{ startBlocked }}</p>
-    <div v-if="eventsLoaded && !disciplineExists" class="alert hint choose">
-      <span>{{ currentEvent ? $t('race.chooseDisciplineOf', { event: eventName }) : $t('race.chooseEventAndDiscipline') }}</span>
+    <div v-if="competitionsLoaded && !eventExists" class="alert hint choose">
+      <span>{{ currentCompetition ? $t('race.chooseEventOf', { competition: competitionName }) : $t('race.chooseCompetitionAndEvent') }}</span>
       <RouterLink to="/" class="button">{{ $t('common.choose') }}</RouterLink>
     </div>
 
-    <section v-if="disciplineExists" class="card">
+    <section v-if="eventExists" class="card">
       <div class="field participant">
         <span>
           {{ $t('race.participant') }}
@@ -562,27 +562,27 @@ onMounted(reload);
       </div>
     </section>
 
-    <p v-if="disciplineExists && forcedOpen" class="alert hint">
-      {{ $t('race.forcedOpen', { event: eventName, discipline, reason: outsidePeriod }) }}
+    <p v-if="eventExists && forcedOpen" class="alert hint">
+      {{ $t('race.forcedOpen', { competition: competitionName, event, reason: outsidePeriod }) }}
     </p>
 
-    <p v-if="disciplineExists && closedReason" class="alert warn">
-      {{ $t('race.closed', { event: eventName, discipline, reason: closedReason }) }}
+    <p v-if="eventExists && closedReason" class="alert warn">
+      {{ $t('race.closed', { competition: competitionName, event, reason: closedReason }) }}
     </p>
 
     <i18n-t
-      v-if="disciplineExists && !loadingParticipants && participants.length === 0"
+      v-if="eventExists && !loadingParticipants && participants.length === 0"
       keypath="race.noParticipant"
       tag="p"
       class="alert warn"
     >
-      <template #event>{{ eventName }}</template>
-      <template #discipline>{{ discipline }}</template>
+      <template #competition>{{ competitionName }}</template>
+      <template #event>{{ event }}</template>
       <template #format><code>bib;name</code></template>
     </i18n-t>
 
     <details v-if="problems.length > 0" class="alert warn">
-      <summary>{{ $t('race.problems', { discipline }, problems.length) }}</summary>
+      <summary>{{ $t('race.problems', { event }, problems.length) }}</summary>
       <ul>
         <li v-for="problem in problems" :key="problem">{{ problem }}</li>
       </ul>
@@ -619,7 +619,7 @@ onMounted(reload);
     />
 
     <RecentRuns
-      v-if="disciplineExists && settings.recentRuns > 0"
+      v-if="eventExists && settings.recentRuns > 0"
       :results="recentRuns"
       :count="recentCount"
       :settings-count="settings.recentRuns"

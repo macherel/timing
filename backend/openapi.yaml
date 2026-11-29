@@ -9,7 +9,7 @@ info:
 
     - Errors answer `{ "problems": ["…"] }` with a 4xx status: messages in English, to show as they are.
     - Instants are ISO 8601 in UTC. Run starts and finishes come from the hardware and have up to nanosecond
-      precision (e.g. `2026-11-05T10:00:12.345678901Z`); discipline periods are to the minute
+      precision (e.g. `2026-11-05T10:00:12.345678901Z`); event periods are to the minute
       (e.g. `2026-11-05T07:00Z`).
     - Changes are also pushed to the pages over a WebSocket on the same port (see backend/README.md): this API
       returns the state, the WebSocket tells when it changed.
@@ -25,14 +25,14 @@ security: []
 tags:
   - name: Status
     description: Whether the server runs, and the state of the devices (diagnostics page)
-  - name: Events
-    description: Events, disciplines, participants and discipline settings, read from the working directory
-  - name: Discipline types
+  - name: Competitions
+    description: Competitions, events, participants and event settings, read from the working directory
+  - name: Event types
     description: |
-      Named settings to give a discipline (when it is created, or from its settings page, as a copy), kept in
-      discipline-types.yaml at the root of the working directory (not synced)
+      Named settings to give an event (when it is created, or from its settings page, as a copy), kept in
+      event-types.yaml at the root of the working directory (not synced)
   - name: Results
-    description: Saved runs of a discipline (<event>-<discipline>-results.csv)
+    description: Saved runs of an event (<competition>-<event>-results.csv)
   - name: Run
     description: The timed runs, one at a time on each line of a computer
   - name: Live
@@ -41,7 +41,7 @@ tags:
     description: The device config.yaml at the root of the working directory
   - name: Administration lock
     description: |
-      With an `adminPassword` in config.yaml, the pages hide the administration pages and the discipline settings
+      With an `adminPassword` in config.yaml, the pages hide the administration pages and the event settings
       until the password is typed. Only the pages are locked, not the API.
   - name: Simulated gates
     description: Gate crossings over HTTP, only when the server is started with `TIMING_SIMULATE_GATES=1`
@@ -90,33 +90,33 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/HardwareStatus' }
 
-  /events:
+  /competitions:
     get:
-      tags: [Events]
-      summary: Events of the working directory, with their disciplines
-      operationId: listEvents
+      tags: [Competitions]
+      summary: Competitions of the working directory, with their events
+      operationId: listCompetitions
       responses:
         '200':
-          description: Every event folder and its discipline subfolders, sorted by name (numbers by value)
+          description: Every competition folder and its event subfolders, sorted by name (numbers by value)
           content:
             application/json:
               schema:
                 type: object
-                required: [workDir, events]
+                required: [workDir, competitions]
                 properties:
                   workDir: { type: string, description: Absolute path of the working directory }
-                  events:
+                  competitions:
                     type: array
-                    items: { $ref: '#/components/schemas/EventSummary' }
+                    items: { $ref: '#/components/schemas/CompetitionSummary' }
     post:
-      tags: [Events]
-      summary: Creates an event
+      tags: [Competitions]
+      summary: Creates a competition
       description: |
-        Creates the folder of an event in the working directory, empty. The name is trimmed, and must be a folder name
+        Creates the folder of a competition in the working directory, empty. The name is trimmed, and must be a folder name
         on every system (at most 64 characters, none of / \ : * ? " < > |, no dot at the start or end, no name
-        reserved by Windows), other than `api`. Pages get an `EVENTS_UPDATE` message. Only the pages hide it while the
+        reserved by Windows), other than `api`. Pages get an `COMPETITIONS_UPDATE` message. Only the pages hide it while the
         administration is locked.
-      operationId: createEvent
+      operationId: createCompetition
       requestBody:
         required: true
         content:
@@ -130,26 +130,26 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [event]
+                required: [competition]
                 properties:
-                  event: { type: string, description: The name of the event, trimmed, examples: [UNICON22] }
+                  competition: { type: string, description: The name of the competition, trimmed, examples: [UNICON22] }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Exists' }
         '422': { $ref: '#/components/responses/Invalid' }
 
-  /events/{event}/disciplines:
+  /competitions/{competition}/events:
     parameters:
-      - $ref: '#/components/parameters/Event'
+      - $ref: '#/components/parameters/Competition'
     post:
-      tags: [Events]
-      summary: Creates a discipline in an event
+      tags: [Competitions]
+      summary: Creates an event in a competition
       description: |
-        Creates the folder of a discipline in the event, with a config.yaml of the settings of the type of discipline
-        given (see /discipline-types; the period and access are the default ones), or else of the default settings (but
-        the UDA export format of the last discipline saved that measures a time, see /uda-formats), so the sync copies
-        it to the other computers. Same rules for the name as an event (`api` allowed). Pages get an
-        `EVENTS_UPDATE` message. Only the pages hide it while the administration is locked.
-      operationId: createDiscipline
+        Creates the folder of an event in the competition, with a config.yaml of the settings of the event type
+        given (see /event-types; the period and access are the default ones), or else of the default settings (but
+        the UDA export format of the last event saved that measures a time, see /uda-formats), so the sync copies
+        it to the other computers. Same rules for the name as a competition (`api` allowed). Pages get an
+        `COMPETITIONS_UPDATE` message. Only the pages hide it while the administration is locked.
+      operationId: createEvent
       requestBody:
         required: true
         content:
@@ -161,7 +161,7 @@ paths:
                   properties:
                     type:
                       type: [string, 'null']
-                      description: Name of a type of discipline whose settings it takes (case ignored); none when not set
+                      description: Name of an event type whose settings it takes (case ignored); none when not set
             example: { name: Slalom, type: Slalom }
       responses:
         '201':
@@ -170,44 +170,44 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [event, discipline]
+                required: [competition, event]
                 properties:
-                  event: { type: string, examples: [UNICON22] }
-                  discipline: { type: string, description: The name of the discipline, trimmed, examples: [Slalom] }
+                  competition: { type: string, examples: [UNICON22] }
+                  event: { type: string, description: The name of the event, trimmed, examples: [Slalom] }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404':
-          description: Unknown event
+          description: Unknown competition
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
         '409': { $ref: '#/components/responses/Exists' }
         '422':
-          description: Invalid name, or unknown type of discipline
+          description: Invalid name, or unknown event type
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
 
-  /events/{event}/{discipline}/participants:
+  /competitions/{competition}/{event}/participants:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
     get:
-      tags: [Events]
-      summary: Participants of a discipline, merged from its CSV files
+      tags: [Competitions]
+      summary: Participants of an event, merged from its CSV files
       operationId: getParticipants
       responses:
         '200':
-          description: The participants sorted by bib, the discipline settings, and the problems found in its files
+          description: The participants sorted by bib, the event settings, and the problems found in its files
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ParticipantList' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
     post:
-      tags: [Events]
+      tags: [Competitions]
       summary: Adds a participant by hand
       description: |
-        Adds a row to a participant file of the discipline: the one named in `file`, else its first one. A discipline
-        without participant file gets `<event>-<discipline>-competitors.csv`, with a `Bib;Name;Category` header. The
+        Adds a row to a participant file of the event: the one named in `file`, else its first one. An event
+        without participant file gets `<competition>-<event>-competitors.csv`, with a `Bib;Name;Category` header. The
         file keeps its other columns, separator, line endings and encoding (Windows-1252 becomes UTF-8 with a BOM when
         it cannot hold a character); a category in a file without category column adds one. The results are kept. The
         UDA export is written again, the sync copies the file, and pages get a `SYNC_UPDATE` message.
@@ -221,7 +221,7 @@ paths:
                 - $ref: '#/components/schemas/ParticipantInput'
                 - type: object
                   properties:
-                    file: { type: string, description: A participant file of the discipline, examples: [men.csv] }
+                    file: { type: string, description: A participant file of the event, examples: [men.csv] }
       responses:
         '201':
           description: Added; the participants as the editor shows them
@@ -230,7 +230,7 @@ paths:
               schema: { $ref: '#/components/schemas/EditableParticipants' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404':
-          description: Unknown event, discipline or file
+          description: Unknown competition, event or file
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -241,13 +241,13 @@ paths:
               schema: { $ref: '#/components/schemas/Problems' }
         '422': { $ref: '#/components/responses/Invalid' }
 
-  /events/{event}/{discipline}/participants/editable:
+  /competitions/{competition}/{event}/participants/editable:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
     get:
-      tags: [Events]
-      summary: Participants of a discipline as written in their files, to change them by hand
+      tags: [Competitions]
+      summary: Participants of an event as written in their files, to change them by hand
       operationId: getEditableParticipants
       responses:
         '200':
@@ -255,22 +255,22 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/EditableParticipants' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
 
-  /events/{event}/{discipline}/participants/{bib}:
+  /competitions/{competition}/{event}/participants/{bib}:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
       - name: bib
         in: path
         required: true
-        description: Bib of a participant of the discipline
+        description: Bib of a participant of the event
         schema: { type: string, pattern: '^\d+$', examples: ['7'] }
     put:
-      tags: [Events]
+      tags: [Competitions]
       summary: Changes a participant by hand
       description: |
-        Rewrites the row of the participant in its file (see `POST /events/{event}/{discipline}/participants`). A
+        Rewrites the row of the participant in its file (see `POST /competitions/{competition}/{event}/participants`). A
         participant with runs, or ready or running on a line, keeps their bib (409).
       operationId: updateParticipant
       requestBody:
@@ -286,7 +286,7 @@ paths:
               schema: { $ref: '#/components/schemas/EditableParticipants' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404':
-          description: Unknown event, discipline or participant
+          description: Unknown competition, event or participant
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -297,10 +297,10 @@ paths:
               schema: { $ref: '#/components/schemas/Problems' }
         '422': { $ref: '#/components/responses/Invalid' }
     delete:
-      tags: [Events]
+      tags: [Competitions]
       summary: Removes a participant by hand
       description: |
-        Removes the row of the participant from its file (see `POST /events/{event}/{discipline}/participants`). A
+        Removes the row of the participant from its file (see `POST /competitions/{competition}/{event}/participants`). A
         participant with runs, or ready or running on a line, cannot be removed (409).
       operationId: removeParticipant
       responses:
@@ -310,7 +310,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EditableParticipants' }
         '404':
-          description: Unknown event, discipline or participant
+          description: Unknown competition, event or participant
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -320,28 +320,28 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
 
-  /events/{event}/{discipline}/settings:
+  /competitions/{competition}/{event}/settings:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
     get:
-      tags: [Events]
-      summary: Settings of a discipline, from its config.yaml
-      operationId: getDisciplineSettings
+      tags: [Competitions]
+      summary: Settings of an event, from its config.yaml
+      operationId: getEventSettings
       responses:
         '200':
           description: The settings (defaults for what is missing or wrong) and the problems found in the file
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SettingsResponse' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
     put:
-      tags: [Events]
-      summary: Saves the settings of a discipline
+      tags: [Competitions]
+      summary: Saves the settings of an event
       description: |
-        Rewrites the discipline's config.yaml in a standard layout (comments are not kept, other settings are),
+        Rewrites the event's config.yaml in a standard layout (comments are not kept, other settings are),
         then returns the settings as read back from it. Pages get them through a `SETTINGS_UPDATE` message.
-      operationId: saveDisciplineSettings
+      operationId: saveEventSettings
       requestBody:
         required: true
         content:
@@ -350,7 +350,7 @@ paths:
               type: object
               required: [settings]
               properties:
-                settings: { $ref: '#/components/schemas/DisciplineSettingsInput' }
+                settings: { $ref: '#/components/schemas/EventSettingsInput' }
             example:
               settings: { attempts: 3, start: '2026-11-05T08:00+01:00', end: null, access: auto }
       responses:
@@ -359,17 +359,17 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SettingsResponse' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
         '422': { $ref: '#/components/responses/Invalid' }
 
   /uda-formats:
     get:
-      tags: [Events]
-      summary: UDA export formats of every discipline
+      tags: [Competitions]
+      summary: UDA export formats of every event
       description: |
-        The UDA export settings of every discipline of every event that has a config.yaml, with its measure, the last
+        The UDA export settings of every event of every competition that has a config.yaml, with its measure, the last
         saved first (by the modification time of its config.yaml, which the sync keeps), to copy the format of one to
-        another. A new discipline gets the format of the first one that measures a time.
+        another. A new event gets the format of the first one that measures a time.
       operationId: listUdaFormats
       responses:
         '200':
@@ -384,14 +384,14 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/UdaFormat' }
 
-  /discipline-types:
+  /event-types:
     get:
-      tags: [Discipline types]
-      summary: Types of discipline
-      operationId: listDisciplineTypes
+      tags: [Event types]
+      summary: Event types
+      operationId: listEventTypes
       responses:
         '200':
-          description: The types, in the order of discipline-types.yaml, and the problems found in it
+          description: The types, in the order of event-types.yaml, and the problems found in it
           content:
             application/json:
               schema:
@@ -400,24 +400,24 @@ paths:
                 properties:
                   types:
                     type: array
-                    items: { $ref: '#/components/schemas/DisciplineType' }
+                    items: { $ref: '#/components/schemas/EventType' }
                   problems:
                     type: array
                     items: { type: string }
                     description: Settings ignored (their default is used) and types left out (no name, or a name written twice)
     post:
-      tags: [Discipline types]
-      summary: Adds a type of discipline
+      tags: [Event types]
+      summary: Adds an event type
       description: |
-        Adds a type at the end of discipline-types.yaml. The name is trimmed (at most 64 characters, no line break nor
-        tab), and must not be the one of another type (case ignored). The settings are checked as those of a discipline;
+        Adds a type at the end of event-types.yaml. The name is trimmed (at most 64 characters, no line break nor
+        tab), and must not be the one of another type (case ignored). The settings are checked as those of an event;
         start, end and access are left out.
-      operationId: createDisciplineType
+      operationId: createEventType
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/DisciplineTypeInput' }
+            schema: { $ref: '#/components/schemas/EventTypeInput' }
             example: { name: Long jump, settings: { measure: distance, attempts: 12, attemptsPerDistance: 3 } }
       responses:
         '201':
@@ -428,25 +428,25 @@ paths:
                 type: object
                 required: [type]
                 properties:
-                  type: { $ref: '#/components/schemas/DisciplineType' }
+                  type: { $ref: '#/components/schemas/EventType' }
         '409': { $ref: '#/components/responses/TypeConflict' }
         '422': { $ref: '#/components/responses/Invalid' }
 
-  /discipline-types/{name}:
+  /event-types/{name}:
     parameters:
-      - $ref: '#/components/parameters/DisciplineType'
+      - $ref: '#/components/parameters/EventType'
     put:
-      tags: [Discipline types]
-      summary: Changes a type of discipline
+      tags: [Event types]
+      summary: Changes an event type
       description: |
-        Replaces the name and settings of a type, at its place in discipline-types.yaml (same rules as when it is
-        added). The disciplines that took its settings keep them.
-      operationId: saveDisciplineType
+        Replaces the name and settings of a type, at its place in event-types.yaml (same rules as when it is
+        added). The events that took its settings keep them.
+      operationId: saveEventType
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/DisciplineTypeInput' }
+            schema: { $ref: '#/components/schemas/EventTypeInput' }
             example: { name: Long jump, settings: { measure: distance, attempts: 9, attemptsPerDistance: 3 } }
       responses:
         '200':
@@ -457,33 +457,33 @@ paths:
                 type: object
                 required: [type]
                 properties:
-                  type: { $ref: '#/components/schemas/DisciplineType' }
-        '404': { $ref: '#/components/responses/UnknownDisciplineType' }
+                  type: { $ref: '#/components/schemas/EventType' }
+        '404': { $ref: '#/components/responses/UnknownEventType' }
         '409': { $ref: '#/components/responses/TypeConflict' }
         '422': { $ref: '#/components/responses/Invalid' }
     delete:
-      tags: [Discipline types]
-      summary: Removes a type of discipline
-      description: The disciplines that took its settings keep them.
-      operationId: deleteDisciplineType
+      tags: [Event types]
+      summary: Removes an event type
+      description: The events that took its settings keep them.
+      operationId: deleteEventType
       responses:
         '200':
           description: Removed
           content:
             application/json:
               schema: { type: object }
-        '404': { $ref: '#/components/responses/UnknownDisciplineType' }
+        '404': { $ref: '#/components/responses/UnknownEventType' }
         '409': { $ref: '#/components/responses/TypeConflict' }
 
-  /events/{event}/{discipline}/uda-preview:
+  /competitions/{competition}/{event}/uda-preview:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
     post:
-      tags: [Events]
+      tags: [Competitions]
       summary: Previews the UDA export with settings not saved
       description: |
-        The UDA export of the results and participants of the discipline, with its saved settings changed by those
+        The UDA export of the results and participants of the event, with its saved settings changed by those
         sent (measure, attempts, best, precision, rounding and the udaHeader, udaColumns, udaSeparator and udaSort
         templates; the others are ignored). Nothing is written. Wrong settings give no text and their problems; an
         expression that cannot be evaluated for a participant writes #ERROR, and its problem names the bib.
@@ -496,7 +496,7 @@ paths:
               type: object
               required: [settings]
               properties:
-                settings: { $ref: '#/components/schemas/DisciplineSettingsInput' }
+                settings: { $ref: '#/components/schemas/EventSettingsInput' }
             example:
               settings:
                 udaHeader: true
@@ -517,20 +517,20 @@ paths:
                     type: array
                     items: { type: string }
                     examples: [['column 3, bib 7: division by 0 (character 6)']]
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
 
-  /events/{event}/{discipline}/files:
+  /competitions/{competition}/{event}/files:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
     get:
-      tags: [Events]
-      summary: Files of a discipline
+      tags: [Competitions]
+      summary: Files of an event
       description: |
         The participant files (any other CSV file of the folder) and the files the app writes: its results, their UDA
         export and its settings. Other files are left out. Also the backups of its results, each with the participant
         files of that moment, made when its participants changed.
-      operationId: listDisciplineFiles
+      operationId: listEventFiles
       responses:
         '200':
           description: The files, sorted by name, and the backups, newest first
@@ -542,20 +542,20 @@ paths:
                 properties:
                   files:
                     type: array
-                    items: { $ref: '#/components/schemas/DisciplineFile' }
+                    items: { $ref: '#/components/schemas/EventFile' }
                   backups:
                     type: array
                     items: { $ref: '#/components/schemas/Backup' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
 
-  /events/{event}/{discipline}/backups/{backup}/{file}:
+  /competitions/{competition}/{event}/backups/{backup}/{file}:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
       - name: backup
         in: path
         required: true
-        description: Name of a backup of the discipline
+        description: Name of a backup of the event
         schema: { type: string, examples: [2026-11-05_08-03-09] }
       - name: file
         in: path
@@ -563,9 +563,9 @@ paths:
         description: Name of a file of the backup
         schema: { type: string, examples: [CFM26-100m-results.csv] }
     get:
-      tags: [Events]
-      summary: Downloads a file of a backup of a discipline
-      description: Only the files of the backups listed by `GET /events/{event}/{discipline}/files`.
+      tags: [Competitions]
+      summary: Downloads a file of a backup of an event
+      description: Only the files of the backups listed by `GET /competitions/{competition}/{event}/files`.
       operationId: downloadBackupFile
       responses:
         '200':
@@ -574,25 +574,25 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         '404':
-          description: Unknown event, discipline, backup or file
+          description: Unknown competition, event, backup or file
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
 
-  /events/{event}/{discipline}/files/{file}:
+  /competitions/{competition}/{event}/files/{file}:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
       - name: file
         in: path
         required: true
-        description: Name of a file of the discipline folder
+        description: Name of a file of the event folder
         schema: { type: string, examples: [men.csv] }
     get:
-      tags: [Events]
-      summary: Downloads a file of a discipline
-      description: Only the files listed by `GET /events/{event}/{discipline}/files`.
-      operationId: downloadDisciplineFile
+      tags: [Competitions]
+      summary: Downloads a file of an event
+      description: Only the files listed by `GET /competitions/{competition}/{event}/files`.
+      operationId: downloadEventFile
       responses:
         '200':
           description: The file, as an attachment
@@ -600,16 +600,16 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         '404':
-          description: Unknown event, discipline or file
+          description: Unknown competition, event or file
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
     put:
-      tags: [Events]
+      tags: [Competitions]
       summary: Uploads a participant file
       description: |
-        Writes the body, as is, to a participant file of the discipline. A discipline without participant file gets
-        it as `<event>-<discipline>-competitors.csv`, whatever the name in the URL; a discipline with participant files only has them
+        Writes the body, as is, to a participant file of the event. An event without participant file gets
+        it as `<competition>-<event>-competitors.csv`, whatever the name in the URL; an event with participant files only has them
         replaced (409 for another name), a name that differs only in case keeping the file's own. The name must be a
         .csv file name valid on every system, other than the results files. At most 5 MB. New participants reset the
         results: the runs timed so far are saved with the participant files to `backup/<date of their last
@@ -634,21 +634,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/UploadedFile' }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
         '409':
-          description: The discipline has participant files, and none of this name
+          description: The event has participant files, and none of this name
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
         '422': { $ref: '#/components/responses/Invalid' }
 
-  /events/{event}/{discipline}/results:
+  /competitions/{competition}/{event}/results:
     parameters:
+      - $ref: '#/components/parameters/Competition'
       - $ref: '#/components/parameters/Event'
-      - $ref: '#/components/parameters/Discipline'
     get:
       tags: [Results]
-      summary: Every saved run of a discipline, oldest first
+      summary: Every saved run of an event, oldest first
       description: Valid lines without a readable time are left out.
       operationId: getResults
       responses:
@@ -663,7 +663,7 @@ paths:
                   results:
                     type: array
                     items: { $ref: '#/components/schemas/RunResult' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
     patch:
       tags: [Results]
       summary: Changes the status of a saved run
@@ -689,12 +689,12 @@ paths:
               schema: { $ref: '#/components/schemas/RunResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404':
-          description: Unknown event or discipline, or the run is not in the results file any more
+          description: Unknown competition or event, or the run is not in the results file any more
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
         '409':
-          description: The discipline is closed, or the run has no time and cannot become `ok`
+          description: The event is closed, or the run has no time and cannot become `ok`
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -704,7 +704,7 @@ paths:
       tags: [Run]
       summary: The lines of this computer, with their runs
       description: |
-        The lines of config.yaml, in its order, then the manual line "Manuel" (disciplines timed by hand). With
+        The lines of config.yaml, in its order, then the manual line "Manuel" (events timed by hand). With
         simulated gates and no line in config.yaml, two simulated lines, "Line 1" and "Line 2", before it. Pages get the changes through `RUN_UPDATE` and `LINES_UPDATE` messages.
       operationId: getLines
       responses:
@@ -733,7 +733,7 @@ paths:
       summary: A participant is ready on a line
       description: |
         The next start crossing of the line starts their run, its next finish crossing ends it and saves the result.
-        In a discipline that measures a distance (`measure: distance`), `distance` is the distance typed by the
+        In an event that measures a distance (`measure: distance`), `distance` is the distance typed by the
         operator: the participant is ready with it until it is validated, invalidated or disqualified.
       operationId: prepareRun
       requestBody:
@@ -742,25 +742,25 @@ paths:
           application/json:
             schema:
               type: object
-              required: [event, discipline, bib]
+              required: [competition, event, bib]
               properties:
+                competition: { type: string }
                 event: { type: string }
-                discipline: { type: string }
                 bib: { type: string }
                 distance:
                   type: integer
                   exclusiveMinimum: 0
                   exclusiveMaximum: 100000
                   description: |
-                    In centimetres (e.g. 345 for 3.45 m), required for a discipline that measures a distance (ignored
+                    In centimetres (e.g. 345 for 3.45 m), required for an event that measures a distance (ignored
                     otherwise), at least its minDistance
                 unlock:
                   type: boolean
                   default: false
                   description: |
                     Exceptionally lets the participant change distance without validating the one they started
-                    (a distance discipline without allowDistanceChange)
-            example: { event: CFM26, discipline: 100m, bib: '7' }
+                    (a distance event without allowDistanceChange)
+            example: { competition: CFM26, event: 100m, bib: '7' }
       responses:
         '200':
           description: The run is ready
@@ -768,14 +768,14 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RunState' }
         '404':
-          description: Unknown line, event, discipline or participant
+          description: Unknown line, competition, event or participant
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
         '409':
           description: |
             The line is not ready (see LineRun.ready), a run is in progress on the line, the participant is ready or
-            running on another line, has no attempt left, the discipline is closed, it is timed by hand or measures a
+            running on another line, has no attempt left, the event is closed, it is timed by hand or measures a
             distance and the line is not the manual line (or the other way round), the distance is missing or not
             a whole number of centimetres, the participant is eliminated (all the attempts allowed at one distance
             used), or they started another distance and did not validate it yet (unless allowDistanceChange)
@@ -789,7 +789,7 @@ paths:
     post:
       tags: [Run]
       summary: Saves the distance a participant is ready with as valid
-      description: For a discipline that measures a distance, after the participant got ready with it.
+      description: For an event that measures a distance, after the participant got ready with it.
       operationId: validateRun
       responses:
         '200': { $ref: '#/components/responses/Idle' }
@@ -835,7 +835,7 @@ paths:
       tags: [Run]
       summary: The trigger key was pressed on the race page of the manual line
       description: |
-        For the disciplines timed by hand (`trigger: keyboard` in their settings), which run on the manual line,
+        For the events timed by hand (`trigger: keyboard` in their settings), which run on the manual line,
         "Manuel". Timestamped when the request arrives. It is the start crossing of the participant who is ready on the
         line, or the finish crossing of the run in progress (which is saved). With no participant ready, nothing
         changes.
@@ -1090,7 +1090,7 @@ paths:
   /sync/manifest:
     get:
       tags: [Sync]
-      summary: The event files and results digests this instance offers
+      summary: The competition files and results digests this instance offers
       operationId: getSyncManifest
       security: [{ syncKey: [] }]
       responses:
@@ -1104,14 +1104,14 @@ paths:
   /sync/file:
     get:
       tags: [Sync]
-      summary: One event file
+      summary: One competition file
       operationId: getSyncFile
       security: [{ syncKey: [] }]
       parameters:
         - name: path
           in: query
           required: true
-          description: '`<event>/<discipline>/<file>`, a CSV or YAML file other than the results file and its UDA export (<event>-<discipline>-results.csv, <event>-<discipline>-uda-results.csv)'
+          description: '`<competition>/<event>/<file>`, a CSV or YAML file other than the results file and its UDA export (<competition>-<event>-results.csv, <competition>-<event>-uda-results.csv)'
           schema: { type: string, examples: [CFM26/100m/men.csv] }
       responses:
         '200':
@@ -1129,15 +1129,15 @@ paths:
   /sync/results:
     get:
       tags: [Sync]
-      summary: Every line of the results file of a discipline
+      summary: Every line of the results file of an event
       operationId: getSyncResults
       security: [{ syncKey: [] }]
       parameters:
-        - name: event
+        - name: competition
           in: query
           required: true
           schema: { type: string }
-        - name: discipline
+        - name: event
           in: query
           required: true
           schema: { type: string }
@@ -1154,7 +1154,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/ResultRow' }
         '403': { $ref: '#/components/responses/NotAPeer' }
-        '404': { $ref: '#/components/responses/UnknownDiscipline' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
 
   /sync/activity:
     post:
@@ -1204,26 +1204,26 @@ components:
       name: x-timing-sync
       description: |
         SHA-256 (hex) of `timing-sync\n<key>`, where `<key>` is the sync key of config.yaml. It only keeps instances
-        of other events apart: it is not a protection against someone on the network.
+        of other competitions apart: it is not a protection against someone on the network.
 
   parameters:
+    Competition:
+      name: competition
+      in: path
+      required: true
+      description: Name of a competition folder of the working directory
+      schema: { type: string, examples: [CFM26] }
     Event:
       name: event
       in: path
       required: true
-      description: Name of an event folder of the working directory
-      schema: { type: string, examples: [CFM26] }
-    Discipline:
-      name: discipline
-      in: path
-      required: true
-      description: Name of a discipline folder of the event
+      description: Name of an event folder of the competition
       schema: { type: string, examples: [100m] }
-    DisciplineType:
+    EventType:
       name: name
       in: path
       required: true
-      description: Name of a type of discipline (URL-encoded, case ignored)
+      description: Name of an event type (URL-encoded, case ignored)
       schema: { type: string, examples: [Long jump] }
     Line:
       name: line
@@ -1233,8 +1233,8 @@ components:
       schema: { type: string, examples: [Line 1] }
 
   responses:
-    UnknownDiscipline:
-      description: Unknown event or discipline
+    UnknownEvent:
+      description: Unknown competition or event
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
@@ -1253,13 +1253,13 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
-    UnknownDisciplineType:
-      description: Unknown type of discipline
+    UnknownEventType:
+      description: Unknown event type
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
     TypeConflict:
-      description: Another type has this name (case ignored), or discipline-types.yaml cannot be read (it is not written over)
+      description: Another type has this name (case ignored), or event-types.yaml cannot be read (it is not written over)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
@@ -1301,9 +1301,9 @@ components:
         problems:
           type: array
           items: { type: string }
-          examples: [['Unknown event or discipline.']]
+          examples: [['Unknown competition or event.']]
 
-    DisciplineFile:
+    EventFile:
       type: object
       required: [name, kind, size, modified]
       properties:
@@ -1318,7 +1318,7 @@ components:
     Backup:
       type: object
       required: [name, date, files]
-      description: Results saved before the participants of the discipline changed, with their UDA export and the participant files of that moment
+      description: Results saved before the participants of the event changed, with their UDA export and the participant files of that moment
       properties:
         name:
           type: string
@@ -1327,14 +1327,14 @@ components:
         date: { type: [string, 'null'], format: date-time, description: 'That date, null when the name is not one' }
         files:
           type: array
-          description: 'The results file (kind results) first, their UDA export (kind uda), then the participant files (kind participants), prefixed by <event>-<discipline>- as the results files; each name suffixed by the name of the backup, e.g. CFM26-100m-men-2026-11-05_08-03-09.csv'
-          items: { $ref: '#/components/schemas/DisciplineFile' }
+          description: 'The results file (kind results) first, their UDA export (kind uda), then the participant files (kind participants), prefixed by <competition>-<event>- as the results files; each name suffixed by the name of the backup, e.g. CFM26-100m-men-2026-11-05_08-03-09.csv'
+          items: { $ref: '#/components/schemas/EventFile' }
 
     UploadedFile:
       type: object
       required: [name, created]
       properties:
-        name: { type: string, description: 'The name written: <event>-<discipline>-competitors.csv for the first file, else the name of the file replaced' }
+        name: { type: string, description: 'The name written: <competition>-<event>-competitors.csv for the first file, else the name of the file replaced' }
         created: { type: boolean, description: Whether the file is new }
 
     NewName:
@@ -1343,12 +1343,12 @@ components:
       properties:
         name: { type: string, description: Name of the folder to create }
 
-    EventSummary:
+    CompetitionSummary:
       type: object
-      required: [name, disciplines]
+      required: [name, events]
       properties:
         name: { type: string, examples: [CFM26] }
-        disciplines:
+        events:
           type: array
           items: { type: string }
           examples: [['10km', '100m']]
@@ -1419,7 +1419,7 @@ components:
         participants:
           type: array
           items: { $ref: '#/components/schemas/Participant' }
-        settings: { $ref: '#/components/schemas/DisciplineSettings' }
+        settings: { $ref: '#/components/schemas/EventSettings' }
         problems:
           type: array
           description: Settings that were ignored and CSV rows that were skipped, and why
@@ -1455,46 +1455,46 @@ components:
         How the exact time is brought to the unit of `precision`: truncated, rounded to the nearest (a half goes up)
         or rounded up.
 
-    DisciplineType:
+    EventType:
       type: object
       required: [name, settings]
       properties:
         name: { type: string, examples: [Long jump] }
-        settings: { $ref: '#/components/schemas/DisciplineTypeSettings' }
+        settings: { $ref: '#/components/schemas/EventTypeSettings' }
 
-    DisciplineTypeSettings:
+    EventTypeSettings:
       type: object
-      description: The settings of a discipline but its period and access, which belong to each event
+      description: The settings of an event but its period and access, which belong to each competition
       required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
-        measure: { $ref: '#/components/schemas/DisciplineSettings/properties/measure' }
-        attempts: { $ref: '#/components/schemas/DisciplineSettings/properties/attempts' }
-        attemptsPerDistance: { $ref: '#/components/schemas/DisciplineSettings/properties/attemptsPerDistance' }
-        minDistance: { $ref: '#/components/schemas/DisciplineSettings/properties/minDistance' }
-        allowDistanceChange: { $ref: '#/components/schemas/DisciplineSettings/properties/allowDistanceChange' }
-        best: { $ref: '#/components/schemas/DisciplineSettings/properties/best' }
-        precision: { $ref: '#/components/schemas/DisciplineSettings/properties/precision' }
-        rounding: { $ref: '#/components/schemas/DisciplineSettings/properties/rounding' }
-        recentRuns: { $ref: '#/components/schemas/DisciplineSettings/properties/recentRuns' }
-        resultRows: { $ref: '#/components/schemas/DisciplineSettings/properties/resultRows' }
-        trigger: { $ref: '#/components/schemas/DisciplineSettings/properties/trigger' }
-        triggerKey: { $ref: '#/components/schemas/DisciplineSettings/properties/triggerKey' }
-        udaHeader: { $ref: '#/components/schemas/DisciplineSettings/properties/udaHeader' }
-        udaColumns: { $ref: '#/components/schemas/DisciplineSettings/properties/udaColumns' }
-        udaSeparator: { $ref: '#/components/schemas/DisciplineSettings/properties/udaSeparator' }
-        udaSort: { $ref: '#/components/schemas/DisciplineSettings/properties/udaSort' }
+        measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
+        attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
+        attemptsPerDistance: { $ref: '#/components/schemas/EventSettings/properties/attemptsPerDistance' }
+        minDistance: { $ref: '#/components/schemas/EventSettings/properties/minDistance' }
+        allowDistanceChange: { $ref: '#/components/schemas/EventSettings/properties/allowDistanceChange' }
+        best: { $ref: '#/components/schemas/EventSettings/properties/best' }
+        precision: { $ref: '#/components/schemas/EventSettings/properties/precision' }
+        rounding: { $ref: '#/components/schemas/EventSettings/properties/rounding' }
+        recentRuns: { $ref: '#/components/schemas/EventSettings/properties/recentRuns' }
+        resultRows: { $ref: '#/components/schemas/EventSettings/properties/resultRows' }
+        trigger: { $ref: '#/components/schemas/EventSettings/properties/trigger' }
+        triggerKey: { $ref: '#/components/schemas/EventSettings/properties/triggerKey' }
+        udaHeader: { $ref: '#/components/schemas/EventSettings/properties/udaHeader' }
+        udaColumns: { $ref: '#/components/schemas/EventSettings/properties/udaColumns' }
+        udaSeparator: { $ref: '#/components/schemas/EventSettings/properties/udaSeparator' }
+        udaSort: { $ref: '#/components/schemas/EventSettings/properties/udaSort' }
 
-    DisciplineTypeInput:
+    EventTypeInput:
       type: object
       required: [name, settings]
       properties:
         name: { type: string, description: 'Name of the type, trimmed: at most 64 characters, no line break nor tab' }
         settings:
           allOf:
-            - $ref: '#/components/schemas/DisciplineSettingsInput'
-          description: As for a discipline; start, end and access are left out
+            - $ref: '#/components/schemas/EventSettingsInput'
+          description: As for an event; start, end and access are left out
 
-    DisciplineSettings:
+    EventSettings:
       type: object
       required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
@@ -1576,10 +1576,10 @@ components:
 
     UdaFormat:
       type: object
-      required: [event, discipline, measure, updated, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [competition, event, measure, updated, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
+        competition: { type: string }
         event: { type: string }
-        discipline: { type: string }
         measure: { $ref: '#/components/schemas/Measure' }
         updated:
           type: string
@@ -1599,7 +1599,7 @@ components:
         title:
           type: string
           description: |
-            Template of its title in the header line (see udaHeader), with the variables event, discipline, measure and count (the
+            Template of its title in the header line (see udaHeader), with the variables competition, event, measure and count (the
             lines of the participants). Empty for none
           examples: ['Time']
         value:
@@ -1611,7 +1611,7 @@ components:
             (the number of the run of the best result, among the runs and among the attempts, by start), rank and
             categoryRank (empty unless OK, the same for a tie), minutes, seconds, fraction (in the
             unit of the precision), units (the whole time in that unit), timeMs, distance (centimetres; these are 0
-            unless OK), event, discipline, measure and count; whole numbers, "texts", the operators + - * / (whole
+            unless OK), competition, event, measure and count; whole numbers, "texts", the operators + - * / (whole
             division) % == != < <= > >= && || !, the functions pad, upper, lower, trim, len, left, right, min, max, abs
             and col("column of the participant file"); {if …}…{elif …}…{else}…{end}; {{ and }} for a brace
           examples: ['{if status == "OK"}{minutes * 60 + seconds}.{pad(fraction, 2)}{else}{status}{end}']
@@ -1629,7 +1629,7 @@ components:
       type: string
       pattern: '^[A-Za-z][A-Za-z0-9]{0,31}$'
       description: |
-        The key that starts and finishes the runs of a discipline timed by hand, as the KeyboardEvent.code of the
+        The key that starts and finishes the runs of an event timed by hand, as the KeyboardEvent.code of the
         browser (the key at that place, whatever the layout of the keyboard). Space when not set
       examples: [Space, Enter, KeyA]
 
@@ -1640,7 +1640,7 @@ components:
         What starts and finishes the runs: the start and finish gates of a line of config.yaml (gates, the default),
         or a key on the race page (keyboard: timed by hand, on the manual line "Manuel" of each computer, see triggerKey).
 
-    DisciplineSettingsInput:
+    EventSettingsInput:
       type: object
       description: |
         Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, gates for trigger, Space for triggerKey, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
@@ -1674,7 +1674,7 @@ components:
       type: object
       required: [settings, problems]
       properties:
-        settings: { $ref: '#/components/schemas/DisciplineSettings' }
+        settings: { $ref: '#/components/schemas/EventSettings' }
         problems: { type: array, items: { type: string } }
 
     RunStatus:
@@ -1698,7 +1698,7 @@ components:
         timeMs:
           type: [integer, 'null']
           description: |
-            Finish - start in milliseconds, with the precision and rounding of the discipline settings (e.g. 12350
+            Finish - start in milliseconds, with the precision and rounding of the event settings (e.g. 12350
             for 12.341 s rounded up to the hundredth). null without a finish, and for a distance
           examples: [12345]
         distanceCm:
@@ -1738,26 +1738,26 @@ components:
     RunReady:
       type: object
       description: |
-        A participant is ready, waiting for a start crossing; or, in a discipline that measures a distance, with the
+        A participant is ready, waiting for a start crossing; or, in an event that measures a distance, with the
         distance typed by the operator, waiting to be validated
-      required: [status, event, discipline, participant]
+      required: [status, competition, event, participant]
       properties:
         status: { type: string, const: ready }
+        competition: { type: string }
         event: { type: string }
-        discipline: { type: string }
         participant: { $ref: '#/components/schemas/Participant' }
         distanceCm:
           type: integer
-          description: The distance to validate in centimetres, only in a discipline that measures a distance
+          description: The distance to validate in centimetres, only in an event that measures a distance
 
     RunRunning:
       type: object
       description: The run started, waiting for a finish crossing
-      required: [status, event, discipline, participant, startedAt]
+      required: [status, competition, event, participant, startedAt]
       properties:
         status: { type: string, const: running }
+        competition: { type: string }
         event: { type: string }
-        discipline: { type: string }
         participant: { $ref: '#/components/schemas/Participant' }
         startedAt: { type: string, format: date-time, description: Instant of the start crossing }
 
@@ -1780,7 +1780,7 @@ components:
           type: boolean
           description: |
             Whether it is a manual line, listed after the lines of config.yaml on every computer: a line of the
-            disciplines timed by hand, started and finished with the space bar of the race page (see
+            events timed by hand, started and finished with the space bar of the race page (see
             `POST /lines/{line}/key`), and of those that measure a distance. Each tab of the race page uses its own,
             "Manuel", then "Manuel 2" up to "Manuel 9": "Manuel" is always listed, the others once a run used them
         run: { $ref: '#/components/schemas/RunState' }
@@ -1788,10 +1788,10 @@ components:
           description: The last run ended on the line, shown until the next participant is ready on it. null for none
           oneOf:
             - type: object
-              required: [event, discipline, result, endedAt]
+              required: [competition, event, result, endedAt]
               properties:
+                competition: { type: string }
                 event: { type: string }
-                discipline: { type: string }
                 result: { $ref: '#/components/schemas/RunResult' }
                 endedAt: { type: string, format: date-time }
             - type: 'null'
@@ -1803,13 +1803,13 @@ components:
       properties:
         viewing:
           type: array
-          description: Event, discipline and line open on its race pages, with the participant selected there
+          description: Competition, event and line open on its race pages, with the participant selected there
           items:
             type: object
-            required: [event, discipline, line, participant]
+            required: [competition, event, line, participant]
             properties:
+              competition: { type: string }
               event: { type: string }
-              discipline: { type: string }
               line: { type: [string, 'null'], description: The line the race page times on }
               participant:
                 description: Selected on the race page, not ready yet. null for none
@@ -1909,7 +1909,7 @@ components:
         adminPassword:
           type: string
           minLength: 1
-          description: Hides the administration pages and the discipline settings until it is typed
+          description: Hides the administration pages and the event settings until it is typed
         discoveryFilter:
           type: object
           required: [usagePage, usage]
@@ -2090,10 +2090,10 @@ components:
           type: array
           items:
             type: object
-            required: [event, discipline, digest]
+            required: [competition, event, digest]
             properties:
+              competition: { type: string }
               event: { type: string }
-              discipline: { type: string }
               digest: { type: string, description: 'SHA-256 of its lines in a fixed order, hex' }
 
     ResultRow:

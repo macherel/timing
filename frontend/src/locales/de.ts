@@ -21,12 +21,12 @@ const de: Messages = {
   pages: {
     choice: 'Wettkämpfe',
     race: 'Rennen',
-    disciplineConfig: 'Disziplin-Einstellungen',
+    eventConfig: 'Disziplin-Einstellungen',
     live: 'Live',
     diagnostics: 'Diagnose',
     config: 'Konfiguration',
-    disciplineTypes: 'Disziplintypen',
-    disciplineType: 'Disziplintyp',
+    eventTypes: 'Disziplintypen',
+    eventType: 'Disziplintyp',
   },
 
   nav: {
@@ -68,20 +68,20 @@ const de: Messages = {
   },
 
   switcher: {
-    chooseEvent: 'Wettkampf auswählen',
-    chooseDisciplineOf: '{event} · Disziplin auswählen',
+    chooseCompetition: 'Wettkampf auswählen',
+    chooseEventOf: '{competition} · Disziplin auswählen',
     buttonTitle: 'Wettkampf, Disziplin und ihre Einstellungen',
     panelLabel: 'Wettkampf und Disziplin',
-    noEvent: 'Noch kein Wettkampf im Arbeitsverzeichnis.',
-    event: 'Wettkampf',
-    discipline: 'Disziplin',
-    chooseDiscipline: 'Disziplin auswählen',
-    noDiscipline: 'Keine Disziplin in diesem Wettkampf',
+    noCompetition: 'Noch kein Wettkampf im Arbeitsverzeichnis.',
+    competition: 'Wettkampf',
+    event: 'Disziplin',
+    chooseEvent: 'Disziplin auswählen',
+    noEvent: 'Keine Disziplin in diesem Wettkampf',
     closeSettings: 'Disziplin-Einstellungen schließen',
     settingsTitle: 'Versuche, Zeiten, Zeitraum und Zugang dieser Disziplin',
     reload: '↻ Listen neu laden',
     reloadTitle: 'Ordner und CSV-Dateien erneut lesen',
-    settingsOf: 'Einstellungen von {event} · {discipline}',
+    settingsOf: 'Einstellungen von {competition} · {event}',
     loadError: 'Die Wettkämpfe können nicht geladen werden: {error}',
   },
 
@@ -174,7 +174,7 @@ const de: Messages = {
       headerHint: 'Der Export beginnt mit einer Zeile der Spaltentitel. Das Importformat der UDA hat keine.',
       columns: 'Spalten',
       columnsHint:
-        'Jede Spalte hat einen Wert für jeden Teilnehmer und, mit der Kopfzeile, einen Titel: Text mit Ausdrücken in geschweiften Klammern (siehe die Syntax unten). Titel können event, discipline, measure und count verwenden.',
+        'Jede Spalte hat einen Wert für jeden Teilnehmer und, mit der Kopfzeile, einen Titel: Text mit Ausdrücken in geschweiften Klammern (siehe die Syntax unten). Titel können competition, event, measure und count verwenden.',
       columnTitle: 'Titel',
       columnValue: 'Wert',
       noTitle: 'Ohne Titel',
@@ -239,30 +239,30 @@ const de: Messages = {
         timeMs: 'Die ganze Zeit in Millisekunden',
         distance: 'Beste Weite in Zentimetern (0 außer bei OK)',
         count: 'Anzahl der Teilnehmer im Export',
-        event: 'Name des Wettkampfs',
-        discipline: 'Name der Disziplin',
+        competition: 'Name des Wettkampfs',
+        event: 'Name der Disziplin',
       },
     },
   },
 
   choice: {
-    newEvent: '+ Neuer Wettkampf',
-    newDiscipline: '+ Neue Disziplin',
-    eventName: 'Name des neuen Wettkampfs',
-    disciplineName: 'Name der neuen Disziplin von {event}',
+    newCompetition: '+ Neuer Wettkampf',
+    newEvent: '+ Neue Disziplin',
+    competitionName: 'Name des neuen Wettkampfs',
+    eventName: 'Name der neuen Disziplin von {competition}',
     type: 'Typ der neuen Disziplin',
     noType: 'Kein Disziplintyp (Standardeinstellungen)',
     create: 'Anlegen',
     createError: 'Anlegen nicht möglich: {error}',
-    disciplines: 'keine Disziplin | 1 Disziplin | {n} Disziplinen',
+    events: 'keine Disziplin | 1 Disziplin | {n} Disziplinen',
     title: 'Wähle den Wettkampf und die Disziplin zum Zeiten',
     titleLive: 'Wähle den Wettkampf und die Disziplin für die Live-Anzeige',
-    noEvent:
+    noCompetition:
       'Noch kein Wettkampf. Lege in {dir} einen Ordner pro Wettkampf an, darin einen Unterordner pro Disziplin, und lege die CSV-Dateien der Teilnehmer hinein:',
-    noEventThen: 'Klicke dann auf {button}.',
+    noCompetitionThen: 'Klicke dann auf {button}.',
   },
 
-  disciplineConfig: {
+  eventConfig: {
     tabsLabel: 'Teile der Disziplin-Einstellungen',
     tabs: {
       settings: 'Grundeinstellungen',
@@ -273,7 +273,7 @@ const de: Messages = {
     },
   },
 
-  disciplineTypes: {
+  eventTypes: {
     intro: 'Ein Disziplintyp hält Einstellungen bereit (außer Zeitraum und Zugang, die zu jedem Wettkampf gehören), um sie einer Disziplin bei ihrer Erstellung oder in ihren Einstellungen zu geben. Die Disziplin erhält eine Kopie: Eine spätere Änderung des Typs ändert sie nicht.',
     none: 'Noch kein Disziplintyp.',
     new: '+ Neuer Disziplintyp',
@@ -293,7 +293,7 @@ const de: Messages = {
     applied: 'Einstellungen des Disziplintyps {type} übernommen (außer Zeitraum und Zugang): speichern, um sie zu behalten.',
     copyFrom: 'Von den Einstellungen einer Disziplin ausgehen',
     copyPrompt: 'Disziplin wählen…',
-    copied: 'Einstellungen von {event} · {discipline} übernommen (außer Zeitraum und Zugang): speichern, um sie zu behalten.',
+    copied: 'Einstellungen von {competition} · {event} übernommen (außer Zeitraum und Zugang): speichern, um sie zu behalten.',
     attempts: '{n} Versuch | {n} Versuche',
     unlimitedAttempts: 'unbegrenzte Versuche',
     attemptsPerDistance: '{n} Versuch pro Distanz | {n} Versuche pro Distanz',
@@ -382,18 +382,18 @@ const de: Messages = {
       '{bib} {name} disqualifizieren? Der Lauf endet sofort und wird als disqualifiziert (DQ) gespeichert.',
     confirmInvalidate:
       'Diesen Lauf von {bib} {name} für ungültig erklären? Der Lauf endet sofort und wird als ungültig gespeichert (keine Disqualifikation).',
-    chooseDisciplineOf: 'Wähle eine Disziplin von {event}, um Läufe zu zeiten.',
-    chooseEventAndDiscipline: 'Wähle einen Wettkampf und eine Disziplin, um Läufe zu zeiten.',
+    chooseEventOf: 'Wähle eine Disziplin von {competition}, um Läufe zu zeiten.',
+    chooseCompetitionAndEvent: 'Wähle einen Wettkampf und eine Disziplin, um Läufe zu zeiten.',
     participant: 'Teilnehmer',
     remaining: '({remaining} übrig / {total})',
     count: '({total})',
     forcedOpen:
-      '{event} / {discipline} ist geöffnet, obwohl {reason}: der Zugang ist in den Einstellungen der Disziplin (Menü des Titels) dauerhaft geöffnet.',
+      '{competition} / {event} ist geöffnet, obwohl {reason}: der Zugang ist in den Einstellungen der Disziplin (Menü des Titels) dauerhaft geöffnet.',
     closed:
-      '{event} / {discipline} ist geschlossen, weil {reason}. Läufe und Ergebnisänderungen sind deaktiviert (siehe Einstellungen der Disziplin im Menü des Titels).',
+      '{competition} / {event} ist geschlossen, weil {reason}. Läufe und Ergebnisänderungen sind deaktiviert (siehe Einstellungen der Disziplin im Menü des Titels).',
     noParticipant:
-      'Keine Teilnehmer in {event} / {discipline}: lege CSV-Dateien mit Zeilen im Format {format} in ihren Ordner.',
-    problems: '{n} Problem in den Dateien von {discipline} | {n} Probleme in den Dateien von {discipline}',
+      'Keine Teilnehmer in {competition} / {event}: lege CSV-Dateien mit Zeilen im Format {format} in ihren Ordner.',
+    problems: '{n} Problem in den Dateien von {event} | {n} Probleme in den Dateien von {event}',
     noLine: 'Auf diesem Computer ist keine Bahn konfiguriert: füge auf der Seite {config} eine hinzu, um zu zeitmessen.',
     lineNotReady: 'Kein neuer Start auf dieser Bahn: das Gerät von Start oder Ziel ist nicht angeschlossen oder wird nicht abgehört (siehe Seite Konfiguration). Ihre Ergebnisse können weiterhin geändert werden.',
     noReadyLine: 'Keine Bahn ist bereit: die Geräte von Start und Ziel müssen angeschlossen sein. Ihr Zustand steht auf der Seite {config}.',
@@ -453,8 +453,8 @@ const de: Messages = {
     closedTitle: 'Geschlossen, weil {reason}',
     noAttemptLeft: 'Kein Versuch mehr übrig',
     ready: 'Startbereit',
-    otherWaiting: '{bib} {name} ({event} / {discipline}) wartet auf den Start.',
-    otherRunning: '{bib} {name} ({event} / {discipline}) ist unterwegs.',
+    otherWaiting: '{bib} {name} ({competition} / {event}) wartet auf den Start.',
+    otherRunning: '{bib} {name} ({competition} / {event}) ist unterwegs.',
     results: 'Ergebnisse',
     run: 'Lauf',
     time: 'Zeit',
@@ -505,7 +505,7 @@ const de: Messages = {
     best: 'Beste: {time} (Platz {rank})',
     choose: 'Wähle den anzuzeigenden Wettkampf und die Disziplin.',
     onTrack: 'Auf der Strecke',
-    nobody: 'Kein Computer zeigt {event} · {discipline} auf seiner Rennseite.',
+    nobody: 'Kein Computer zeigt {competition} · {event} auf seiner Rennseite.',
     nextUp: 'Als Nächstes',
     ready: 'Bereit',
     waiting: 'Wartet',

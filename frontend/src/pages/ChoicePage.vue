@@ -5,46 +5,46 @@ import { useI18n } from 'vue-i18n';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import NewNameForm from '../components/choice/NewNameForm.vue';
 import { adminLocked } from '../adminLock';
-import { loadDisciplineTypes } from '../disciplineTypes';
-import { disciplineRoute, events, eventsError, eventsLoaded, lastSelection, listTarget, loadEvents, workDir } from '../selection';
+import { loadEventTypes } from '../eventTypes';
+import { eventRoute, competitions, competitionsError, competitionsLoaded, lastSelection, listTarget, loadCompetitions, workDir } from '../selection';
 
 /**
- * The home page: every event of the working directory, as an accordion of its disciplines. A click opens the race page
+ * The home page: every competition of the working directory, as an accordion of its events. A click opens the race page
  * on it, or the live page (?open=live, set by the race / live switch of the navigation bar). Unless the administration
- * is locked, new events and disciplines can be created here.
+ * is locked, new competitions and events can be created here.
  */
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 
-// The race or live page, to open on the discipline chosen
+// The race or live page, to open on the event chosen
 const target = computed(() => listTarget(route));
 
-// Accordion: one event open at a time, at first the one in the URL or of the last choice, or the only one
-const asked = route.query.event;
-const openEvent = ref(typeof asked === 'string' && asked ? asked : (lastSelection()?.event ?? ''));
-const isOpen = (event: string) => openEvent.value === event || events.value.length === 1;
-const toggle = (event: string) => (openEvent.value = openEvent.value === event ? '' : event);
-const panelId = (index: number) => `event-panel-${index}`;
+// Accordion: one competition open at a time, at first the one in the URL or of the last choice, or the only one
+const asked = route.query.competition;
+const openCompetition = ref(typeof asked === 'string' && asked ? asked : (lastSelection()?.competition ?? ''));
+const isOpen = (competition: string) => openCompetition.value === competition || competitions.value.length === 1;
+const toggle = (competition: string) => (openCompetition.value = openCompetition.value === competition ? '' : competition);
+const panelId = (index: number) => `competition-panel-${index}`;
 const refreshing = ref(false);
 
-function open(event: string, discipline: string, replace = false): void {
-  const location = disciplineRoute(target.value, event, discipline);
+function open(competition: string, event: string, replace = false): void {
+  const location = eventRoute(target.value, competition, event);
   if (replace) router.replace(location);
   else router.push(location);
 }
 
-// Set once an event or discipline is created here: the list stays, to go on adding
+// Set once a competition or event is created here: the list stays, to go on adding
 const creating = ref(false);
-// The event just created: its "+ New discipline" opens at once
-const newEvent = ref('');
+// The competition just created: its "+ New event" opens at once
+const newCompetition = ref('');
 
-// A single event and discipline need no click
+// A single competition and event need no click
 watch(
-  events,
+  competitions,
   (list) => {
     if (creating.value) return;
-    if (list.length === 1 && list[0].disciplines.length === 1) open(list[0].name, list[0].disciplines[0], true);
+    if (list.length === 1 && list[0].events.length === 1) open(list[0].name, list[0].events[0], true);
   },
   { immediate: true },
 );
@@ -60,34 +60,34 @@ async function post(path: string, name: string, type: string | null = null): Pro
     });
     const body = await response.json().catch(() => null);
     if (!response.ok) return t('choice.createError', { error: body?.problems?.join(' ') ?? `HTTP ${response.status}` });
-    await loadEvents();
+    await loadCompetitions();
     return null;
   } catch (e) {
     return t('choice.createError', { error: e instanceof Error ? e.message : String(e) });
   }
 }
 
-async function createEvent(name: string): Promise<string | null> {
-  const error = await post('/api/events', name);
+async function createCompetition(name: string): Promise<string | null> {
+  const error = await post('/api/competitions', name);
   if (error === null) {
-    const created = events.value.find((event) => event.name.toLowerCase() === name.toLowerCase())?.name ?? name;
-    openEvent.value = created;
-    newEvent.value = created;
+    const created = competitions.value.find((competition) => competition.name.toLowerCase() === name.toLowerCase())?.name ?? name;
+    openCompetition.value = created;
+    newCompetition.value = created;
   }
   return error;
 }
 
-const createDiscipline = (event: string) => (name: string, type: string | null) =>
-  post(`/api/events/${encodeURIComponent(event)}/disciplines`, name, type);
+const createEvent = (competition: string) => (name: string, type: string | null) =>
+  post(`/api/competitions/${encodeURIComponent(competition)}/events`, name, type);
 
-// The types of discipline a new discipline can take the settings of, loaded while the administration is unlocked
+// The types of event a new event can take the settings of, loaded while the administration is unlocked
 const typeChoices = ref<string[]>([]);
 watch(
   adminLocked,
   async (locked) => {
     if (locked) return;
     try {
-      typeChoices.value = (await loadDisciplineTypes()).types.map((type) => type.name);
+      typeChoices.value = (await loadEventTypes()).types.map((type) => type.name);
     } catch {
       typeChoices.value = [];
     }
@@ -97,23 +97,23 @@ watch(
 
 async function reload(): Promise<void> {
   refreshing.value = true;
-  await loadEvents();
+  await loadCompetitions();
   refreshing.value = false;
 }
 
 // Folders added on another computer appear without a reload
 useRaceSocket({
   onMessage: (message) => {
-    if (message.type === 'SYNC_UPDATE' || message.type === 'EVENTS_UPDATE') loadEvents();
+    if (message.type === 'SYNC_UPDATE' || message.type === 'COMPETITIONS_UPDATE') loadCompetitions();
   },
 });
 
-loadEvents();
+loadCompetitions();
 </script>
 
 <template>
   <main class="page choice">
-    <p v-if="eventsError" class="alert error">{{ eventsError }}</p>
+    <p v-if="competitionsError" class="alert error">{{ competitionsError }}</p>
 
     <div class="heading">
       <h2>{{ $t(target === 'live' ? 'choice.titleLive' : 'choice.title') }}</h2>
@@ -122,70 +122,70 @@ loadEvents();
       </button>
     </div>
 
-    <p v-if="!eventsLoaded" class="muted">{{ $t('common.loading') }}</p>
+    <p v-if="!competitionsLoaded" class="muted">{{ $t('common.loading') }}</p>
 
-    <div v-else-if="events.length === 0 && !eventsError" class="alert hint">
-      <i18n-t keypath="choice.noEvent" tag="p">
+    <div v-else-if="competitions.length === 0 && !competitionsError" class="alert hint">
+      <i18n-t keypath="choice.noCompetition" tag="p">
         <template #dir><code>{{ workDir }}</code></template>
       </i18n-t>
       <pre class="tree">CFM26/
   100m/
     femmes.csv     bib;name
     hommes.csv     1;Hugo Guérin</pre>
-      <i18n-t keypath="choice.noEventThen" tag="p">
+      <i18n-t keypath="choice.noCompetitionThen" tag="p">
         <template #button><em>{{ $t('switcher.reload') }}</em></template>
       </i18n-t>
     </div>
 
     <div v-else class="accordion">
-      <section v-for="(event, index) in events" :key="event.name" class="event" :class="{ open: isOpen(event.name) }">
+      <section v-for="(competition, index) in competitions" :key="competition.name" class="competition" :class="{ open: isOpen(competition.name) }">
         <h3>
           <button
             type="button"
-            class="event-header"
-            :aria-expanded="isOpen(event.name)"
+            class="competition-header"
+            :aria-expanded="isOpen(competition.name)"
             :aria-controls="panelId(index)"
-            @click="toggle(event.name)"
+            @click="toggle(competition.name)"
           >
             <span class="chevron" aria-hidden="true">▸</span>
-            <span class="event-name">{{ event.name }}</span>
-            <span class="muted count">{{ $t('choice.disciplines', event.disciplines.length) }}</span>
+            <span class="competition-name">{{ competition.name }}</span>
+            <span class="muted count">{{ $t('choice.events', competition.events.length) }}</span>
           </button>
         </h3>
-        <div v-show="isOpen(event.name)" :id="panelId(index)" role="region" :aria-label="event.name" class="panel">
-          <p v-if="event.disciplines.length === 0" class="muted small">{{ $t('switcher.noDiscipline') }}</p>
-          <div v-else class="disciplines">
+        <div v-show="isOpen(competition.name)" :id="panelId(index)" role="region" :aria-label="competition.name" class="panel">
+          <p v-if="competition.events.length === 0" class="muted small">{{ $t('switcher.noEvent') }}</p>
+          <div v-else class="events">
             <button
-              v-for="discipline in event.disciplines"
-              :key="discipline"
+              v-for="event in competition.events"
+              :key="event"
               type="button"
-              class="discipline"
-              @click="open(event.name, discipline)"
+              class="event"
+              @click="open(competition.name, event)"
             >
-              {{ discipline }}
+              {{ event }}
             </button>
           </div>
           <NewNameForm
             v-if="!adminLocked"
-            class="new-discipline"
-            :label="$t('choice.newDiscipline')"
-            :field-label="$t('choice.disciplineName', { event: event.name })"
-            :create="createDiscipline(event.name)"
+            class="new-event"
+            :label="$t('choice.newEvent')"
+            :field-label="$t('choice.eventName', { competition: competition.name })"
+            :create="createEvent(competition.name)"
             :choices="typeChoices"
             :choice-label="$t('choice.type')"
             :no-choice="$t('choice.noType')"
-            :initially-open="newEvent === event.name"
+            :initially-open="newCompetition === competition.name"
           />
         </div>
       </section>
     </div>
 
     <NewNameForm
-      v-if="eventsLoaded && !adminLocked"
-      class="new-event"
-      :label="$t('choice.newEvent')"
-      :field-label="$t('choice.eventName')"
-      :create="createEvent"
+      v-if="competitionsLoaded && !adminLocked"
+      class="new-competition"
+      :label="$t('choice.newCompetition')"
+      :field-label="$t('choice.competitionName')"
+      :create="createCompetition"
     />
   </main>
 </template>
@@ -206,20 +206,20 @@ loadEvents();
 .heading button {
   margin: 0;
 }
-/* One fold per event, its disciplines as large buttons, easy to hit on a touch screen */
+/* One fold per competition, its events as large buttons, easy to hit on a touch screen */
 .accordion {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   overflow: hidden;
 }
-.event + .event {
+.competition + .competition {
   border-top: 1px solid var(--border);
 }
-.event h3 {
+.competition h3 {
   margin: 0;
 }
-.event-header {
+.competition-header {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -234,12 +234,12 @@ loadEvents();
   font-weight: 600;
   text-align: left;
 }
-.event-header:hover,
-.event-header:focus-visible {
+.competition-header:hover,
+.competition-header:focus-visible {
   background: var(--accent-bg);
   outline: none;
 }
-.event-name {
+.competition-name {
   flex: 1;
 }
 .count {
@@ -251,18 +251,18 @@ loadEvents();
   color: var(--text-muted);
   transition: transform 0.15s;
 }
-.event.open .chevron {
+.competition.open .chevron {
   transform: rotate(90deg);
 }
 .panel {
   padding: 4px 16px 16px 40px;
 }
-.disciplines {
+.events {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.discipline {
+.event {
   margin: 0;
   min-width: 96px;
   padding: 10px 16px;
@@ -272,19 +272,19 @@ loadEvents();
   color: var(--text-h);
   border: 1px solid var(--border);
 }
-.discipline:hover,
-.discipline:focus-visible {
+.event:hover,
+.event:focus-visible {
   border-color: var(--accent);
   background: var(--accent-bg);
 }
 .small {
   font-size: 0.85em;
 }
-/* Administration: the forms to create a discipline (in its event) and an event (below the list) */
-.new-discipline {
+/* Administration: the forms to create an event (in its competition) and a competition (below the list) */
+.new-event {
   margin-top: 12px;
 }
-.new-event {
+.new-competition {
   margin-top: 12px;
 }
 .tree {
