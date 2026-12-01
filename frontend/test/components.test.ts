@@ -139,8 +139,8 @@ describe('RunPanel', () => {
       run: { status: 'running', competition: 'CFM26', event: '100m', participant: HUGO, startedAt: new Date().toISOString() },
     });
     expect(running.find('[role="timer"]').exists()).toBe(true);
-    expect(actions(running).map((button) => button.text())).toEqual(['Invalidate', 'Disqualify']);
-    for (const [label, action] of [['Invalidate', 'invalidate'], ['Disqualify', 'disqualify']]) {
+    expect(actions(running).map((button) => button.text())).toEqual(['Invalidate', 'Failed']);
+    for (const [label, action] of [['Invalidate', 'invalidate'], ['Failed', 'disqualify']]) {
       await running.findAll('button').find((button) => button.text() === label)!.trigger('click');
       expect(running.emitted(action), action).toHaveLength(1);
     }
@@ -206,8 +206,8 @@ describe('RunPanel', () => {
 
     const ready = mountPanel({ measure: 'distance', line: 'Manuel', run: { status: 'ready', competition: 'CFM26', event: 'jump', participant: HUGO, distanceCm: 345 } });
     expect(ready.find('[data-testid="distance-to-validate"]').text()).toBe('345 cm');
-    expect(actions(ready).map((button) => button.text())).toEqual(['Validate', 'Invalidate', 'Disqualify']);
-    for (const [label, action] of [['Validate', 'validate'], ['Invalidate', 'invalidate'], ['Disqualify', 'disqualify']]) {
+    expect(actions(ready).map((button) => button.text())).toEqual(['Validate', 'Invalidate', 'Failed']);
+    for (const [label, action] of [['Validate', 'validate'], ['Invalidate', 'invalidate'], ['Failed', 'disqualify']]) {
       await ready.findAll('button').find((button) => button.text() === label)!.trigger('click');
       expect(ready.emitted(action), action).toHaveLength(1);
     }
@@ -399,7 +399,7 @@ describe('RecentRuns', () => {
     const rows = wrapper.findAll('tbody tr').map((row) => row.findAll('td').map((cell) => cell.text()));
     expect(rows.map((cells) => [cells[0], cells[1], cells[2], cells[4]])).toEqual([
       ['12', 'Léa Martin', '11.00', 'OK'],
-      ['7', 'Hugo Guérin', '—', 'DQ'],
+      ['7', 'Hugo Guérin', '—', 'Failed'],
     ]);
     expect(wrapper.find('h3').text()).toBe('Last 3 runs of the line');
   });

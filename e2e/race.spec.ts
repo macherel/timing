@@ -80,7 +80,7 @@ test('disqualifies a running participant, then turns the run into an invalid one
   await startRun(page, request);
 
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Disqualify' }).click();
+  await page.getByRole('button', { name: 'Failed', exact: true }).click();
 
   const status = page.getByRole('combobox', { name: 'Status of run 1' });
   await expect(status).toHaveValue('dq');
@@ -292,7 +292,7 @@ test('measures a distance typed by the operator, then validated or not, on the m
   // A longer distance, not valid: saved with its distance, struck through
   await page.getByTestId('distance-input').fill('410');
   await page.getByRole('button', { name: 'Ready', exact: true }).click();
-  await page.getByRole('button', { name: 'Disqualify' }).click();
+  await page.getByRole('button', { name: 'Failed', exact: true }).click();
   await expect(rows).toHaveCount(2);
   // The latest first
   await expect(rows.first().locator('td s')).toHaveText('410 cm');
