@@ -61,6 +61,9 @@ test('adds, changes and removes participants by hand, keeping the results', asyn
   await expect(row(/Hugo Guérin/).getByRole('button', { name: 'Remove' })).toBeDisabled();
   await row(/Hugo Guérin/).getByRole('button', { name: 'Edit' }).click();
   await expect(list.getByLabel('Bib', { exact: true })).toBeDisabled();
+  // The categories already given are offered
+  await expect(list.getByLabel('Open category', { exact: true })).toHaveAttribute('list', 'participant-categories');
+  await expect(list.locator('#participant-categories option')).toHaveAttribute('value', 'Junior F');
   await list.getByLabel('Name', { exact: true }).fill('Hugo Guérin-Roy');
   await list.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toHaveText('7 Hugo Guérin-Roy saved.');

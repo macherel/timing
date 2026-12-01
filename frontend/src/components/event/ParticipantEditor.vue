@@ -38,6 +38,12 @@ const error = ref<string | null>(null);
 const root = ref<HTMLElement | null>(null);
 
 const participants = computed(() => searchParticipants(props.list?.participants ?? [], query.value, Infinity));
+// The categories already given, offered when a participant is added or changed (another one can still be typed)
+const categories = computed(() =>
+  [...new Set((props.list?.participants ?? []).map((p) => p.category.trim()).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
+  ),
+);
 // An event without file gets one with a name column at the first participant added
 const nameFieldsOf = (file: string): NameField[] => files.value.find((candidate) => candidate.name === file)?.nameFields ?? ['name'];
 const draftFields = computed(() => nameFieldsOf(draft.value.file));
@@ -129,6 +135,9 @@ async function remove(participant: EditableParticipant): Promise<void> {
 
     <!-- The inputs of the row being edited belong to this form, so Enter saves -->
     <form id="participant-form" @submit.prevent="save" />
+    <datalist id="participant-categories">
+      <option v-for="category in categories" :key="category" :value="category" />
+    </datalist>
 
     <table v-if="participants.length > 0 || editing === 'new'" class="participants" @keydown.esc="stopEditing">
       <thead>
@@ -189,7 +198,7 @@ async function remove(participant: EditableParticipant): Promise<void> {
               </div>
             </td>
             <td>
-              <input v-model="draft.category" type="text" form="participant-form" :aria-label="$t('participantEditor.category')" />
+              <input v-model="draft.category" type="text" form="participant-form" list="participant-categories" autocomplete="off" :aria-label="$t('participantEditor.category')" />
             </td>
             <td v-if="files.length > 1" class="muted mono">{{ draft.file }}</td>
             <td class="actions">
@@ -225,7 +234,7 @@ async function remove(participant: EditableParticipant): Promise<void> {
             </div>
           </td>
           <td>
-            <input v-model="draft.category" type="text" form="participant-form" :aria-label="$t('participantEditor.category')" />
+            <input v-model="draft.category" type="text" form="participant-form" list="participant-categories" autocomplete="off" :aria-label="$t('participantEditor.category')" />
           </td>
           <td v-if="files.length > 1">
             <select v-model="draft.file" form="participant-form" :aria-label="$t('participantEditor.file')">
