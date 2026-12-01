@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rankingRows } from '../race/rankingRows';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type {
@@ -46,6 +47,8 @@ const bestSetting = ref<EventSettings['best']>('shortest');
 const best = computed(() => bestRule({ measure: measure.value, best: bestSetting.value }));
 // Unit of the times (or distances): they are shown with as many decimals
 const precision = ref<EventSettings['precision']>('hundredth');
+// How many participants the ranking shows, the best first
+const rankingRowsSetting = ref(5);
 const showValue = (value: number) => formatValue(value, measure.value, precision.value);
 const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const error = ref<string | null>(null);
@@ -162,6 +165,16 @@ const ranking = computed(() => {
   );
 });
 const bestOf = computed(() => new Map(ranking.value.map((entry) => [entry.bib, entry.best])));
+// The rows shown: the first participants, and those who just ran below them with the participants before and after
+// them; null: an ellipsis for the participants left out
+const rankingShown = computed(() =>
+  rankingRows(
+    ranking.value.length,
+    rankingRowsSetting.value,
+    ranking.value.flatMap((entry, index) => (recentRuns.value.has(entry.bib) ? [index] : [])),
+  ),
+);
+const rankingColumns = computed(() => (hasCategories.value ? 6 : 5));
 
 /** The best time so far of a participant on track, e.g. "Best: 2.378 (3rd)". */
 function bestText(bib: string): string {
@@ -201,6 +214,7 @@ async function loadResults(): Promise<void> {
     measure.value = 'time';
     bestSetting.value = 'shortest';
     precision.value = 'hundredth';
+    rankingRowsSetting.value = 5;
     return;
   }
   try {
@@ -216,6 +230,7 @@ async function loadResults(): Promise<void> {
     measure.value = participantsBody.settings?.measure ?? 'time';
     bestSetting.value = participantsBody.settings?.best ?? 'shortest';
     precision.value = participantsBody.settings?.precision ?? 'hundredth';
+    rankingRowsSetting.value = participantsBody.settings?.rankingRows ?? 5;
     error.value = null;
   } catch (e) {
     if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: e instanceof Error ? e.message : String(e) });
@@ -231,6 +246,7 @@ function onMessage(message: ServerMessage): void {
     measure.value = message.settings.measure ?? 'time';
     bestSetting.value = message.settings.best;
     precision.value = message.settings.precision;
+    rankingRowsSetting.value = message.settings.rankingRows ?? 5;
     // The times depend on the precision and rounding
     loadResults();
   } else if (
@@ -315,14 +331,19 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(entry, index) in ranking" :key="entry.bib" :class="{ recent: recentRuns.has(entry.bib), 'no-time': entry.best === null }">
-              <td class="rank">{{ rankOf(index) ?? '–' }}</td>
-              <td class="mono">{{ entry.bib }}</td>
-              <td class="name">{{ entry.name }}</td>
-              <td v-if="hasCategories" class="muted">{{ categoryOf.get(entry.bib) ?? '' }}</td>
-              <td class="time mono">{{ entry.best === null ? '—' : showValue(entry.best) }}</td>
-              <td class="runs muted">{{ entry.runs }}</td>
-            </tr>
+            <template v-for="(index, row) in rankingShown" :key="index === null ? `gap-${row}` : ranking[index].bib">
+              <tr v-if="index === null" class="gap" :aria-label="$t('live.othersLeftOut')">
+                <td :colspan="rankingColumns">…</td>
+              </tr>
+              <tr v-else :class="{ recent: recentRuns.has(ranking[index].bib), 'no-time': ranking[index].best === null }">
+                <td class="rank">{{ rankOf(index) ?? '–' }}</td>
+                <td class="mono">{{ ranking[index].bib }}</td>
+                <td class="name">{{ ranking[index].name }}</td>
+                <td v-if="hasCategories" class="muted">{{ categoryOf.get(ranking[index].bib) ?? '' }}</td>
+                <td class="time mono">{{ ranking[index].best === null ? '—' : showValue(ranking[index].best!) }}</td>
+                <td class="runs muted">{{ ranking[index].runs }}</td>
+              </tr>
+            </template>
           </tbody>
         </table>
       </section>
@@ -439,6 +460,11 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 .runs {
   text-align: right;
   width: 4em;
+}
+tr.gap td {
+  text-align: center;
+  color: var(--text-muted);
+  line-height: 1;
 }
 tr.recent {
   background: var(--accent-bg);

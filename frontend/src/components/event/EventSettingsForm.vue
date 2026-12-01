@@ -111,6 +111,7 @@ const precisionInput = ref<EventSettings['precision']>('hundredth');
 const roundingInput = ref<EventSettings['rounding']>('up');
 const recentRunsInput = ref<string | number>(3);
 const resultRowsInput = ref<string | number>(5);
+const rankingRowsInput = ref<string | number>(5);
 const triggerInput = ref<EventSettings['trigger']>('gates');
 // The UDA export: its columns (those of the UDA format until changed), the separator and the order
 const udaHeaderInput = ref(false);
@@ -240,6 +241,7 @@ const fields = () =>
     roundingInput.value,
     String(recentRunsInput.value ?? '').trim(),
     String(resultRowsInput.value ?? '').trim(),
+    String(rankingRowsInput.value ?? '').trim(),
     triggerInput.value,
     triggerKeyInput.value,
     udaHeaderInput.value,
@@ -310,6 +312,7 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   roundingInput.value = settings.rounding;
   recentRunsInput.value = settings.recentRuns;
   resultRowsInput.value = settings.resultRows ?? 5;
+  rankingRowsInput.value = settings.rankingRows ?? 5;
   // Missing from a server of an older version: the gates, as without the setting
   triggerInput.value = settings.trigger ?? 'gates';
   triggerKeyInput.value = settings.triggerKey ?? 'Space';
@@ -415,6 +418,11 @@ async function save(): Promise<void> {
     error.value = t('settings.resultRowsInvalid');
     return;
   }
+  const rankingRows = Number(String(rankingRowsInput.value ?? '').trim() || 5);
+  if (!(Number.isInteger(rankingRows) && rankingRows >= 1)) {
+    error.value = t('settings.rankingRowsInvalid');
+    return;
+  }
   if (props.forType && !nameInput.value.trim()) {
     error.value = t('eventTypes.nameMissing');
     return;
@@ -444,6 +452,7 @@ async function save(): Promise<void> {
           rounding: roundingInput.value,
           recentRuns,
           resultRows,
+          rankingRows,
           trigger: triggerInput.value,
           triggerKey: triggerKeyInput.value,
           udaHeader: udaHeaderInput.value,
@@ -591,6 +600,11 @@ async function save(): Promise<void> {
           <input v-model="recentRunsInput" type="number" min="0" step="1" placeholder="3" class="attempts" data-testid="recent-runs-input" />
         </label>
         <p class="muted small">{{ $t('settings.recentRunsHint') }}</p>
+        <label class="field">
+          {{ $t('settings.rankingRows') }}
+          <input v-model="rankingRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="ranking-rows-input" />
+        </label>
+        <p class="muted small">{{ $t('settings.rankingRowsHint') }}</p>
       </div>
 
       <div v-if="!forType" v-show="section === 'lock'" data-section="lock">

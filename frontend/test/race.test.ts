@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatDistance, formatDuration, formatTime, formatValue, hexByte, parseInstant } from '../src/format';
 import { fromLocalInput, showDateTime, toLocalInput } from '../src/race/dateTime';
 import { normalize, searchParticipants } from '../src/race/participantSearch';
+import { rankingRows } from '../src/race/rankingRows';
 import { countsAsAttempt, eliminatedAt, failedAt, openDistance, recentRunsOf, sameRun } from '../src/race/results';
 import type { Participant, RunResult } from '../src/types';
 
@@ -172,5 +173,30 @@ describe('results', () => {
     expect(recentRunsOf(results, 'PC', 'Line 1', 3).map((r) => r.bib)).toEqual(['7', '6', '5']);
     expect(recentRunsOf(results, 'PC', 'Line 1', 10).map((r) => r.bib)).toEqual(['7', '6', '5', '1']);
     expect(recentRunsOf(results, 'PC', 'Line 1', 0)).toEqual([]);
+  });
+});
+
+describe('rankingRows', () => {
+  it('shows the first entries, and an ellipsis for the others', () => {
+    expect(rankingRows(3, 10, [])).toEqual([0, 1, 2]);
+    expect(rankingRows(10, 10, [])).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(rankingRows(12, 3, [])).toEqual([0, 1, 2, null]);
+    expect(rankingRows(0, 10, [5])).toEqual([]);
+  });
+
+  it('shows an entry just ranked below them, with the entries before and after it', () => {
+    expect(rankingRows(20, 3, [10])).toEqual([0, 1, 2, null, 9, 10, 11, null]);
+    // The last one: no entry after it, no ellipsis at the end
+    expect(rankingRows(20, 3, [19])).toEqual([0, 1, 2, null, 18, 19]);
+    // Right after the first ones, or one further: no ellipsis between them
+    expect(rankingRows(20, 3, [3])).toEqual([0, 1, 2, 3, 4, null]);
+    expect(rankingRows(20, 3, [4])).toEqual([0, 1, 2, 3, 4, 5, null]);
+    // Already among the first ones
+    expect(rankingRows(20, 3, [1])).toEqual([0, 1, 2, null]);
+  });
+
+  it('shows each entry just ranked, joining the neighbours they share', () => {
+    expect(rankingRows(30, 3, [20, 10])).toEqual([0, 1, 2, null, 9, 10, 11, null, 19, 20, 21, null]);
+    expect(rankingRows(30, 3, [10, 12])).toEqual([0, 1, 2, null, 9, 10, 11, 12, 13, null]);
   });
 });

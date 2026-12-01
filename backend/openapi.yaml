@@ -1619,7 +1619,7 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
@@ -1631,6 +1631,7 @@ components:
         rounding: { $ref: '#/components/schemas/EventSettings/properties/rounding' }
         recentRuns: { $ref: '#/components/schemas/EventSettings/properties/recentRuns' }
         resultRows: { $ref: '#/components/schemas/EventSettings/properties/resultRows' }
+        rankingRows: { $ref: '#/components/schemas/EventSettings/properties/rankingRows' }
         trigger: { $ref: '#/components/schemas/EventSettings/properties/trigger' }
         triggerKey: { $ref: '#/components/schemas/EventSettings/properties/triggerKey' }
         udaHeader: { $ref: '#/components/schemas/EventSettings/properties/udaHeader' }
@@ -1650,7 +1651,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         attempts:
@@ -1700,6 +1701,12 @@ components:
           description: |
             How many runs of a participant the race page shows at once, the latest first (the others by scrolling).
             5 when not set
+        rankingRows:
+          type: integer
+          minimum: 1
+          description: |
+            How many participants the ranking of the live page shows, the best first. A participant who just ran below
+            them is shown too, with the participants before and after them. 5 when not set
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }
         udaHeader:
@@ -1797,7 +1804,7 @@ components:
     EventSettingsInput:
       type: object
       description: |
-        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, gates for trigger, Space for triggerKey, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
+        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, 5 for rankingRows, gates for trigger, Space for triggerKey, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
         without an offset they are read in the server's time zone, and a date alone means the start of that day (start)
         or the next midnight (end). The start must be before the end.
       properties:
@@ -1814,6 +1821,7 @@ components:
         rounding: { $ref: '#/components/schemas/Rounding' }
         recentRuns: { type: integer, minimum: 0 }
         resultRows: { type: integer, minimum: 1 }
+        rankingRows: { type: integer, minimum: 1 }
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }
         udaHeader: { type: boolean }

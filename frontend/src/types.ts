@@ -402,6 +402,8 @@ export interface EventSettings {
   recentRuns: number;
   // How many runs of a participant the race page shows at once, the latest first (missing from an older server: 5)
   resultRows?: number;
+  // How many participants the ranking of the live page shows (missing from an older server: 5)
+  rankingRows?: number;
   // What starts and finishes the runs: the gates of the line chosen on the race page, or the space bar (keyboard:
   // timed by hand, on the manual line of the computer)
   trigger: 'gates' | 'keyboard';

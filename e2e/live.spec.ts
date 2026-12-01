@@ -85,6 +85,34 @@ test('ranks by best valid time, invalid runs left out and disqualified runs with
   await expect(live.getByRole('columnheader', { name: 'Open category' })).toHaveCount(0);
 });
 
+test('shows the first participants of the ranking, and one who just ran below them with their neighbours', async ({ page, request }) => {
+  // A slow race: the longest time wins, so the short simulated run does not change the best of the runner
+  const runners = [1, 2, 3, 4, 5, 6];
+  writeFiles({
+    'CFM26/100m/config.yaml': 'best: longest\nrankingRows: 2\n',
+    'CFM26/100m/men.csv': `bib;name\n${runners.map((bib) => `${bib};Runner ${bib}`).join('\n')}\n`,
+    'CFM26/100m/CFM26-100m-results.csv': [
+      RESULTS_HEADER,
+      ...runners.map((bib) => `${bib};Runner ${bib};2026-11-05T10:0${bib}:00Z;2026-11-05T10:0${bib}:${20 - bib}Z;OK;2026-11-05T10:0${bib}:30Z`),
+    ].join('\n'),
+  });
+  const { race, live } = await openPages(page);
+  const rows = live.locator('.ranking tbody tr');
+  // The bib of each row, … for an ellipsis
+  const bibs = () => rows.evaluateAll((trs) => trs.map((tr) => (tr.classList.contains('gap') ? '…' : tr.children[1].textContent!.trim())));
+  await expect(rows).toHaveCount(3);
+  expect(await bibs()).toEqual(['1', '2', '…']);
+
+  // Runner 5, 5th: shown below, between the 4th and the 6th
+  await pickParticipant(race, 'runner 5', '5 Runner 5');
+  await getReady(race);
+  await cross(request, 'start');
+  await cross(request, 'finish');
+  await expect(rows).toHaveCount(6);
+  expect(await bibs()).toEqual(['1', '2', '…', '4', '5', '6']);
+  await expect(live.locator('.ranking tr.recent')).toContainText('Runner 5');
+});
+
 test('shows the category column when a participant has one', async ({ page }) => {
   writeFiles({
     'CFM26/100m/men.csv': 'Dossard;Nom;Age Group\n7;Hugo Guérin;Sénior M\n',

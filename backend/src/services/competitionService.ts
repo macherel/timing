@@ -165,6 +165,9 @@ export interface EventSettings {
     recentRuns: number;
     // How many runs of a participant the race page shows at once, the latest first: the others by scrolling
     resultRows: number;
+    // How many participants the ranking of the live page shows, the best first (a participant who just ran below the
+    // others is shown too, with the participants before and after them)
+    rankingRows: number;
     // What starts and finishes the runs: the gates of the lines of config.yaml, or the space bar of the race page
     // (keyboard: timed by hand, on the manual line of each computer)
     trigger: Trigger;
@@ -213,6 +216,7 @@ export const DEFAULT_SETTINGS: EventSettings = {
     rounding: 'up',
     recentRuns: 3,
     resultRows: 5,
+    rankingRows: 5,
     trigger: 'gates',
     triggerKey: 'Space',
     udaHeader: false,
@@ -701,6 +705,9 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'resultRows') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.resultRows = value as number;
             else if (value !== null) problems.push(`${source}: resultRows must be a whole number from 1 (5 runs are shown at once)`);
+        } else if (key === 'rankingRows') {
+            if (Number.isInteger(value) && (value as number) >= 1) settings.rankingRows = value as number;
+            else if (value !== null) problems.push(`${source}: rankingRows must be a whole number from 1 (the first 5 participants are shown)`);
         } else if (key === 'udaHeader') {
             if (typeof value === 'boolean') settings.udaHeader = value;
             else if (value !== null) problems.push(`${source}: udaHeader must be true or false (no header line is written)`);
@@ -818,6 +825,7 @@ export function validateEventSettings(settings: any): string[] {
         rounding = DEFAULT_SETTINGS.rounding,
         recentRuns = DEFAULT_SETTINGS.recentRuns,
         resultRows = DEFAULT_SETTINGS.resultRows,
+        rankingRows = DEFAULT_SETTINGS.rankingRows,
         trigger = DEFAULT_SETTINGS.trigger,
         triggerKey = DEFAULT_SETTINGS.triggerKey,
         udaHeader = DEFAULT_SETTINGS.udaHeader,
@@ -849,6 +857,7 @@ export function validateEventSettings(settings: any): string[] {
     if (!ROUNDING_VALUES.includes(rounding)) problems.push('rounding must be truncate, nearest or up');
     if (!(Number.isInteger(recentRuns) && recentRuns >= 0)) problems.push('recentRuns must be a whole number from 0');
     if (!(Number.isInteger(resultRows) && resultRows >= 1)) problems.push('resultRows must be a whole number from 1');
+    if (!(Number.isInteger(rankingRows) && rankingRows >= 1)) problems.push('rankingRows must be a whole number from 1');
     if (!TRIGGER_VALUES.includes(trigger)) problems.push('trigger must be gates or keyboard');
     if (!isKeyCode(triggerKey)) problems.push('triggerKey must be the code of a key, such as Space or Enter');
     if (typeof udaHeader !== 'boolean') problems.push('udaHeader must be true or false');
@@ -864,7 +873,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, trigger, triggerKey, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         attempts,
@@ -879,6 +888,7 @@ export function normalizeEventSettings(input: any): EventSettings {
         rounding: rounding ?? DEFAULT_SETTINGS.rounding,
         recentRuns: recentRuns ?? DEFAULT_SETTINGS.recentRuns,
         resultRows: resultRows ?? DEFAULT_SETTINGS.resultRows,
+        rankingRows: rankingRows ?? DEFAULT_SETTINGS.rankingRows,
         trigger: trigger ?? DEFAULT_SETTINGS.trigger,
         triggerKey: triggerKey ?? DEFAULT_SETTINGS.triggerKey,
         udaHeader: udaHeader ?? DEFAULT_SETTINGS.udaHeader,
@@ -898,7 +908,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, trigger: _trigger, triggerKey: _triggerKey, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, trigger: _trigger, triggerKey: _triggerKey, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -947,6 +957,9 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# How many runs of a participant the race page shows at once, the latest first (the others by scrolling).',
         '# 5 when not set.',
         `resultRows: ${settings.resultRows}`,
+        '# How many participants the ranking of the live page shows, the best first (a participant who just ran below them',
+        '# is shown too, with the participants before and after them). 5 when not set.',
+        `rankingRows: ${settings.rankingRows}`,
         '',
         '# What starts and finishes the runs: gates (the start and finish gates of a line) or keyboard (timed by hand,',
         `# with the space bar of the race page, on a manual line "${MANUAL_LINE}", "${MANUAL_LINE} 2"…, one per tab)`,
