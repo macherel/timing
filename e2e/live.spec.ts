@@ -82,7 +82,7 @@ test('ranks by best valid time, invalid runs left out and disqualified runs with
   expect(await cells(1)).toEqual(['2', '7', 'Hugo Guérin', '11.50', '2']);
   expect(await cells(2)).toEqual(['–', '21', 'Jean-Luc Martin', '—', '1']);
   // No participant has a category: no category column
-  await expect(live.getByRole('columnheader', { name: 'Category' })).toHaveCount(0);
+  await expect(live.getByRole('columnheader', { name: 'Open category' })).toHaveCount(0);
 });
 
 test('shows the category column when a participant has one', async ({ page }) => {
@@ -97,7 +97,7 @@ test('shows the category column when a participant has one', async ({ page }) =>
   const { live } = await openPages(page);
   const rows = live.locator('.ranking tbody tr');
   await expect(rows).toHaveCount(2);
-  await expect(live.locator('.ranking th').nth(3)).toHaveText('Category');
+  await expect(live.locator('.ranking th').nth(3)).toHaveText('Open category');
   // A participant without category gets an empty cell
   await expect(rows.nth(0).locator('td').nth(3)).toHaveText('');
   await expect(rows.nth(1).locator('td').nth(3)).toHaveText('Sénior M');

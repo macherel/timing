@@ -49,9 +49,9 @@ test('adds, changes and removes participants by hand, keeping the results', asyn
   await list.getByRole('button', { name: '+ Add a participant' }).click();
   await list.getByLabel('Bib', { exact: true }).fill('30');
   await list.getByLabel('Name', { exact: true }).fill('Zoé Petit');
-  await list.getByLabel('Category', { exact: true }).fill('Junior F');
+  await list.getByLabel('Open category', { exact: true }).fill('Junior F');
   await list.getByLabel('File', { exact: true }).selectOption('women.csv');
-  await list.getByLabel('Category', { exact: true }).press('Enter');
+  await list.getByLabel('Open category', { exact: true }).press('Enter');
   await expect(page.getByRole('status')).toHaveText('30 Zoé Petit added.');
   await expect(row(/Zoé Petit/)).toContainText('Junior F');
   expect(readFile('CFM26/100m/women.csv')).toBe('bib;name;Category\n12;Léa Martin\n30;Zoé Petit;Junior F\n');
