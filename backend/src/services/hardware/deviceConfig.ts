@@ -7,7 +7,8 @@ import { isManualLine } from '../lines.js';
 
 const log = createLogger('Config');
 
-export const CONFIG_PATH = workDirPath('config.yaml');
+/** config.yaml in the working directory (it changes with the working directory). */
+export const configPath = () => workDirPath('config.yaml');
 
 /** Bits of a HID report that a button sets: it is pressed while (report[byteIndex] & mask) === value. */
 export interface ReportPattern {
@@ -89,12 +90,12 @@ export function usedDeviceNames(config: DevicesConfig): Set<string> {
 export async function loadDevicesConfig(): Promise<DevicesConfig | null> {
     let fileContent: string;
     try {
-        fileContent = await fs.promises.readFile(CONFIG_PATH, 'utf8');
+        fileContent = await fs.promises.readFile(configPath(), 'utf8');
     } catch (error: any) {
         if (error.code === 'ENOENT') {
-            log.info(`${CONFIG_PATH} not found. No device will be opened until it is created from the config page.`);
+            log.info(`${configPath()} not found. No device will be opened until it is created from the config page.`);
         } else {
-            log.error(`Failed to read ${CONFIG_PATH}:`, errorMessage(error));
+            log.error(`Failed to read ${configPath()}:`, errorMessage(error));
         }
         return null;
     }
@@ -127,8 +128,8 @@ export function parseDevicesConfig(content: string): { config: DevicesConfig | n
 export async function readDevicesConfigFile(): Promise<{ content: string | null; modifiedAt: number | null }> {
     try {
         const [content, stats] = await Promise.all([
-            fs.promises.readFile(CONFIG_PATH, 'utf8'),
-            fs.promises.stat(CONFIG_PATH),
+            fs.promises.readFile(configPath(), 'utf8'),
+            fs.promises.stat(configPath()),
         ]);
         return { content, modifiedAt: stats.mtimeMs };
     } catch (error: any) {
@@ -228,20 +229,24 @@ export function stringifyDevicesConfig(config: DevicesConfig): string {
  * Written to a temporary file first, so the hot-reload watcher never reads a half-written file.
  */
 export async function writeDevicesConfigFile(content: string): Promise<number> {
-    await fs.promises.mkdir(path.dirname(CONFIG_PATH), { recursive: true });
-    const tempPath = `${CONFIG_PATH}.tmp`;
+    await fs.promises.mkdir(path.dirname(configPath()), { recursive: true });
+    const tempPath = `${configPath()}.tmp`;
     await fs.promises.writeFile(tempPath, content, 'utf8');
-    await fs.promises.rename(tempPath, CONFIG_PATH);
-    log.info(`${CONFIG_PATH} saved from the config page.`);
-    return (await fs.promises.stat(CONFIG_PATH)).mtimeMs;
+    await fs.promises.rename(tempPath, configPath());
+    log.info(`${configPath()} saved from the config page.`);
+    return (await fs.promises.stat(configPath())).mtimeMs;
 }
 
 /**
  * Calls onChange whenever config.yaml is modified or created.
  * Works even if the file does not exist yet.
  */
+// The file watched, unwatched by its path even once the working directory changed
+let watchedPath: string | null = null;
+
 export function watchDevicesConfig(onChange: () => void): void {
-    fs.watchFile(CONFIG_PATH, { interval: 1000 }, (curr, prev) => {
+    watchedPath = configPath();
+    fs.watchFile(watchedPath, { interval: 1000 }, (curr, prev) => {
         if (curr.mtimeMs === prev.mtimeMs) return;
 
         if (curr.mtimeMs === 0) {
@@ -252,11 +257,12 @@ export function watchDevicesConfig(onChange: () => void): void {
         log.info('config.yaml changed. Resyncing rules & triggers...');
         onChange();
     });
-    log.info(`Hot-reload watcher active on ${CONFIG_PATH}`);
+    log.info(`Hot-reload watcher active on ${configPath()}`);
 }
 
 export function unwatchDevicesConfig(): void {
-    fs.unwatchFile(CONFIG_PATH);
+    if (watchedPath) fs.unwatchFile(watchedPath);
+    watchedPath = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -273,7 +279,7 @@ export const isPort = (v: unknown): v is number => isInteger(v) && v >= 1 && v <
 export function readConfiguredPort(): number | undefined {
     let parsed: any;
     try {
-        parsed = yaml.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+        parsed = yaml.parse(fs.readFileSync(configPath(), 'utf8'));
     } catch {
         return undefined;
     }

@@ -24,6 +24,7 @@ import {
 } from '../config/configForm';
 import DeviceEditor from '../components/config/DeviceEditor.vue';
 import LineEditor from '../components/config/LineEditor.vue';
+import WorkDirPanel from '../components/config/WorkDirPanel.vue';
 import ToastMessage from '../components/ToastMessage.vue';
 import PageTabs from '../components/PageTabs.vue';
 import { checkLock, unlockAdmin } from '../adminLock';
@@ -299,9 +300,10 @@ watch(hardwareStatus, checkDetection);
 const route = useRoute();
 const router = useRouter();
 
-// Tabs, each with its URL: /config (lines), /config/devices, /config/network, /config/access. The form stays whole
-// across them: one save writes every tab
-const TABS = ['lines', 'devices', 'network', 'access'] as const;
+// Tabs, each with its URL: /config (lines), /config/devices, /config/network, /config/access, /config/folder. The form
+// stays whole across them: one save writes every tab. The folder tab is not part of the form: the working directory
+// holds config.yaml, so another one is chosen there even when config.yaml is invalid
+const TABS = ['lines', 'devices', 'network', 'access', 'folder'] as const;
 type Tab = (typeof TABS)[number];
 const tab = computed<Tab>(() => (TABS.find((name) => name !== 'lines' && name === route.params.tab) ?? 'lines'));
 const problemCount = (byIndex: Map<number, string[]>) => (validating.value ? 0 : [...byIndex.values()].reduce((sum, list) => sum + list.length, 0));
@@ -443,7 +445,17 @@ onUnmounted(() => {
         </Transition>
       </Teleport>
 
-      <section v-if="invalidFile">
+      <template v-if="!invalidFile && tab !== 'folder'">
+        <p class="muted small">{{ $t('config.rewriteNote') }}</p>
+
+        <ul v-if="groupedProblems.general.length > 0 && !validating" class="alert error problems">
+          <li v-for="problem in groupedProblems.general" :key="problem">{{ problem }}</li>
+        </ul>
+      </template>
+
+      <PageTabs :tabs="tabs" :current="tab" :label="$t('config.tabsLabel')" />
+
+      <section v-if="invalidFile && tab !== 'folder'">
         <div class="alert error">
           <p>{{ $t('config.invalidFile') }}</p>
           <ul>
@@ -455,14 +467,7 @@ onUnmounted(() => {
         <pre class="raw">{{ invalidFile.content }}</pre>
       </section>
 
-      <template v-else>
-        <p class="muted small">{{ $t('config.rewriteNote') }}</p>
-
-        <ul v-if="groupedProblems.general.length > 0 && !validating" class="alert error problems">
-          <li v-for="problem in groupedProblems.general" :key="problem">{{ problem }}</li>
-        </ul>
-
-        <PageTabs :tabs="tabs" :current="tab" :label="$t('config.tabsLabel')" />
+      <template v-if="!invalidFile">
         <!-- Every panel stays in the page: the form is saved as a whole -->
         <section v-show="tab === 'lines'" id="panel-lines" role="tabpanel" aria-labelledby="tab-lines" class="card panel">
           <section>
@@ -578,6 +583,9 @@ onUnmounted(() => {
         </section>
 
       </template>
+      <section v-if="tab === 'folder'" id="panel-folder" role="tabpanel" aria-labelledby="tab-folder" class="card panel">
+        <WorkDirPanel :dirty="isDirty" />
+      </section>
     </template>
 
   </main>

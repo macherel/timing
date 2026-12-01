@@ -1,5 +1,7 @@
+import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { chooseLine, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
+import { WORK_DIR } from './env';
 
 test.beforeEach(() => resetWorkDir());
 
@@ -113,6 +115,48 @@ test.describe('configuration page', () => {
     await page.getByRole('button', { name: /Timing/ }).click();
     await page.getByRole('menuitem', { name: 'Diagnostics' }).click();
     await expect(page).toHaveURL(/\/config\/network$/);
+  });
+
+  test('chooses another working folder, browsed to, with its competitions and lines', async ({ page, request }) => {
+    const other = `${WORK_DIR}-other`;
+    resetWorkDir({ 'Season/UNICON22/Jump/men.csv': 'bib;name\n7;Hugo Guérin\n', 'Season/config.yaml': 'devices: []\n' }, other);
+    try {
+      await page.goto('/config/folder');
+      await expect(page.getByTestId('work-dir')).toHaveText(WORK_DIR);
+      // The server is started with --work-dir: another folder is only used until the next start
+      await expect(page.getByText('This folder is set at startup by --work-dir')).toBeVisible();
+
+      await page.getByTestId('work-dir-input').fill(other);
+      await page.getByRole('button', { name: 'Open', exact: true }).click();
+      await page.getByTestId('work-dir-directories').getByRole('button', { name: /Season/ }).click();
+      await expect(page.getByTestId('work-dir-input')).toHaveValue(`${other}/Season`);
+      await expect(page.getByText('holds a config.yaml')).toHaveCount(1);
+
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.getByRole('button', { name: 'Use this folder' }).click();
+      await expect(page.getByTestId('work-dir')).toHaveText(`${other}/Season`);
+      await expect(page.getByText('holds a config.yaml')).toHaveCount(2);
+
+      await page.goto('/');
+      await expect(page.getByText('UNICON22')).toBeVisible();
+      await expect(page.getByText('CFM26')).toHaveCount(0);
+
+      // A new folder, created from the browser, then a folder typed that does not exist yet
+      await page.goto('/config/folder');
+      page.once('dialog', (dialog) => dialog.accept('2027'));
+      await page.getByRole('button', { name: 'New folder' }).click();
+      await expect(page.getByTestId('work-dir-input')).toHaveValue(`${other}/Season/2027`);
+      await expect(page.getByText('No subfolder.')).toBeVisible();
+      await page.getByTestId('work-dir-input').fill(`${other}/Season/2028`);
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.getByRole('button', { name: 'Open', exact: true }).click();
+      // The folder shown once created
+      await expect(page.locator('.browser .mono')).toHaveText(`${other}/Season/2028`);
+      expect(fs.readdirSync(`${other}/Season`).sort()).toEqual(['2027', '2028', 'UNICON22', 'config.yaml']);
+    } finally {
+      expect((await request.put('/api/work-dir', { data: { path: WORK_DIR } })).ok()).toBe(true);
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

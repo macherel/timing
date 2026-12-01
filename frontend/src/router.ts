@@ -59,8 +59,8 @@ export const router = createRouter({
       component: EventTypePage,
       meta: { page: 'eventType', section: 'admin', child: true },
     },
-    // Its tabs: /config (lines), /config/devices, /config/network, /config/access
-    { path: '/config/:tab(devices|network|access)?', name: 'config', component: ConfigPage, meta: { page: 'config', section: 'admin' } },
+    // Its tabs: /config (lines), /config/devices, /config/network, /config/access, /config/folder
+    { path: '/config/:tab(devices|network|access|folder)?', name: 'config', component: ConfigPage, meta: { page: 'config', section: 'admin' } },
     { path: '/diagnostics', name: 'diagnostics', component: DiagnosticsPage, meta: { page: 'diagnostics', section: 'admin' } },
     { path: '/:unknown(.*)*', redirect: '/' },
   ],

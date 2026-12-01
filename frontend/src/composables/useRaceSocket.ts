@@ -35,6 +35,11 @@ export function useRaceSocket(options: { onMessage?: (message: ServerMessage) =>
     };
     socket.onmessage = (event) => {
       const message: ServerMessage = JSON.parse(event.data);
+      // Another working directory: its competitions, lines and settings replace everything the page shows
+      if (message.type === 'WORK_DIR_CHANGED') {
+        window.location.reload();
+        return;
+      }
       if (message.type === 'RACE_UPDATE') {
         events.value = [message, ...events.value].slice(0, EVENTS_KEPT);
       }

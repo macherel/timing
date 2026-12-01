@@ -8,7 +8,7 @@
  *   ... --work-dir <dir>                      Read config.yaml from <dir> (or set TIMING_WORK_DIR)
  */
 import HID from 'node-hid';
-import { CONFIG_PATH, loadDevicesConfig } from '../services/hardware/deviceConfig.js';
+import { configPath, loadDevicesConfig } from '../services/hardware/deviceConfig.js';
 import { assignDevices, explainUnmatchedRules, getUsbPort, groupByPath } from '../services/hardware/deviceMatching.js';
 import {
     changedBits,
@@ -50,7 +50,7 @@ function describeUsages(collections: HID.Device[]): string {
 // ---------------------------------------------------------------------------
 
 async function listDevices(): Promise<void> {
-    console.log(`Platform: ${process.platform} | Node ${process.version} | Config: ${CONFIG_PATH}\n`);
+    console.log(`Platform: ${process.platform} | Node ${process.version} | Config: ${configPath()}\n`);
 
     const devices = (await HID.devicesAsync()).filter((d) => d.path);
     const config = await loadDevicesConfig();
@@ -97,7 +97,7 @@ async function listDevices(): Promise<void> {
     }
 
     if (!config) {
-        console.log(`${CONFIG_PATH}: missing or invalid (see errors above).`);
+        console.log(`${configPath()}: missing or invalid (see errors above).`);
         return;
     }
     const unmatched = explainUnmatchedRules(config, devices, assignments);

@@ -285,7 +285,7 @@ function writeLaunchers(packageDir, platform) {
             fs.writeFileSync(
                 path.join(packageDir, `${name}.cmd`),
                 `@echo off\r\nrem ${description}.\r\n` +
-                    `rem Working directory: ${DATA_DIR} beside this file, unless TIMING_WORK_DIR or --work-dir says otherwise.\r\n` +
+                    `rem Working directory: ${DATA_DIR} beside this file, unless TIMING_WORK_DIR, --work-dir or the folder chosen on the Configuration page says otherwise.\r\n` +
                     `"%~dp0timing.exe" ${name} %*\r\n` +
                     // Double-clicked, the window would close before the output can be read
                     'if "%~1"=="" pause\r\n'
@@ -295,9 +295,9 @@ function writeLaunchers(packageDir, platform) {
             fs.writeFileSync(
                 launcherPath,
                 `#!/bin/sh\n# ${description}.\n` +
-                    `# Working directory: ${DATA_DIR} beside this file, unless TIMING_WORK_DIR or --work-dir says otherwise.\n` +
+                    `# Working directory: ${DATA_DIR} beside this file, unless TIMING_WORK_DIR, --work-dir or the folder chosen on the Configuration page says otherwise.\n` +
                     `DIR="$(cd "$(dirname "$0")" && pwd)"\n` +
-                    `export TIMING_WORK_DIR="\${TIMING_WORK_DIR:-$DIR/${DATA_DIR}}"\n` +
+                    `export TIMING_DEFAULT_WORK_DIR="$DIR/${DATA_DIR}"\n` +
                     `exec "$DIR/runtime/node" "$DIR/app/backend/dist/${script}"${extraArgs} "$@"\n`
             );
             fs.chmodSync(launcherPath, 0o755);

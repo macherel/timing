@@ -151,7 +151,7 @@ Listing USB devices blocks the app for a moment on Windows. So the app only look
 
 ## 🔧 Configuration (`config.yaml`)
 
-The timing lines and the devices they use are declared in `config.yaml`, in the working directory. It can be edited in any text editor or with the form of the frontend's configuration page, in tabs: _Lines_ (`/config`), _Devices_ (`/config/devices`, with the discovery filter), _Network_ (`/config/network`: port and sync) and _Access_ (`/config/access`: the administration password). The form is saved as a whole, whatever the tab shown; it checks the file as you type and refuses to save an invalid config. Saving from the page rewrites the file in a standard layout, so comments are not kept. Changes made while the server is running are applied immediately. An invalid file is reported in the logs and ignored, and the current connections are kept.
+The timing lines and the devices they use are declared in `config.yaml`, in the working directory. It can be edited in any text editor or with the form of the frontend's configuration page, in tabs: _Lines_ (`/config`), _Devices_ (`/config/devices`, with the discovery filter), _Network_ (`/config/network`: port and sync) and _Access_ (`/config/access`: the administration password); the _Working folder_ tab (`/config/folder`) chooses the directory holding `config.yaml` (see _Working directory_). The form is saved as a whole, whatever the tab shown; it checks the file as you type and refuses to save an invalid config. Saving from the page rewrites the file in a standard layout, so comments are not kept. Changes made while the server is running are applied immediately. An invalid file is reported in the logs and ignored, and the current connections are kept.
 
 A **line** is a track where one participant at a time is timed, from a crossing of its start gate to a crossing of its finish gate. A computer can time several lines at once (e.g. two lanes side by side, each with its operator). Each gate is a button of a **device** (a pattern of bits in its HID reports). Several lines can share a device, one button each, and one button can be the gate of several lines (e.g. one start for two lanes). Every computer also has the **manual line**, `Manuel`, after the lines of `config.yaml`: the line of the events timed by hand (see `trigger` in _Event settings_). It has no device, so no line of `config.yaml` can take its name.
 
@@ -161,7 +161,11 @@ The working directory is chosen in this order:
 
 1. the `--work-dir <dir>` argument: `npm run dev -- --work-dir /srv/timing`, `node dist/server.js --work-dir /srv/timing`, `npm run diagnose -- --work-dir /srv/timing`;
 2. the `TIMING_WORK_DIR` environment variable: `TIMING_WORK_DIR=/srv/timing npm run dev` (on Windows PowerShell: `$env:TIMING_WORK_DIR="C:\timing"; npm run dev`);
-3. the directory the app is started from (`backend/` with `npm run dev`, run from the root or from `backend/`; the repository root with the root `npm start`).
+3. the directory chosen on the config page (_Working folder_ tab), when it exists;
+4. the `TIMING_DEFAULT_WORK_DIR` environment variable (set by the packaged launchers to the `data` folder beside them);
+5. the directory the app is started from (`backend/` with `npm run dev`, run from the root or from `backend/`; the repository root with the root `npm start`).
+
+The _Working folder_ tab of the config page shows the directory in use and browses the disks of the computer to choose another one. _New folder_ creates a folder in the one shown, and a folder typed that does not exist is created on demand (on _Open_ or _Use this folder_). The change applies at once: the lines, devices, sync and administration password of its `config.yaml` (none without one) and its competitions replace the current ones, the lines forget their last results, and the open pages reload. It is refused while a participant is ready or running on a line. The port stays the one read at startup. The directory is saved in a settings file of the user, outside the app folder, so it is kept at the next starts and after an update of the app (a new package unpacked anywhere): `%APPDATA%\cfm-timing\settings.json` on Windows, `~/Library/Application Support/cfm-timing/settings.json` on macOS, `$XDG_CONFIG_HOME/cfm-timing/settings.json` (by default `~/.config/cfm-timing/settings.json`) elsewhere; `TIMING_SETTINGS_FILE` chooses another file (the tests use it). A saved directory not found at startup (e.g. on a USB stick that is not plugged in) is skipped, with a warning in the logs and on the tab. `--work-dir` and `TIMING_WORK_DIR` win over it: a directory chosen on the page while one of them is set is used until the next start only, which the tab tells.
 
 A relative path is resolved against the directory the command is started from. The server logs the directory at startup, and the diagnostics page shows the config path. If the directory or `config.yaml` is missing, the server keeps running and picks up the file once it is created.
 
@@ -496,6 +500,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 - `SETTINGS_UPDATE` `{ competition, event, settings }`: the settings of an event were saved from the race page.
 - `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
 - `COMPETITIONS_UPDATE`: a competition or event was created from a page.
+- `WORK_DIR_CHANGED` `{ workDir }`: another working directory was chosen from the config page; the pages reload.
 - `LIVE_UPDATE` `{ instances }`: the activity of this computer or of a synced one changed (see `GET /api/live`).
 - From the page: `VIEWING` `{ competition, event, line, participant }` tells which competition and event a race page shows, the line it times on and the participant selected (`null` for none).
 
@@ -507,6 +512,10 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `GET /api/config`: `config.yaml` parsed as `config`, with its path and modification time. `config` is `null` when the file is missing, or invalid (then `problems` says why and `content` holds the text).
 - `POST /api/config/validate` `{ config }`: the problems found in a config object, without saving it.
 - `PUT /api/config` `{ config, modifiedAt }`: writes the config to `config.yaml`. `422` with the problems if it is invalid; `409` if the file changed since `modifiedAt` (the value returned by `GET`).
+- `GET /api/work-dir`: the working directory (`workDir`), where it comes from (`source`: `argument`, `environment`, `saved` or `default`), the saved directory not found at startup (`savedNotFound`), the settings file it is saved in (`settingsPath`) and whether it holds a `config.yaml` (`hasConfig`).
+- `PUT /api/work-dir` `{ path, create }`: uses another working directory, now and at the next starts (see _Working directory_). `400` for a path that is not absolute, not a directory or not writable, `404` (`code: notFound`) when it does not exist and `create` is not `true`, `409` (`code: runActive`) while a participant is ready or running on a line.
+- `GET /api/work-dir/browse?path=`: a directory (the working directory by default) with its `parent` (`null` at the root), its `directories` (hidden ones left out), whether it holds a `config.yaml` (`hasConfig`), and the `roots` (the drives on Windows, `/` elsewhere), to choose a working directory.
+- `POST /api/work-dir/directories` `{ parent, name }`: creates the folder `name` in `parent` (absolute) and returns its `path` (`201`), to choose it as the working directory. `400` for a parent that is not absolute or a name that is not valid (empty, `.`, `..`, or with `/ \ : * ? " < > |`), `404` when the parent does not exist, `409` when the folder already exists.
 - `GET /api/admin/lock?token=`: whether `config.yaml` has an `adminPassword` (`protected`), and whether the token unlocks the administration (`unlocked`).
 - `POST /api/admin/unlock` `{ password }`: the `token` for the right password, `401` otherwise.
 - `GET /api/competitions`: the working directory (`workDir`) and its `competitions`, each with its `events`.

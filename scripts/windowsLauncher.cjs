@@ -5,7 +5,8 @@
  *   timing.exe [options]               Starts the timing server and opens it in the browser
  *   timing.exe diagnose [options]      Lists HID devices and helps to write triggers (run by diagnose.cmd)
  *
- * Working directory: data beside the executable, unless TIMING_WORK_DIR or --work-dir says otherwise.
+ * Working directory: data beside the executable, unless TIMING_WORK_DIR, --work-dir or the folder chosen on the
+ * Configuration page (saved in the settings of the user, so it survives an update) says otherwise.
  */
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
@@ -14,7 +15,7 @@ const vm = require('node:vm');
 
 const DATA_DIR = 'data';
 const packageDir = path.dirname(process.execPath);
-process.env.TIMING_WORK_DIR ??= path.join(packageDir, DATA_DIR);
+process.env.TIMING_DEFAULT_WORK_DIR = path.join(packageDir, DATA_DIR);
 
 // argv is [timing.exe, timing.exe, ...arguments]: the scripts read their options from argv.slice(2)
 const isDiagnose = process.argv[2] === 'diagnose';

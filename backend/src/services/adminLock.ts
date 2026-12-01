@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import yaml from 'yaml';
-import { CONFIG_PATH } from './hardware/deviceConfig.js';
+import { configPath } from './hardware/deviceConfig.js';
 
 /**
  * The administration lock: when config.yaml has an `adminPassword`, the pages hide the administration pages and the
@@ -22,7 +22,7 @@ const tokenFor = (password: string) => crypto.createHmac('sha256', secret).updat
  */
 export function adminPassword(): string | undefined {
     try {
-        const password = yaml.parse(fs.readFileSync(CONFIG_PATH, 'utf8'))?.adminPassword;
+        const password = yaml.parse(fs.readFileSync(configPath(), 'utf8'))?.adminPassword;
         if (typeof password === 'number') return String(password);
         return typeof password === 'string' && password !== '' ? password : undefined;
     } catch {

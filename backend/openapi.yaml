@@ -39,6 +39,12 @@ tags:
     description: What this computer and the synced ones are doing
   - name: Device configuration
     description: The device config.yaml at the root of the working directory
+  - name: Working directory
+    description: |
+      The directory holding config.yaml and the competition folders. Another one chosen from the config page is used
+      at once (its lines, devices, sync and password replace the current ones; the port stays the one of the start)
+      and saved in the settings of the user, outside the app folder, so it is kept at the next starts and after an
+      update. --work-dir and TIMING_WORK_DIR still win at the next start.
   - name: Administration lock
     description: |
       With an `adminPassword` in config.yaml, the pages hide the administration pages and the event settings
@@ -1019,6 +1025,133 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
 
+  /work-dir:
+    get:
+      tags: [Working directory]
+      summary: The working directory and where it comes from
+      operationId: getWorkDir
+      responses:
+        '200':
+          description: The working directory
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirStatus' }
+    put:
+      tags: [Working directory]
+      summary: Uses another working directory, now and at the next starts
+      description: |
+        Reloads config.yaml of the new directory (no line or device when it has none), forgets the lines and their
+        last results, and sends `WORK_DIR_CHANGED` to the pages.
+      operationId: setWorkDir
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: Absolute path of the directory }
+                create: { type: boolean, description: Creates the directory when it does not exist }
+      responses:
+        '200':
+          description: The directory is in use
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirStatus' }
+        '400':
+          description: Not an absolute path, not a directory, or not writable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+        '404':
+          description: The directory does not exist and `create` is not true (code `notFound`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+        '409':
+          description: A participant is ready or running on a line (code `runActive`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+
+  /work-dir/browse:
+    get:
+      tags: [Working directory]
+      summary: The subdirectories of a directory, to choose a working directory
+      operationId: browseDirectory
+      parameters:
+        - name: path
+          in: query
+          required: false
+          description: The directory (the working directory by default)
+          schema: { type: string }
+      responses:
+        '200':
+          description: The directory and its subdirectories (hidden ones left out)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, parent, directories, hasConfig, roots]
+                properties:
+                  path: { type: string, description: Absolute path of the directory }
+                  parent: { type: [string, 'null'], description: Its parent, null at the root }
+                  directories: { type: array, items: { type: string } }
+                  hasConfig: { type: boolean, description: Whether it holds a config.yaml }
+                  roots: { type: array, items: { type: string }, description: 'The drives on Windows, / elsewhere' }
+        '400':
+          description: The directory cannot be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+        '404':
+          description: The directory does not exist (code `notFound`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+
+  /work-dir/directories:
+    post:
+      tags: [Working directory]
+      summary: Creates a folder, to choose it as the working directory
+      operationId: createDirectory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parent, name]
+              properties:
+                parent: { type: string, description: Absolute path of the directory to create it in }
+                name: { type: string, description: 'Name of the folder, without / \ : * ? " < > |' }
+      responses:
+        '201':
+          description: The folder is created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path]
+                properties:
+                  path: { type: string, description: Absolute path of the new folder }
+        '400':
+          description: The parent is not an absolute path, or the name is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+        '404':
+          description: The parent does not exist (code `notFound`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+        '409':
+          description: The folder already exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+
   /admin/lock:
     get:
       tags: [Administration lock]
@@ -1294,6 +1427,27 @@ components:
               ok: { type: boolean, const: true }
 
   schemas:
+    WorkDirStatus:
+      type: object
+      required: [workDir, source, savedNotFound, settingsPath, hasConfig]
+      properties:
+        workDir: { type: string, description: Absolute path of the working directory }
+        source:
+          type: string
+          enum: [argument, environment, saved, default]
+          description: |
+            argument: --work-dir, environment: TIMING_WORK_DIR (both win over the saved directory at the next start),
+            saved: chosen from the config page, default: TIMING_DEFAULT_WORK_DIR (data beside the packaged launchers) or
+            the directory the app was started from.
+        savedNotFound: { type: [string, 'null'], description: 'The saved directory, not found at startup: the default one is used' }
+        settingsPath: { type: string, description: The file the chosen directory is saved in }
+        hasConfig: { type: boolean, description: Whether the directory holds a config.yaml }
+    WorkDirProblems:
+      allOf:
+        - $ref: '#/components/schemas/Problems'
+        - type: object
+          properties:
+            code: { type: string, enum: [notFound, runActive] }
     Problems:
       type: object
       required: [problems]

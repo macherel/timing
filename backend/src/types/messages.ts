@@ -125,6 +125,12 @@ export interface CompetitionsUpdateMessage {
     type: 'COMPETITIONS_UPDATE';
 }
 
+/** Sent to every frontend client when another working directory is chosen: everything the pages show changes. */
+export interface WorkDirChangedMessage {
+    type: 'WORK_DIR_CHANGED';
+    workDir: string;
+}
+
 /** What an instance is doing, shown on the live pages of every synced computer. */
 export interface Viewing {
     competition: string;
@@ -173,6 +179,7 @@ export type ServerMessage =
     | LiveUpdateMessage
     | SyncUpdateMessage
     | CompetitionsUpdateMessage
+    | WorkDirChangedMessage
     | RaceUpdateMessage
     | RunUpdateMessage
     | LinesUpdateMessage

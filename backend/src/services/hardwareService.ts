@@ -4,7 +4,7 @@ import { handleCrossing } from './raceService.js';
 import { isAnyRunActive } from './runService.js';
 import { setConfiguredLines, setListeningDevices } from './lines.js';
 import {
-    CONFIG_PATH,
+    configPath,
     loadDevicesConfig,
     parseDevicesConfig,
     readDevicesConfigFile,
@@ -244,7 +244,7 @@ export function getHardwareStatus(monitor: string[] = []): HardwareStatus {
 
     return {
         platform: process.platform,
-        configPath: CONFIG_PATH,
+        configPath: configPath(),
         configValid,
         devices: [...listening, ...failing],
         interfaces: describeInterfaces(),
@@ -335,6 +335,25 @@ export async function reloadDevicesConfig(): Promise<void> {
     // Unchanged: nothing to reopen, and no USB scan (it can block the event loop for a while)
     if (!loaded || JSON.stringify(loaded) === JSON.stringify(config)) return;
     applyConfig(loaded);
+    lastLoggedState = '';
+    usbScanRequested = true;
+    requestSync();
+}
+
+/**
+ * Reads config.yaml of a new working directory: its lines and devices replace the current ones, none when it is
+ * missing or invalid (they belong to another directory), and its changes are watched from now on.
+ */
+export async function useWorkDirConfig(): Promise<void> {
+    if (serviceRunning) {
+        unwatchDevicesConfig();
+        watchDevicesConfig(onConfigChange);
+    }
+    const { content } = await readDevicesConfigFile();
+    const loaded = content === null ? null : parseDevicesConfig(content).config;
+    configValid = content === null || loaded !== null;
+    applyConfig(loaded ?? { devices: [] });
+    configDirty = false;
     lastLoggedState = '';
     usbScanRequested = true;
     requestSync();

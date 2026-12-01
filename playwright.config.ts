@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { PORT, WORK_DIR } from './e2e/env';
+import { PORT, SETTINGS_FILE, WORK_DIR } from './e2e/env';
 
 /**
  * End-to-end tests: the built app (npm run build) in a browser, with simulated gates instead of USB devices.
@@ -26,7 +26,7 @@ export default defineConfig({
   webServer: {
     command: `node backend/dist/server.js --work-dir "${WORK_DIR}" --port ${PORT}`,
     url: `http://localhost:${PORT}/api/status`,
-    env: { TIMING_SIMULATE_GATES: '1' },
+    env: { TIMING_SIMULATE_GATES: '1', TIMING_SETTINGS_FILE: SETTINGS_FILE },
     reuseExistingServer: false,
     stdout: 'ignore',
     stderr: 'pipe',

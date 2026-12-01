@@ -315,6 +315,18 @@ export function resetRuns(): void {
     }
 }
 
+/** Once the results being written are written (before the working directory changes). */
+export function writesDone(): Promise<unknown> {
+    return writeQueue;
+}
+
+/** Forgets every line, its run and last result: they belong to the competitions of another working directory. */
+export function forgetLines(): void {
+    lineStates.clear();
+    broadcastToUI({ type: 'LINES_UPDATE', lines: getLineRuns() });
+    notifyActivityChange();
+}
+
 /** Abandons the run of a line, nothing is saved. Returns a problem for an unknown line. */
 export function cancelRun(line: string): string | null {
     if (!isLine(line)) return unknownLine(line);

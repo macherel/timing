@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
 /**
@@ -766,3 +766,91 @@ async function waitForResults(count: number): Promise<any[]> {
     }
     throw new Error(`Expected ${count} result(s) in the results file`);
 }
+
+describe('working directory', () => {
+    let other: string;
+
+    beforeEach(() => {
+        other = fs.mkdtempSync(path.join(path.dirname(workDir()), 'timing-other-'));
+    });
+
+    afterEach(async () => {
+        // Back to the working directory of the other tests
+        await call('POST', '/simulate/reset');
+        expect((await call('PUT', '/work-dir', { path: workDir() })).status).toBe(200);
+        fs.rmSync(other, { recursive: true, force: true });
+    });
+
+    it('tells where it comes from', async () => {
+        expect(await call('GET', '/work-dir')).toEqual({
+            status: 200,
+            body: { workDir: workDir(), source: 'environment', savedNotFound: null, settingsPath: process.env.TIMING_SETTINGS_FILE, hasConfig: false },
+        });
+    });
+
+    it('uses another directory at once, with its config.yaml and competitions, and saves it', async () => {
+        fs.mkdirSync(path.join(other, 'UNICON22', 'Saut'), { recursive: true });
+        fs.writeFileSync(
+            path.join(other, 'config.yaml'),
+            ['lines:', '  - name: Piste', '    enabled: true', '    start: { device: Souris, byteIndex: 0, mask: 1, value: 1 }', '    finish: { device: Souris, byteIndex: 0, mask: 2, value: 2 }', 'devices:', '  - name: Souris', '    vendorId: 0x046d', '    productId: 0xc548', ''].join('\n'),
+        );
+
+        const { status, body } = await call('PUT', '/work-dir', { path: other });
+        expect(status).toBe(200);
+        expect(body).toMatchObject({ workDir: other, source: 'environment', hasConfig: true });
+        expect(JSON.parse(fs.readFileSync(process.env.TIMING_SETTINGS_FILE!, 'utf8'))).toEqual({ workDir: other });
+
+        expect((await call('GET', '/competitions')).body).toEqual({ workDir: other, competitions: [{ name: 'UNICON22', events: ['Saut'] }] });
+        expect((await call('GET', '/config')).body).toMatchObject({ path: path.join(other, 'config.yaml'), problems: [] });
+        expect((await call('GET', '/lines')).body.lines.map((line: any) => line.line)).toEqual(['Piste', 'Manuel']);
+    });
+
+    it('creates a missing directory only when asked', async () => {
+        const missing = path.join(other, 'new');
+        expect(await call('PUT', '/work-dir', { path: missing })).toEqual({
+            status: 404,
+            body: { problems: [`${missing} does not exist.`], code: 'notFound' },
+        });
+        expect(fs.existsSync(missing)).toBe(false);
+        expect((await call('PUT', '/work-dir', { path: missing, create: true })).body.workDir).toBe(missing);
+        expect(fs.statSync(missing).isDirectory()).toBe(true);
+    });
+
+    it('refuses a relative path, a file, and a change while a participant is on a line', async () => {
+        expect((await call('PUT', '/work-dir', { path: 'relative/dir' })).status).toBe(400);
+        fs.writeFileSync(path.join(other, 'file.txt'), '');
+        expect((await call('PUT', '/work-dir', { path: path.join(other, 'file.txt') })).status).toBe(400);
+
+        await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '7' });
+        expect(await call('PUT', '/work-dir', { path: other })).toEqual({
+            status: 409,
+            body: { problems: ['A participant is ready or running on a line.'], code: 'runActive' },
+        });
+        expect((await call('GET', '/work-dir')).body.workDir).toBe(workDir());
+    });
+
+    it('creates a folder in a directory, to choose it', async () => {
+        expect(await call('POST', '/work-dir/directories', { parent: other, name: ' Saison 2027 ' })).toEqual({
+            status: 201,
+            body: { path: path.join(other, 'Saison 2027') },
+        });
+        expect(fs.statSync(path.join(other, 'Saison 2027')).isDirectory()).toBe(true);
+        expect((await call('POST', '/work-dir/directories', { parent: other, name: 'Saison 2027' })).status).toBe(409);
+        for (const name of ['', '..', 'a/b', 'a\\b', 'a:b']) {
+            expect((await call('POST', '/work-dir/directories', { parent: other, name })).status, name).toBe(400);
+        }
+        expect((await call('POST', '/work-dir/directories', { parent: 'relative', name: 'x' })).status).toBe(400);
+        expect((await call('POST', '/work-dir/directories', { parent: path.join(other, 'nope'), name: 'x' })).body.code).toBe('notFound');
+    });
+
+    it('lists the subdirectories of a directory, without the hidden ones', async () => {
+        for (const name of ['b', 'a10', 'a2', '.hidden']) fs.mkdirSync(path.join(other, name));
+        fs.writeFileSync(path.join(other, 'config.yaml'), '');
+        expect(await call('GET', `/work-dir/browse?path=${encodeURIComponent(other)}`)).toEqual({
+            status: 200,
+            body: { path: other, parent: path.dirname(other), directories: ['a2', 'a10', 'b'], hasConfig: true, roots: ['/'] },
+        });
+        expect((await call('GET', '/work-dir/browse')).body.path).toBe(workDir());
+        expect((await call('GET', `/work-dir/browse?path=${encodeURIComponent(path.join(other, 'nope'))}`)).body.code).toBe('notFound');
+    });
+});

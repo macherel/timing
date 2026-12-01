@@ -158,10 +158,17 @@ export interface CompetitionsUpdateMessage {
   type: 'COMPETITIONS_UPDATE';
 }
 
+/** Another working directory was chosen: everything the pages show changes */
+export interface WorkDirChangedMessage {
+  type: 'WORK_DIR_CHANGED';
+  workDir: string;
+}
+
 export type ServerMessage =
   | LiveUpdateMessage
   | SyncUpdateMessage
   | CompetitionsUpdateMessage
+  | WorkDirChangedMessage
   | RaceUpdateMessage
   | RunUpdateMessage
   | LinesUpdateMessage
@@ -293,6 +300,27 @@ export interface DevicesConfig {
 }
 
 /** GET /api/config */
+/** GET /api/work-dir: the working directory and where it comes from */
+export interface WorkDirStatus {
+  workDir: string;
+  // argument: --work-dir, environment: TIMING_WORK_DIR (both win over the saved one at the next start), saved: chosen
+  // on the config page, default: the folder of the app
+  source: 'argument' | 'environment' | 'saved' | 'default';
+  // The saved directory, not found at startup (null: none)
+  savedNotFound: string | null;
+  settingsPath: string;
+  hasConfig: boolean;
+}
+
+/** GET /api/work-dir/browse: a directory and its subdirectories */
+export interface DirectoryListing {
+  path: string;
+  parent: string | null;
+  directories: string[];
+  hasConfig: boolean;
+  roots: string[];
+}
+
 export interface ConfigFileResponse {
   path: string;
   modifiedAt: number | null;

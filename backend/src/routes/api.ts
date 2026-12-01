@@ -3,7 +3,7 @@ import express, { Router, Request, Response } from 'express';
 import { getHardwareStatus, reloadDevicesConfig } from '../services/hardwareService.js';
 import { getLines, isLine, isLineEnabled, isLineReady, isManualLine, MANUAL_LINE, SIMULATE_GATES } from '../services/lines.js';
 import {
-    CONFIG_PATH,
+    configPath,
     GATES,
     parseDevicesConfig,
     readDevicesConfigFile,
@@ -51,7 +51,8 @@ import {
     writeUdaResults,
     previewUdaResults,
 } from '../services/runService.js';
-import { WORK_DIR } from '../utils/workDir.js';
+import { getWorkDir } from '../utils/workDir.js';
+import { browseDirectory, changeWorkDir, createDirectory, getWorkDirStatus, WorkDirError } from '../services/workDirService.js';
 import { createLogger } from '../utils/logger.js';
 import { handleCrossing } from '../services/raceService.js';
 import { notifyLocalChange } from '../utils/localChanges.js';
@@ -98,7 +99,7 @@ router.get('/hardware/status', (req: Request, res: Response) => {
 
 // Race page: competitions of the working directory, with their events
 router.get('/competitions', async (req: Request, res: Response) => {
-    res.json({ workDir: WORK_DIR, competitions: await listCompetitions() });
+    res.json({ workDir: getWorkDir(), competitions: await listCompetitions() });
 });
 
 /** Sends why a competition or event cannot be created, or passes on another error. */
@@ -599,7 +600,7 @@ router.post('/sync/notify', (req: Request, res: Response) => {
 router.get('/config', async (req: Request, res: Response) => {
     const { content, modifiedAt } = await readDevicesConfigFile();
     const { config, problems } = content === null ? { config: null, problems: [] } : parseDevicesConfig(content);
-    res.json({ path: CONFIG_PATH, modifiedAt, config, problems, content: config ? undefined : content });
+    res.json({ path: configPath(), modifiedAt, config, problems, content: config ? undefined : content });
 });
 
 // Config page: check a config object without saving it
@@ -625,6 +626,44 @@ router.put('/config', async (req: Request, res: Response) => {
     }
 
     res.json({ modifiedAt: await writeDevicesConfigFile(stringifyDevicesConfig(config)) });
+});
+
+// Config page: the working directory, where it comes from (argument, environment, saved or default), the saved
+// directory not found at startup, the settings file it is saved in, and whether it holds a config.yaml
+router.get('/work-dir', (req: Request, res: Response) => {
+    res.json(getWorkDirStatus());
+});
+
+// Config page: uses another working directory { path, create }, now and at the next starts. 404 (code notFound) when
+// it does not exist and create is not true, 409 (code runActive) while a participant is ready or running on a line
+router.put('/work-dir', async (req: Request, res: Response) => {
+    try {
+        res.json(await changeWorkDir(req.body?.path, req.body?.create));
+    } catch (error) {
+        if (!(error instanceof WorkDirError)) throw error;
+        res.status(error.status).json({ problems: [error.message], code: error.code });
+    }
+});
+
+// Config page: the subdirectories of ?path= (the working directory by default), to choose a working directory
+router.get('/work-dir/browse', async (req: Request, res: Response) => {
+    try {
+        res.json(await browseDirectory(req.query.path));
+    } catch (error) {
+        if (!(error instanceof WorkDirError)) throw error;
+        res.status(error.status).json({ problems: [error.message], code: error.code });
+    }
+});
+
+// Config page: creates the folder { parent, name } (parent absolute), to choose it as the working directory. 400 for an
+// invalid name, 404 when the parent does not exist, 409 when the folder already exists
+router.post('/work-dir/directories', async (req: Request, res: Response) => {
+    try {
+        res.status(201).json({ path: await createDirectory(req.body?.parent, req.body?.name) });
+    } catch (error) {
+        if (!(error instanceof WorkDirError)) throw error;
+        res.status(error.status).json({ problems: [error.message], code: error.code });
+    }
 });
 
 // Administration lock: whether config.yaml has an adminPassword, and whether ?token= (from unlock) unlocks it

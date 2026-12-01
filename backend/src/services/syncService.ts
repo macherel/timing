@@ -8,10 +8,10 @@ import type { Activity, LiveInstance } from '../types/messages.js';
 import { broadcastToUI, getViewing } from '../websocket/wsServer.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
-import { WORK_DIR, workDirPath } from '../utils/workDir.js';
+import { getWorkDir, workDirPath } from '../utils/workDir.js';
 import { setSyncName } from '../utils/computerName.js';
 import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName } from './competitionService.js';
-import { CONFIG_PATH } from './hardware/deviceConfig.js';
+import { configPath } from './hardware/deviceConfig.js';
 import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, writeUdaResults, type ResultRow } from './runService.js';
 
 const log = createLogger('Sync');
@@ -116,7 +116,7 @@ const sha256 = (data: Buffer | string) => crypto.createHash('sha256').update(dat
 async function readSyncConfig(): Promise<SyncConfig | null> {
     let parsed: any;
     try {
-        parsed = yaml.parse(await fs.promises.readFile(CONFIG_PATH, 'utf8'));
+        parsed = yaml.parse(await fs.promises.readFile(configPath(), 'utf8'));
     } catch (error: any) {
         if (error.code === 'ENOENT') return null;
         const message = `config.yaml cannot be read, sync is off: ${errorMessage(error)}`;
@@ -326,9 +326,9 @@ function resultsDigest(rows: ResultRow[]): string {
 
 export async function buildManifest(): Promise<Manifest> {
     const manifest: Manifest = { protocol: PROTOCOL, serverTime: new Date().toISOString(), files: [], results: [] };
-    for (const competition of await visibleDirs(WORK_DIR)) {
-        for (const event of await visibleDirs(path.join(WORK_DIR, competition))) {
-            const dir = path.join(WORK_DIR, competition, event);
+    for (const competition of await visibleDirs(getWorkDir())) {
+        for (const event of await visibleDirs(path.join(getWorkDir(), competition))) {
+            const dir = path.join(getWorkDir(), competition, event);
             for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
                 if (!entry.isFile()) continue;
                 if (isSyncedFileName(competition, event, entry.name)) {
@@ -385,7 +385,7 @@ export function syncedFilePath(relative: unknown): string | null {
         parts.length === 3
             ? isSyncedFileName(parts[0], parts[1], parts[2])
             : parts.length === 5 && parts[2] === BACKUP_DIR && isBackupFileName(parts[4]);
-    return synced ? path.join(WORK_DIR, ...parts) : null;
+    return synced ? path.join(getWorkDir(), ...parts) : null;
 }
 
 /** Whether a competition or event name received from a peer is a plain folder name. */
@@ -475,7 +475,7 @@ async function pullOnce(peer: Peer): Promise<void> {
 
         const query = `competition=${encodeURIComponent(remote.competition)}&event=${encodeURIComponent(remote.event)}`;
         const { rows } = (await (await request(peer, `/api/sync/results?${query}`)).json()) as { rows: ResultRow[] };
-        await fs.promises.mkdir(path.join(WORK_DIR, remote.competition, remote.event), { recursive: true });
+        await fs.promises.mkdir(path.join(getWorkDir(), remote.competition, remote.event), { recursive: true });
         if (await mergeResultRows(remote.competition, remote.event, rows)) {
             mark(remote.competition, remote.event);
             log.info(`${remote.competition}/${remote.event}/${resultsFileName(remote.competition, remote.event)} merged with "${peer.name}".`);

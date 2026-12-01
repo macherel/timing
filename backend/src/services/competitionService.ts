@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
 import { createLogger, errorMessage } from '../utils/logger.js';
-import { WORK_DIR } from '../utils/workDir.js';
+import { getWorkDir } from '../utils/workDir.js';
 import { MANUAL_LINE } from './lines.js';
 import { DEFAULT_SEPARATOR, DEFAULT_SORT, isSeparator, parseSort, TemplateError, udaColumnsProblems, type UdaColumn } from './udaTemplate.js';
 
@@ -329,9 +329,9 @@ async function subdirectories(dir: string): Promise<string[]> {
 
 /** Every competition of the working directory, with its events. */
 export async function listCompetitions(): Promise<CompetitionSummary[]> {
-    const competitions = await subdirectories(WORK_DIR);
+    const competitions = await subdirectories(getWorkDir());
     return Promise.all(
-        competitions.map(async (name) => ({ name, events: await subdirectories(path.join(WORK_DIR, name)) }))
+        competitions.map(async (name) => ({ name, events: await subdirectories(path.join(getWorkDir(), name)) }))
     );
 }
 
@@ -378,7 +378,7 @@ async function createFolder(parent: string, name: string, kind: 'competition' | 
 /** Creates the folder of a competition (the name is trimmed). Throws a CreateError when it cannot be created. */
 export async function createCompetition(name: string): Promise<string> {
     const competition = name.trim();
-    await createFolder(WORK_DIR, competition, 'competition');
+    await createFolder(getWorkDir(), competition, 'competition');
     log.info(`Competition ${competition} created.`);
     return competition;
 }
@@ -398,9 +398,9 @@ const UDA_SETTINGS = ['udaHeader', 'udaColumns', 'udaSeparator', 'udaSort'] as c
  */
 export async function listUdaFormats(): Promise<UdaFormat[]> {
     const formats: (UdaFormat & { time: number })[] = [];
-    for (const competition of await subdirectories(WORK_DIR)) {
-        for (const event of await subdirectories(path.join(WORK_DIR, competition))) {
-            const dir = path.join(WORK_DIR, competition, event);
+    for (const competition of await subdirectories(getWorkDir())) {
+        for (const event of await subdirectories(path.join(getWorkDir(), competition))) {
+            const dir = path.join(getWorkDir(), competition, event);
             let time: number;
             try {
                 time = (await fs.promises.stat(path.join(dir, SETTINGS_FILE))).mtimeMs;
@@ -422,10 +422,10 @@ export async function listUdaFormats(): Promise<UdaFormat[]> {
  * last event saved that measures a time, as it does. Throws a CreateError when it cannot be created.
  */
 export async function createEvent(competition: string, name: string, type?: Partial<EventSettings>): Promise<string> {
-    if (!(await subdirectories(WORK_DIR)).includes(competition)) throw new CreateError(404, 'Unknown competition.');
+    if (!(await subdirectories(getWorkDir())).includes(competition)) throw new CreateError(404, 'Unknown competition.');
     const event = name.trim();
     const last = type ? undefined : (await listUdaFormats()).find((format) => format.measure === DEFAULT_SETTINGS.measure);
-    const dir = await createFolder(path.join(WORK_DIR, competition), event, 'event');
+    const dir = await createFolder(path.join(getWorkDir(), competition), event, 'event');
     const format = last ? Object.fromEntries(UDA_SETTINGS.map((key) => [key, last[key]])) : {};
     await saveEventSettings(dir, { ...DEFAULT_SETTINGS, ...format, ...type, start: null, end: null, access: DEFAULT_SETTINGS.access });
     log.info(`Event ${competition}/${event} created.`);
@@ -437,9 +437,9 @@ export async function createEvent(competition: string, name: string, type?: Part
  * directory listing, so a request cannot reach files outside the working directory.
  */
 export async function eventDir(competition: string, event: string): Promise<string | null> {
-    if (!(await subdirectories(WORK_DIR)).includes(competition)) return null;
-    if (!(await subdirectories(path.join(WORK_DIR, competition))).includes(event)) return null;
-    const dir = path.join(WORK_DIR, competition, event);
+    if (!(await subdirectories(getWorkDir())).includes(competition)) return null;
+    if (!(await subdirectories(path.join(getWorkDir(), competition))).includes(event)) return null;
+    const dir = path.join(getWorkDir(), competition, event);
     renameLegacyResults(dir);
     return dir;
 }
