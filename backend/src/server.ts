@@ -10,6 +10,8 @@ import { initSyncService, stopSyncService } from './services/syncService.js';
 import { createLogger } from './utils/logger.js';
 import { argValue, checkWorkDir } from './utils/workDir.js';
 import { openBrowser } from './utils/openBrowser.js';
+import { onShutdown, shutdown } from './utils/shutdown.js';
+import { writesDone } from './services/runService.js';
 import { isPort, readConfiguredPort } from './services/hardware/deviceConfig.js';
 
 const log = createLogger('Server');
@@ -66,13 +68,14 @@ server.listen(PORT, () => {
     if (OPEN_BROWSER) openBrowser(`http://localhost:${PORT}`);
 });
 
-// Release the HID devices and watchers on shutdown
+// Release the HID devices and watchers on shutdown, once the results being written are written
+onShutdown(async () => {
+    stopHardwareService();
+    stopSyncService();
+    await writesDone();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), SHUTDOWN_TIMEOUT_MS).unref();
+});
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.once(signal, () => {
-        log.info(`Received ${signal}, shutting down...`);
-        stopHardwareService();
-        stopSyncService();
-        server.close(() => process.exit(0));
-        setTimeout(() => process.exit(0), SHUTDOWN_TIMEOUT_MS).unref();
-    });
+    process.once(signal, () => shutdown(`Received ${signal}`));
 }

@@ -503,6 +503,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 - `SETTINGS_UPDATE` `{ competition, event, settings }`: the settings of an event were saved from the race page.
 - `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
 - `COMPETITIONS_UPDATE`: a competition or event was created from a page.
+- `SHUTDOWN`: the app is closed from a page and stops right after; the pages try to close their window, else say the app is stopped.
 - `WORK_DIR_CHANGED` `{ workDir }`: another working directory was chosen from the config page; the pages reload.
 - `LIVE_UPDATE` `{ instances }`: the activity of this computer or of a synced one changed (see `GET /api/live`).
 - From the page: `VIEWING` `{ competition, event, line, participant }` tells which competition and event a race page shows, the line it times on and the participant selected (`null` for none).
@@ -519,6 +520,7 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `PUT /api/work-dir` `{ path, create }`: uses another working directory, now and at the next starts (see _Working directory_). `400` for a path that is not absolute, not a directory or not writable, `404` (`code: notFound`) when it does not exist and `create` is not `true`, `409` (`code: runActive`) while a participant is ready or running on a line.
 - `GET /api/work-dir/browse?path=`: a directory (the working directory by default) with its `parent` (`null` at the root), its `directories` (hidden ones left out), whether it holds a `config.yaml` (`hasConfig`), and the `roots` (the drives on Windows, `/` elsewhere), to choose a working directory.
 - `POST /api/work-dir/directories` `{ parent, name }`: creates the folder `name` in `parent` (absolute) and returns its `path` (`201`), to choose it as the working directory. `400` for a parent that is not absolute or a name that is not valid (empty, `.`, `..`, or with `/ \ : * ? " < > |`), `404` when the parent does not exist, `409` when the folder already exists.
+- `POST /api/shutdown` `{ force }`: closes the app (_Quit the app_ in the menu of the pages, offered even while the administration is locked): the pages are told (`SHUTDOWN`), then the server stops once the results being written are written, as with Ctrl+C. `409` (`code: runActive`) while a participant is ready or running on a line, unless `force` is `true` (their run is lost).
 - `GET /api/admin/lock?token=`: whether `config.yaml` has an `adminPassword` (`protected`), and whether the token unlocks the administration (`unlocked`).
 - `POST /api/admin/unlock` `{ password }`: the `token` for the right password, `401` otherwise.
 - `GET /api/competitions`: the working directory (`workDir`) and its `competitions`, each with its `events`.

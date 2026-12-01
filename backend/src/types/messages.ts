@@ -125,6 +125,11 @@ export interface CompetitionsUpdateMessage {
     type: 'COMPETITIONS_UPDATE';
 }
 
+/** Sent to every frontend client when the app is closed from a page: it stops right after. */
+export interface ShutdownMessage {
+    type: 'SHUTDOWN';
+}
+
 /** Sent to every frontend client when another working directory is chosen: everything the pages show changes. */
 export interface WorkDirChangedMessage {
     type: 'WORK_DIR_CHANGED';
@@ -180,6 +185,7 @@ export type ServerMessage =
     | SyncUpdateMessage
     | CompetitionsUpdateMessage
     | WorkDirChangedMessage
+    | ShutdownMessage
     | RaceUpdateMessage
     | RunUpdateMessage
     | LinesUpdateMessage

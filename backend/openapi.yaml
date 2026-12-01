@@ -1152,6 +1152,38 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/WorkDirProblems' }
 
+  /shutdown:
+    post:
+      tags: [Status]
+      summary: Closes the app
+      description: |
+        Sends `SHUTDOWN` to the pages, then stops the server once the results being written are written, as Ctrl+C
+        does. Refused while a participant is ready or running on a line, unless `force` is true (their run is lost).
+      operationId: shutdown
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                force: { type: boolean, description: Closes the app even while a participant is ready or running }
+      responses:
+        '202':
+          description: The app stops
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopping]
+                properties:
+                  stopping: { type: boolean, const: true }
+        '409':
+          description: A participant is ready or running on a line (code `runActive`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkDirProblems' }
+
   /admin/lock:
     get:
       tags: [Administration lock]

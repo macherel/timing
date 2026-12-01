@@ -1,5 +1,6 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import type { RaceUpdateMessage, ServerMessage } from '../types';
+import { appStopped, onAppStopped } from '../shutdown';
 
 const RECONNECT_DELAY_MS = 2000;
 const EVENTS_KEPT = 100;
@@ -31,13 +32,18 @@ export function useRaceSocket(options: { onMessage?: (message: ServerMessage) =>
     };
     socket.onclose = () => {
       connected.value = false;
-      if (!stopped) reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
+      if (!stopped && !appStopped.value) reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
     };
     socket.onmessage = (event) => {
       const message: ServerMessage = JSON.parse(event.data);
       // Another working directory: its competitions, lines and settings replace everything the page shows
       if (message.type === 'WORK_DIR_CHANGED') {
         window.location.reload();
+        return;
+      }
+      // The app was closed from a page: it stops right after
+      if (message.type === 'SHUTDOWN') {
+        onAppStopped();
         return;
       }
       if (message.type === 'RACE_UPDATE') {

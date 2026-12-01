@@ -5,6 +5,11 @@ import EventSwitcher from './components/nav/EventSwitcher.vue';
 import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import { switchesPage, usesSelection } from './selection';
+import { useRaceSocket } from './composables/useRaceSocket';
+import { appStopped } from './shutdown';
+
+// Every page hears that the app is closed (SHUTDOWN) or uses another working directory, even without a socket of its own
+useRaceSocket();
 
 const route = useRoute();
 </script>
@@ -19,9 +24,33 @@ const route = useRoute();
     </div>
   </nav>
   <RouterView />
+  <div v-if="appStopped" class="stopped" role="alertdialog" aria-modal="true" aria-labelledby="stopped-title">
+    <div class="card">
+      <h1 id="stopped-title">{{ $t('quit.stoppedTitle') }}</h1>
+      <p>{{ $t('quit.stopped') }}</p>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+/* Over the whole page once the app is stopped: nothing can be done any more */
+.stopped {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--bg);
+}
+.stopped .card {
+  max-width: 480px;
+  text-align: center;
+}
+.stopped h1 {
+  margin-top: 0;
+}
 /* Page menu on the left; on race pages, the competition and event in the middle as the title */
 .nav {
   display: grid;

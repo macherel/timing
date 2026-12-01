@@ -41,6 +41,7 @@ import {
     getRunState,
     loadResults,
     resetRuns,
+    isAnyRunActive,
     prepareRun,
     readResultRows,
     resetResults,
@@ -52,6 +53,7 @@ import {
     previewUdaResults,
 } from '../services/runService.js';
 import { getWorkDir } from '../utils/workDir.js';
+import { shutdown } from '../utils/shutdown.js';
 import { browseDirectory, changeWorkDir, createDirectory, getWorkDirStatus, WorkDirError } from '../services/workDirService.js';
 import { createLogger } from '../utils/logger.js';
 import { handleCrossing } from '../services/raceService.js';
@@ -664,6 +666,20 @@ router.post('/work-dir/directories', async (req: Request, res: Response) => {
         if (!(error instanceof WorkDirError)) throw error;
         res.status(error.status).json({ problems: [error.message], code: error.code });
     }
+});
+
+// Menu of the pages: closes the app { force }. The pages are told (SHUTDOWN), then the server stops once the results
+// being written are written. 409 (code runActive) while a participant is ready or running on a line, unless force is
+// true: their run is lost
+router.post('/shutdown', (req: Request, res: Response) => {
+    if (isAnyRunActive() && req.body?.force !== true) {
+        res.status(409).json({ problems: ['A participant is ready or running on a line.'], code: 'runActive' });
+        return;
+    }
+    res.status(202).json({ stopping: true });
+    broadcastToUI({ type: 'SHUTDOWN' });
+    // Once the answer and the message are sent
+    setTimeout(() => shutdown('Closed from a page'), 200);
 });
 
 // Administration lock: whether config.yaml has an adminPassword, and whether ?token= (from unlock) unlocks it

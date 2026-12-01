@@ -158,6 +158,11 @@ export interface CompetitionsUpdateMessage {
   type: 'COMPETITIONS_UPDATE';
 }
 
+/** The app was closed from a page: it stops right after */
+export interface ShutdownMessage {
+  type: 'SHUTDOWN';
+}
+
 /** Another working directory was chosen: everything the pages show changes */
 export interface WorkDirChangedMessage {
   type: 'WORK_DIR_CHANGED';
@@ -169,6 +174,7 @@ export type ServerMessage =
   | SyncUpdateMessage
   | CompetitionsUpdateMessage
   | WorkDirChangedMessage
+  | ShutdownMessage
   | RaceUpdateMessage
   | RunUpdateMessage
   | LinesUpdateMessage

@@ -7,6 +7,7 @@ import LanguageFlag from './LanguageFlag.vue';
 import { LOCALES, locale, setLocale } from '../../i18n';
 import { adminLocked } from '../../adminLock';
 import { listTarget } from '../../selection';
+import { quitApp } from '../../shutdown';
 
 const SECTIONS = ['race', 'admin'] as const;
 
@@ -33,6 +34,13 @@ const groups = computed(() => {
 });
 
 watch(() => route.path, close);
+
+/** Closes the app: the server stops, and the windows close when the browser allows it. */
+async function quit(): Promise<void> {
+  close();
+  const error = await quitApp();
+  if (error) alert(error);
+}
 
 // Arrow keys move between the items of the open menu
 async function onMenuKey(event: KeyboardEvent): Promise<void> {
@@ -104,6 +112,9 @@ async function openWithKeyboard(): Promise<void> {
       </div>
       <div class="group-label" role="presentation">{{ $t('nav.sync') }}</div>
       <SyncIndicator class="sync-state" @kind="syncKind = $event" />
+      <!-- Anyone can close the app, even while the administration is locked -->
+      <div class="separator" role="separator"></div>
+      <button type="button" role="menuitem" class="item quit" @click="quit">{{ $t('quit.menu') }}</button>
     </div>
   </div>
 </template>
@@ -186,6 +197,21 @@ async function openWithKeyboard(): Promise<void> {
 .item.current {
   color: var(--accent);
   font-weight: 600;
+}
+.separator {
+  margin: 4px 0;
+  border-top: 1px solid var(--border);
+}
+/* Quit the app: a menu item as the links, in the color of the dangerous actions */
+.item.quit {
+  width: 100%;
+  margin: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--error);
+  cursor: pointer;
 }
 /* Languages side by side, as buttons that look like the menu items */
 .languages {

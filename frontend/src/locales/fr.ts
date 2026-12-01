@@ -521,6 +521,15 @@ const fr: Messages = {
     noDistance: 'Pas encore de distance',
   },
 
+  quit: {
+    menu: 'Quitter l’application',
+    confirm: 'Quitter l’application ? Elle s’arrête sur cet ordinateur : le chronométrage, la synchronisation et toutes ses pages s’arrêtent.',
+    confirmRunActive: 'Un participant est prêt ou en course sur une ligne : son passage sera perdu. Quitter quand même ?',
+    error: 'Impossible de quitter l’application : {error}',
+    stoppedTitle: 'Application arrêtée',
+    stopped: 'Vous pouvez fermer cette fenêtre. Pour reprendre, relancez l’application.',
+  },
+
   config: {
     tabsLabel: 'Parties de la configuration',
     tabs: {

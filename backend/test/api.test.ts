@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
 /**
@@ -854,5 +854,21 @@ describe('working directory', () => {
         });
         expect((await call('GET', '/work-dir/browse')).body.path).toBe(workDir());
         expect((await call('GET', `/work-dir/browse?path=${encodeURIComponent(path.join(other, 'nope'))}`)).body.code).toBe('notFound');
+    });
+});
+
+describe('quitting the app', () => {
+    it('stops the app, but not while a participant is on a line unless forced', async () => {
+        const { onShutdown } = await import('../src/utils/shutdown.js');
+        const stop = vi.fn();
+        onShutdown(stop);
+
+        await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '7' });
+        expect(await call('POST', '/shutdown', {})).toEqual({
+            status: 409,
+            body: { problems: ['A participant is ready or running on a line.'], code: 'runActive' },
+        });
+        expect(await call('POST', '/shutdown', { force: true })).toEqual({ status: 202, body: { stopping: true } });
+        await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
     });
 });

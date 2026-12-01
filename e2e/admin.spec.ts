@@ -173,6 +173,8 @@ test('the administration password hides the administration until it is typed', a
   await page.getByRole('button', { name: /Timing/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Diagnostics' })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Competitions' })).toBeVisible();
+  // Anyone can close the app
+  await expect(page.getByRole('menuitem', { name: 'Quit the app' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('link', { name: 'Event settings' })).toHaveCount(0);
 
@@ -229,4 +231,29 @@ test.describe('language', () => {
     await expect(page.getByRole('heading', { name: 'Classement' })).toBeVisible();
     await context.close();
   });
+});
+
+test('quits the app from the menu, asking again while a participant is on a line', async ({ page }) => {
+  // The server of the tests must keep running: its answers are given here
+  const bodies: string[] = [];
+  await page.route('/api/shutdown', (route) => {
+    bodies.push(route.request().postData() ?? '');
+    return bodies.length === 1
+      ? route.fulfill({ status: 409, json: { problems: ['A participant is ready or running on a line.'], code: 'runActive' } })
+      : route.fulfill({ status: 202, json: { stopping: true } });
+  });
+  await page.goto('/');
+  const dialogs: string[] = [];
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    return dialog.accept();
+  });
+  await page.getByRole('button', { name: /Timing/ }).click();
+  await page.getByRole('menuitem', { name: 'Quit the app' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'App stopped' })).toBeVisible();
+  expect(dialogs).toEqual([
+    'Quit the app? It stops on this computer: the timing, the sync and all its pages stop.',
+    'A participant is ready or running on a line: their run will be lost. Quit anyway?',
+  ]);
+  expect(bodies).toEqual(['{}', '{"force":true}']);
 });

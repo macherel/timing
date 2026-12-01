@@ -525,6 +525,15 @@ const de: Messages = {
     noDistance: 'Noch keine Weite',
   },
 
+  quit: {
+    menu: 'App beenden',
+    confirm: 'App beenden? Sie stoppt auf diesem Computer: die Zeitmessung, die Synchronisierung und alle ihre Seiten stoppen.',
+    confirmRunActive: 'Ein Teilnehmer ist auf einer Bahn bereit oder läuft: sein Lauf geht verloren. Trotzdem beenden?',
+    error: 'Die App kann nicht beendet werden: {error}',
+    stoppedTitle: 'App beendet',
+    stopped: 'Du kannst dieses Fenster schließen. Um weiterzumachen, starte die App erneut.',
+  },
+
   config: {
     tabsLabel: 'Teile der Konfiguration',
     tabs: {

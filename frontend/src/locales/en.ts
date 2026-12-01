@@ -530,6 +530,15 @@ export default {
     noDistance: 'No distance yet',
   },
 
+  quit: {
+    menu: 'Quit the app',
+    confirm: 'Quit the app? It stops on this computer: the timing, the sync and all its pages stop.',
+    confirmRunActive: 'A participant is ready or running on a line: their run will be lost. Quit anyway?',
+    error: 'Cannot quit the app: {error}',
+    stoppedTitle: 'App stopped',
+    stopped: 'You can close this window. To go on, start the app again.',
+  },
+
   config: {
     tabsLabel: 'Parts of the configuration',
     tabs: {
