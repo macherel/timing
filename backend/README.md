@@ -26,7 +26,9 @@ src/
 ├── types/messages.ts            # Messages sent to the frontend
 ├── utils/logger.ts              # Scoped console logger
 ├── utils/workDir.ts             # Working directory (--work-dir / TIMING_WORK_DIR) holding config.yaml
-├── utils/openBrowser.ts         # Opens the default browser (--open)
+├── utils/openBrowser.ts         # Opens the default browser
+├── utils/appWindow.ts           # The app window (--open): Edge, Chrome or Chromium in app mode, closed with the app
+├── utils/shutdown.ts            # Stops the app, once (Ctrl+C, Quit the app, closing the app window)
 ├── tools/diagnose.ts            # `npm run diagnose`: find and test devices without the server
 test/                            # Vitest tests (`npm test`), each file with its own temporary working directory
 openapi.yaml                     # OpenAPI 3.1 reference of the REST API
@@ -168,6 +170,14 @@ The working directory is chosen in this order:
 The _Working folder_ tab of the config page shows the directory in use and browses the disks of the computer to choose another one. _New folder_ creates a folder in the one shown, and a folder typed that does not exist is created on demand (on _Open_ or _Use this folder_). The change applies at once: the lines, devices, sync and administration password of its `config.yaml` (none without one) and its competitions replace the current ones, the lines forget their last results, and the open pages reload. It is refused while a participant is ready or running on a line. The port stays the one read at startup. The directory is saved in a settings file of the user, outside the app folder, so it is kept at the next starts and after an update of the app (a new package unpacked anywhere): `%APPDATA%\cfm-timing\settings.json` on Windows, `~/Library/Application Support/cfm-timing/settings.json` on macOS, `$XDG_CONFIG_HOME/cfm-timing/settings.json` (by default `~/.config/cfm-timing/settings.json`) elsewhere; `TIMING_SETTINGS_FILE` chooses another file (the tests use it). A saved directory not found at startup (e.g. on a USB stick that is not plugged in) is skipped, with a warning in the logs and on the tab. `--work-dir` and `TIMING_WORK_DIR` win over it: a directory chosen on the page while one of them is set is used until the next start only, which the tab tells.
 
 A relative path is resolved against the directory the command is started from. The server logs the directory at startup, and the diagnostics page shows the config path. If the directory or `config.yaml` is missing, the server keeps running and picks up the file once it is created.
+
+### The app window
+
+With `--open` (the packaged launchers), the server shows the app in its own window once it listens: Microsoft Edge (always there on Windows), Google Chrome or Chromium in app mode (no address bar nor tabs), with a profile of its own in the folder of the user settings (`cfm-timing/browser`, beside `settings.json`), so the window keeps its size and the pages their choices across updates. `TIMING_BROWSER` chooses the browser (its path), or `default` for the default browser, which is also used when none of them is found.
+
+The app owns this window: closing it stops the app, and stopping the app (_Quit the app_ in the menu, Ctrl+C) closes it, once the pages had half a second to close themselves. On Windows, the system also ends it when the app ends, even on a crash. A browser that ends within 5 seconds handed the window over to one already open with the same profile (code `0`, the app keeps running), or could not start (another code: the default browser opens). Other windows on the app, e.g. the live page on another screen or computer, cannot be closed by the app: they say it is stopped.
+
+On Windows, `timing.exe` runs without a console window: it is a console program (`diagnose.cmd` needs one), so it starts itself again hidden and ends at once, its console window closing with it. The logs go to `%APPDATA%\cfm-timing\logs\timing.log` (the previous start in `timing.previous.log`), and an error that stops the server (e.g. a port already used) is shown in a message box with the last lines of the log. `timing.exe --console` keeps the console window, with the logs (Ctrl+C stops the app).
 
 ### Example `config.yaml`
 
@@ -556,7 +566,7 @@ npm install
 # Start development mode with hot-reloading
 npm run dev
 
-# Open the app in the default browser once the server listens
+# Open the app in its own window once the server listens (see "The app window")
 npm run dev -- --open
 
 # Find and test devices

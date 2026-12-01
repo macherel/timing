@@ -272,7 +272,7 @@ async function buildWindowsLauncher(nodeExePath, launcherPath) {
 
 function writeLaunchers(packageDir, platform) {
     const launchers = [
-        ['timing', 'server.js --open', 'Starts the timing server and opens it in the browser'],
+        ['timing', 'server.js --open', 'Starts the timing server and opens it in its own window'],
         ['diagnose', 'tools/diagnose.js', 'Lists HID devices and helps to write triggers'],
     ];
 

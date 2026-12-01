@@ -22,6 +22,11 @@ export type WorkDirSource = 'argument' | 'environment' | 'saved' | 'default';
  */
 export const SETTINGS_PATH = path.resolve(process.env.TIMING_SETTINGS_FILE || path.join(userConfigDir(), 'cfm-timing', 'settings.json'));
 
+/** The folder of the settings of the user (see SETTINGS_PATH): the profile of the app window goes there too. */
+export function userSettingsDir(): string {
+    return path.dirname(SETTINGS_PATH);
+}
+
 function userConfigDir(): string {
     if (process.platform === 'win32') return process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
     if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support');
