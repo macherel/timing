@@ -112,6 +112,8 @@ const roundingInput = ref<EventSettings['rounding']>('up');
 const recentRunsInput = ref<string | number>(3);
 const resultRowsInput = ref<string | number>(5);
 const rankingRowsInput = ref<string | number>(5);
+const highlightSecondsInput = ref<string | number>(15);
+const highlightUntilNextInput = ref(false);
 const triggerInput = ref<EventSettings['trigger']>('gates');
 // How the race page alerts that it lost the focus during a run
 const focusFlashInput = ref(true);
@@ -245,6 +247,8 @@ const fields = () =>
     String(recentRunsInput.value ?? '').trim(),
     String(resultRowsInput.value ?? '').trim(),
     String(rankingRowsInput.value ?? '').trim(),
+    String(highlightSecondsInput.value ?? '').trim(),
+    highlightUntilNextInput.value,
     triggerInput.value,
     triggerKeyInput.value,
     focusFlashInput.value,
@@ -318,6 +322,8 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   recentRunsInput.value = settings.recentRuns;
   resultRowsInput.value = settings.resultRows ?? 5;
   rankingRowsInput.value = settings.rankingRows ?? 5;
+  highlightSecondsInput.value = settings.highlightSeconds ?? 15;
+  highlightUntilNextInput.value = settings.highlightUntilNext ?? false;
   // Missing from a server of an older version: the gates, as without the setting
   triggerInput.value = settings.trigger ?? 'gates';
   triggerKeyInput.value = settings.triggerKey ?? 'Space';
@@ -431,6 +437,11 @@ async function save(): Promise<void> {
     error.value = t('settings.rankingRowsInvalid');
     return;
   }
+  const highlightSeconds = Number(String(highlightSecondsInput.value ?? '').trim() || 15);
+  if (!(Number.isInteger(highlightSeconds) && highlightSeconds >= 0)) {
+    error.value = t('settings.highlightSecondsInvalid');
+    return;
+  }
   if (props.forType && !nameInput.value.trim()) {
     error.value = t('eventTypes.nameMissing');
     return;
@@ -461,6 +472,8 @@ async function save(): Promise<void> {
           recentRuns,
           resultRows,
           rankingRows,
+          highlightSeconds,
+          highlightUntilNext: highlightUntilNextInput.value,
           trigger: triggerInput.value,
           triggerKey: triggerKeyInput.value,
           focusFlash: focusFlashInput.value,
@@ -618,6 +631,27 @@ async function save(): Promise<void> {
           <input v-model="rankingRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="ranking-rows-input" />
         </label>
         <p class="muted small">{{ $t('settings.rankingRowsHint') }}</p>
+        <label class="field">
+          {{ $t('settings.highlightSeconds') }}
+          <span class="with-unit">
+            <input
+              v-model="highlightSecondsInput"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="15"
+              class="attempts"
+              :disabled="highlightUntilNextInput"
+              data-testid="highlight-seconds-input"
+            />
+            s
+          </span>
+        </label>
+        <label class="check option">
+          <input v-model="highlightUntilNextInput" type="checkbox" data-testid="highlight-until-next" />
+          {{ $t('settings.highlightUntilNext') }}
+        </label>
+        <p class="muted small">{{ $t('settings.highlightSecondsHint') }}</p>
         <h4 class="paragraph">{{ $t('settings.paragraphs.focusAlert') }}</h4>
         <fieldset class="choice">
           <legend class="visually-hidden">{{ $t('settings.paragraphs.focusAlert') }}</legend>
@@ -743,8 +777,9 @@ async function save(): Promise<void> {
   margin-top: 16px;
   font-weight: 600;
 }
-/* Several choices of one paragraph, one under the other */
-.choice .check {
+/* Several choices of one paragraph, one under the other, and an option of the field above */
+.choice .check,
+.check.option {
   margin-top: 6px;
   font-weight: normal;
 }
@@ -816,6 +851,9 @@ async function save(): Promise<void> {
 }
 .source {
   margin-bottom: 4px;
+}
+.settings .attempts:disabled {
+  opacity: 0.5;
 }
 .settings .attempts {
   font: inherit;

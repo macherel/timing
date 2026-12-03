@@ -59,7 +59,7 @@ describe('competitions and participants', () => {
         const { status, body } = await call('GET', '/competitions/CFM26/100m/participants');
         expect(status).toBe(200);
         expect(body.participants.map((p: any) => p.bib)).toEqual(['7', '12']);
-        expect(body.settings).toEqual({ measure: 'time', attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
+        expect(body.settings).toEqual({ measure: 'time', attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
         expect((await call('GET', '/competitions/CFM26/nope/participants')).status).toBe(404);
     });
 });
@@ -163,6 +163,8 @@ describe('event types', () => {
                 recentRuns: 3,
                 resultRows: 5,
                 rankingRows: 5,
+                highlightSeconds: 15,
+                highlightUntilNext: false,
                 trigger: 'gates',
                 triggerKey: 'Space',
                 focusFlash: true,
@@ -470,6 +472,8 @@ describe('event settings', () => {
             recentRuns: 3,
             resultRows: 5,
             rankingRows: 5,
+            highlightSeconds: 15,
+            highlightUntilNext: false,
             trigger: 'gates',
             triggerKey: 'Space',
             focusFlash: true,

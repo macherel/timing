@@ -127,6 +127,9 @@ const fr: Messages = {
     recentRunsHint: 'Nombre de derniers passages de la ligne affichés sur la page de course (0 pour ne pas les afficher).',
     rankingRows: 'Participants affichés dans le classement',
     rankingRowsHint: 'Nombre de premiers participants du classement de la page Direct. Un participant qui vient de passer plus bas est affiché en plus, avec ceux qui le précèdent et le suivent.',
+    highlightSeconds: 'Mise en avant d’un participant qui vient de passer',
+    highlightSecondsHint: 'Nombre de secondes pendant lesquelles un participant dont le passage vient de se terminer reste mis en avant dans le classement de la page Direct, et affiché sous les premiers participants s’il n’en fait pas partie. 0 : jamais. Ou jusqu’à ce qu’un autre participant termine son passage sur la même ligne, quel que soit le temps.',
+    highlightUntilNext: 'Jusqu’à l’arrivée du participant suivant sur la même ligne',
     paragraphs: {
       measure: 'Mesure',
       display: 'Affichage',
@@ -174,6 +177,7 @@ const fr: Messages = {
     minDistanceInvalid: 'La distance minimum doit être un nombre entier de centimètres de 1 à 99999, ou vide pour aucun minimum.',
     recentRunsInvalid: 'Le nombre de derniers passages doit être un entier à partir de 0.',
     rankingRowsInvalid: 'Le nombre de participants du classement doit être un entier à partir de 1.',
+    highlightSecondsInvalid: 'La mise en avant d’un participant qui vient de passer doit être un nombre entier de secondes à partir de 0.',
     resultRowsInvalid: 'Le nombre de passages par participant doit être un entier à partir de 1.',
     startAfterEnd: 'Le début doit être avant la fin.',
     saveError: 'Impossible d’enregistrer les réglages : {error}',

@@ -410,6 +410,11 @@ export interface EventSettings {
   resultRows?: number;
   // How many participants the ranking of the live page shows (missing from an older server: 5)
   rankingRows?: number;
+  // How many seconds a participant who just ran stays highlighted in that ranking, 0: never (missing from an older
+  // server: 15)
+  highlightSeconds?: number;
+  // Whether they stay so until another participant finishes on the same line, instead (missing from an older server: no)
+  highlightUntilNext?: boolean;
   // What starts and finishes the runs: the gates of the line chosen on the race page, or the space bar (keyboard:
   // timed by hand, on the manual line of the computer)
   trigger: 'gates' | 'keyboard';

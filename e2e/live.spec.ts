@@ -113,6 +113,98 @@ test('shows the first participants of the ranking, and one who just ran below th
   await expect(live.locator('.ranking tr.recent')).toContainText('Runner 5');
 });
 
+test('keeps a participant who just ran highlighted for the seconds of the event settings', async ({ page, request }) => {
+  const runners = [1, 2, 3, 4, 5, 6];
+  writeFiles({
+    'CFM26/100m/config.yaml': 'best: longest\nrankingRows: 2\nhighlightSeconds: 2\n',
+    'CFM26/100m/men.csv': `bib;name\n${runners.map((bib) => `${bib};Runner ${bib}`).join('\n')}\n`,
+    'CFM26/100m/CFM26-100m-results.csv': [
+      RESULTS_HEADER,
+      ...runners.map((bib) => `${bib};Runner ${bib};2026-11-05T10:0${bib}:00Z;2026-11-05T10:0${bib}:${20 - bib}Z;OK;2026-11-05T10:0${bib}:30Z`),
+    ].join('\n'),
+  });
+  const { race, live } = await openPages(page);
+  const rows = live.locator('.ranking tbody tr');
+  await expect(rows).toHaveCount(3);
+
+  await pickParticipant(race, 'runner 5', '5 Runner 5');
+  await getReady(race);
+  await cross(request, 'start');
+  await cross(request, 'finish');
+  await expect(live.locator('.ranking tr.recent')).toContainText('Runner 5');
+  // Back to the first participants once the 2 seconds are over
+  await expect(rows).toHaveCount(3, { timeout: 5000 });
+  await expect(live.locator('.ranking tr.recent')).toHaveCount(0);
+});
+
+test('never highlights a participant who just ran with 0 seconds, not even for an instant', async ({ page, request }) => {
+  const runners = [1, 2, 3, 4, 5, 6];
+  writeFiles({
+    'CFM26/100m/config.yaml': 'best: longest\nrankingRows: 2\nhighlightSeconds: 0\n',
+    'CFM26/100m/men.csv': `bib;name\n${runners.map((bib) => `${bib};Runner ${bib}`).join('\n')}\n`,
+    'CFM26/100m/CFM26-100m-results.csv': [
+      RESULTS_HEADER,
+      ...runners.map((bib) => `${bib};Runner ${bib};2026-11-05T10:0${bib}:00Z;2026-11-05T10:0${bib}:${20 - bib}Z;OK;2026-11-05T10:0${bib}:30Z`),
+    ].join('\n'),
+  });
+  const { race, live } = await openPages(page);
+  const rows = live.locator('.ranking tbody tr');
+  await expect(rows).toHaveCount(3);
+  // Records whether a highlighted row ever appears, however briefly
+  await live.evaluate(() => {
+    const seen = window as unknown as { highlighted: boolean };
+    seen.highlighted = false;
+    new MutationObserver(() => {
+      if (document.querySelector('.ranking tr.recent')) seen.highlighted = true;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+
+  await pickParticipant(race, 'runner 5', '5 Runner 5');
+  await getReady(race);
+  await cross(request, 'start');
+  await cross(request, 'finish');
+  // The run is shown on its line card, then the ranking stays as it was
+  await expect(live.getByText('Runner 5').first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(rows).toHaveCount(3);
+  expect(await live.evaluate(() => (window as unknown as { highlighted: boolean }).highlighted)).toBe(false);
+});
+
+test('keeps a participant who just ran highlighted until the next one finishes on the same line', async ({ page, request }) => {
+  const runners = [1, 2, 3, 4, 5, 6];
+  writeFiles({
+    'CFM26/100m/config.yaml': 'best: longest\nrankingRows: 2\nhighlightSeconds: 1\nhighlightUntilNext: true\n',
+    'CFM26/100m/men.csv': `bib;name\n${runners.map((bib) => `${bib};Runner ${bib}`).join('\n')}\n`,
+    'CFM26/100m/CFM26-100m-results.csv': [
+      RESULTS_HEADER,
+      ...runners.map((bib) => `${bib};Runner ${bib};2026-11-05T10:0${bib}:00Z;2026-11-05T10:0${bib}:${20 - bib}Z;OK;2026-11-05T10:0${bib}:30Z`),
+    ].join('\n'),
+  });
+  const { race, live } = await openPages(page);
+  const recent = live.locator('.ranking tr.recent');
+  await pickParticipant(race, 'runner 5', '5 Runner 5');
+  await getReady(race);
+  await cross(request, 'start');
+  await cross(request, 'finish');
+  await expect(recent).toContainText('Runner 5');
+  // Still there well after highlightSeconds, ignored
+  await page.waitForTimeout(2500);
+  await expect(recent).toContainText('Runner 5');
+  // Even while the next participant is ready, then running on the line
+  await pickParticipant(race, 'runner 4', '4 Runner 4');
+  await getReady(race);
+  await expect(live.getByText('Runner 4').first()).toBeVisible();
+  await expect(recent).toContainText('Runner 5');
+  await cross(request, 'start');
+  await expect(race.getByRole('timer')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(recent).toContainText('Runner 5');
+  // Until they finish
+  await cross(request, 'finish');
+  await expect(recent).toHaveCount(1);
+  await expect(recent).toContainText('Runner 4');
+});
+
 test('shows the category column when a participant has one', async ({ page }) => {
   writeFiles({
     'CFM26/100m/men.csv': 'Dossard;Nom;Age Group\n7;Hugo Guérin;Sénior M\n',

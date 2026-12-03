@@ -128,6 +128,9 @@ const de: Messages = {
     recentRunsHint: 'Wie viele der letzten Läufe der Bahn die Rennseite anzeigt (0 blendet sie aus).',
     rankingRows: 'In der Rangliste angezeigte Teilnehmer',
     rankingRowsHint: 'Wie viele der ersten Teilnehmer die Rangliste der Live-Seite zeigt. Ein Teilnehmer, der gerade weiter unten gelaufen ist, wird zusätzlich gezeigt, mit den Teilnehmern vor und nach ihm.',
+    highlightSeconds: 'Hervorhebung eines Teilnehmers, der gerade gelaufen ist',
+    highlightSecondsHint: 'Wie viele Sekunden ein Teilnehmer, dessen Lauf gerade geendet hat, in der Rangliste der Live-Seite hervorgehoben bleibt und unter den ersten Teilnehmern gezeigt wird, wenn er nicht zu ihnen gehört. 0: nie. Oder bis ein anderer Teilnehmer seinen Lauf auf derselben Linie beendet, egal wie lange es dauert.',
+    highlightUntilNext: 'Bis der nächste Teilnehmer auf derselben Linie ankommt',
     paragraphs: {
       measure: 'Messung',
       display: 'Anzeige',
@@ -175,6 +178,7 @@ const de: Messages = {
     minDistanceInvalid: 'Die Mindestweite muss eine ganze Zahl von Zentimetern von 1 bis 99999 sein, oder leer für kein Minimum.',
     recentRunsInvalid: 'Die Anzahl der letzten Läufe muss eine ganze Zahl ab 0 sein.',
     rankingRowsInvalid: 'Die Anzahl der Teilnehmer der Rangliste muss eine ganze Zahl ab 1 sein.',
+    highlightSecondsInvalid: 'Die Hervorhebung eines Teilnehmers, der gerade gelaufen ist, muss eine ganze Zahl von Sekunden ab 0 sein.',
     resultRowsInvalid: 'Die Anzahl der Läufe pro Teilnehmer muss eine ganze Zahl ab 1 sein.',
     startAfterEnd: 'Der Beginn muss vor dem Ende liegen.',
     saveError: 'Die Einstellungen können nicht gespeichert werden: {error}',

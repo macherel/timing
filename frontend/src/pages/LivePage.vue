@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { rankingRows } from '../race/rankingRows';
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type {
   EventSettings,
+  LastResult,
   LineRun,
   LiveInstance,
   Participant,
@@ -27,8 +28,6 @@ import { event, eventExists, competitionName, competitionsLoaded, loadCompetitio
 // Refresh rate of the running clocks, and otherwise of the "just finished" highlight
 const CLOCK_INTERVAL_MS = 100;
 const IDLE_INTERVAL_MS = 1000;
-// A finished run stays highlighted in the ranking for this long
-const RECENT_MS = 15_000;
 
 const { t } = useI18n();
 
@@ -49,6 +48,10 @@ const best = computed(() => bestRule({ measure: measure.value, best: bestSetting
 const precision = ref<EventSettings['precision']>('hundredth');
 // How many participants the ranking shows, the best first
 const rankingRowsSetting = ref(5);
+// How many seconds a participant who just ran stays highlighted in the ranking (and shown below the first ones)
+const highlightSecondsSetting = ref(15);
+// Or until another participant finishes on the same line: the last result of each line is highlighted, however old
+const highlightUntilNext = ref(false);
 const showValue = (value: number) => formatValue(value, measure.value, precision.value);
 const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const error = ref<string | null>(null);
@@ -133,11 +136,34 @@ const elapsed = (instance: LiveInstance, startedAt: string) => now.value + insta
 const categoryOf = computed(() => new Map(participants.value.map((p) => [p.bib, p.category])));
 // The category column is shown only when a participant has one
 const hasCategories = computed(() => participants.value.some((p) => p.category !== ''));
+// The last run ended on each line of each computer, kept until another one ends on that line: the computers forget it
+// as soon as the next participant is ready (their line card then shows that participant), but the ranking highlights
+// it until the next participant finishes
+const lastArrivals = shallowRef(new Map<string, { last: LastResult; clockOffsetMs: number }>());
+watch(
+  instances,
+  (current) => {
+    const next = new Map(lastArrivals.value);
+    for (const instance of current) {
+      for (const line of instance.lines) {
+        if (line.lastResult) next.set(`${instance.id}\n${line.line}`, { last: line.lastResult, clockOffsetMs: instance.clockOffsetMs });
+      }
+    }
+    lastArrivals.value = next;
+  },
+  { immediate: true },
+);
+// The participants who just ran, highlighted: the last one of each line, until another one finishes on it, or for the
+// seconds of the settings, on the clock of the computer that timed them. Never with 0 seconds: the clock of the page,
+// refreshed every 100 ms to 1 s, may be a little behind the end of a run that just arrived
 const recentRuns = computed(() => {
   const keys = new Set<string>();
-  for (const line of instances.value.flatMap((instance) => instance.lines)) {
-    const last = line.lastResult;
-    if (last && isHere(last) && now.value - Date.parse(last.endedAt) < RECENT_MS) keys.add(last.result.bib);
+  const seconds = highlightSecondsSetting.value;
+  if (!highlightUntilNext.value && seconds <= 0) return keys;
+  for (const { last, clockOffsetMs } of lastArrivals.value.values()) {
+    if (!isHere(last)) continue;
+    const age = now.value + clockOffsetMs - Date.parse(last.endedAt);
+    if (highlightUntilNext.value || age < seconds * 1000) keys.add(last.result.bib);
   }
   return keys;
 });
@@ -215,6 +241,8 @@ async function loadResults(): Promise<void> {
     bestSetting.value = 'shortest';
     precision.value = 'hundredth';
     rankingRowsSetting.value = 5;
+    highlightSecondsSetting.value = 15;
+    highlightUntilNext.value = false;
     return;
   }
   try {
@@ -231,6 +259,8 @@ async function loadResults(): Promise<void> {
     bestSetting.value = participantsBody.settings?.best ?? 'shortest';
     precision.value = participantsBody.settings?.precision ?? 'hundredth';
     rankingRowsSetting.value = participantsBody.settings?.rankingRows ?? 5;
+    highlightSecondsSetting.value = participantsBody.settings?.highlightSeconds ?? 15;
+    highlightUntilNext.value = participantsBody.settings?.highlightUntilNext ?? false;
     error.value = null;
   } catch (e) {
     if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: e instanceof Error ? e.message : String(e) });
@@ -247,6 +277,8 @@ function onMessage(message: ServerMessage): void {
     bestSetting.value = message.settings.best;
     precision.value = message.settings.precision;
     rankingRowsSetting.value = message.settings.rankingRows ?? 5;
+    highlightSecondsSetting.value = message.settings.highlightSeconds ?? 15;
+    highlightUntilNext.value = message.settings.highlightUntilNext ?? false;
     // The times depend on the precision and rounding
     loadResults();
   } else if (

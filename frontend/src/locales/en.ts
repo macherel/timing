@@ -131,6 +131,9 @@ export default {
     recentRunsHint: 'How many of the last runs of the line the race page shows (0 to hide them).',
     rankingRows: 'Participants shown in the ranking',
     rankingRowsHint: 'How many of the first participants the ranking of the live page shows. A participant who just ran lower down is shown too, with the participants before and after them.',
+    highlightSeconds: 'Highlight of a participant who just ran',
+    highlightSecondsHint: 'How many seconds a participant whose run just ended stays highlighted in the ranking of the live page, and shown below the first participants when not among them. 0: never. Or until another participant finishes a run on the same line, however long it takes.',
+    highlightUntilNext: 'Until the next participant finishes on the same line',
     paragraphs: {
       measure: 'Measurement',
       display: 'Display',
@@ -178,6 +181,7 @@ export default {
     minDistanceInvalid: 'The minimum distance must be a whole number of centimetres from 1 to 99999, or empty for no minimum.',
     recentRunsInvalid: 'The number of last runs must be a whole number from 0.',
     rankingRowsInvalid: 'The number of participants of the ranking must be a whole number from 1.',
+    highlightSecondsInvalid: 'The highlight of a participant who just ran must be a whole number of seconds from 0.',
     resultRowsInvalid: 'The number of runs per participant must be a whole number from 1.',
     startAfterEnd: 'The start must be before the end.',
     saveError: 'Cannot save the settings: {error}',
