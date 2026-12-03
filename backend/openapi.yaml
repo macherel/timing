@@ -1651,7 +1651,7 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
@@ -1666,6 +1666,8 @@ components:
         rankingRows: { $ref: '#/components/schemas/EventSettings/properties/rankingRows' }
         trigger: { $ref: '#/components/schemas/EventSettings/properties/trigger' }
         triggerKey: { $ref: '#/components/schemas/EventSettings/properties/triggerKey' }
+        focusFlash: { $ref: '#/components/schemas/EventSettings/properties/focusFlash' }
+        focusSound: { $ref: '#/components/schemas/EventSettings/properties/focusSound' }
         udaHeader: { $ref: '#/components/schemas/EventSettings/properties/udaHeader' }
         udaColumns: { $ref: '#/components/schemas/EventSettings/properties/udaColumns' }
         udaSeparator: { $ref: '#/components/schemas/EventSettings/properties/udaSeparator' }
@@ -1683,7 +1685,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         attempts:
@@ -1741,6 +1743,16 @@ components:
             them is shown too, with the participants before and after them. 5 when not set
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }
+        focusFlash:
+          type: boolean
+          default: true
+          description: |
+            Whether the race page flashes, and the title of its tab too, when it loses the focus while a participant is
+            ready or running on its line (it cannot be left for another page until the run ends)
+        focusSound:
+          type: boolean
+          default: true
+          description: Whether the race page beeps every second when it loses the focus while a participant is ready or running
         udaHeader:
           type: boolean
           default: false
@@ -1836,7 +1848,7 @@ components:
     EventSettingsInput:
       type: object
       description: |
-        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, 5 for rankingRows, gates for trigger, Space for triggerKey, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
+        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, 5 for rankingRows, gates for trigger, Space for triggerKey, true for focusFlash and focusSound, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
         without an offset they are read in the server's time zone, and a date alone means the start of that day (start)
         or the next midnight (end). The start must be before the end.
       properties:
@@ -1856,6 +1868,8 @@ components:
         rankingRows: { type: integer, minimum: 1 }
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }
+        focusFlash: { type: boolean }
+        focusSound: { type: boolean }
         udaHeader: { type: boolean }
         udaColumns:
           type: [array, 'null']

@@ -131,6 +131,16 @@ export default {
     recentRunsHint: 'How many of the last runs of the line the race page shows (0 to hide them).',
     rankingRows: 'Participants shown in the ranking',
     rankingRowsHint: 'How many of the first participants the ranking of the live page shows. A participant who just ran lower down is shown too, with the participants before and after them.',
+    paragraphs: {
+      measure: 'Measurement',
+      display: 'Display',
+      focusAlert: 'Page out of focus during a run',
+    },
+    focusAlert: {
+      flash: 'Flash the page, and the title of its tab',
+      sound: 'Beep every second (once the page was clicked or typed in)',
+      hint: 'While a participant is ready or running, the race page cannot be left. If it loses the focus (another window or tab is clicked), the trigger key and the screen are no longer followed: it alerts it until it is clicked again.',
+    },
     resultRows: 'Runs shown per participant',
     resultRowsHint: 'How many runs of a participant the race page shows at once, the latest first (the others by scrolling).',
     best: {
@@ -374,6 +384,9 @@ export default {
       locked: 'its results are locked',
     },
     runInProgress: 'A run is in progress: the competition and event cannot change.',
+    pageLocked: 'A run is in progress: the page cannot change until it ends.',
+    focusLost: 'This page no longer has the focus: click in it to take it back.',
+    focusLostTitle: '⚠ Click the page',
     errors: {
       loadResults: 'Cannot load the results: {error}',
       loadRun: 'Cannot load the current run: {error}',

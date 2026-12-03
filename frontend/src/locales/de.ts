@@ -128,6 +128,16 @@ const de: Messages = {
     recentRunsHint: 'Wie viele der letzten Läufe der Bahn die Rennseite anzeigt (0 blendet sie aus).',
     rankingRows: 'In der Rangliste angezeigte Teilnehmer',
     rankingRowsHint: 'Wie viele der ersten Teilnehmer die Rangliste der Live-Seite zeigt. Ein Teilnehmer, der gerade weiter unten gelaufen ist, wird zusätzlich gezeigt, mit den Teilnehmern vor und nach ihm.',
+    paragraphs: {
+      measure: 'Messung',
+      display: 'Anzeige',
+      focusAlert: 'Seite ohne Fokus während eines Laufs',
+    },
+    focusAlert: {
+      flash: 'Seite und Titel ihres Tabs blinken lassen',
+      sound: 'Jede Sekunde piepen (sobald die Seite angeklickt oder per Tastatur benutzt wurde)',
+      hint: 'Solange ein Teilnehmer bereit ist oder läuft, kann die Rennseite nicht verlassen werden. Verliert sie den Fokus (Klick auf ein anderes Fenster oder einen anderen Tab), werden die Auslösetaste und der Bildschirm nicht mehr verfolgt: Sie warnt, bis sie wieder angeklickt wird.',
+    },
     resultRows: 'Angezeigte Läufe pro Teilnehmer',
     resultRowsHint: 'Wie viele Läufe eines Teilnehmers die Rennseite gleichzeitig zeigt, die neuesten zuerst (die anderen durch Scrollen).',
     best: {
@@ -369,6 +379,9 @@ const de: Messages = {
       locked: 'ihre Ergebnisse gesperrt sind',
     },
     runInProgress: 'Ein Lauf ist im Gange: Wettkampf und Disziplin können nicht gewechselt werden.',
+    pageLocked: 'Ein Lauf ist im Gange: Die Seite kann vor seinem Ende nicht gewechselt werden.',
+    focusLost: 'Diese Seite hat keinen Fokus mehr: Klicken Sie hinein, um ihn zurückzuholen.',
+    focusLostTitle: '⚠ Seite anklicken',
     errors: {
       loadResults: 'Die Ergebnisse können nicht geladen werden: {error}',
       loadRun: 'Der aktuelle Lauf kann nicht geladen werden: {error}',

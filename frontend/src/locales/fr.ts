@@ -127,6 +127,16 @@ const fr: Messages = {
     recentRunsHint: 'Nombre de derniers passages de la ligne affichés sur la page de course (0 pour ne pas les afficher).',
     rankingRows: 'Participants affichés dans le classement',
     rankingRowsHint: 'Nombre de premiers participants du classement de la page Direct. Un participant qui vient de passer plus bas est affiché en plus, avec ceux qui le précèdent et le suivent.',
+    paragraphs: {
+      measure: 'Mesure',
+      display: 'Affichage',
+      focusAlert: 'Page sans le focus pendant un passage',
+    },
+    focusAlert: {
+      flash: 'Faire clignoter la page, et le titre de son onglet',
+      sound: 'Bip toutes les secondes (une fois la page cliquée ou utilisée au clavier)',
+      hint: 'Tant qu’un participant est prêt ou en course, la page de course ne peut pas être quittée. Si elle perd le focus (clic sur une autre fenêtre ou un autre onglet), la touche de déclenchement et l’écran ne sont plus suivis : elle le signale jusqu’à ce qu’on clique de nouveau dessus.',
+    },
     resultRows: 'Passages affichés par participant',
     resultRowsHint: 'Nombre de passages d’un participant affichés à la fois sur la page de course, les plus récents en premier (les autres en faisant défiler).',
     best: {
@@ -367,6 +377,9 @@ const fr: Messages = {
       locked: 'ses résultats sont verrouillés',
     },
     runInProgress: 'Un passage est en cours : la compétition et l’épreuve ne peuvent pas changer.',
+    pageLocked: 'Un passage est en cours : la page ne peut pas changer avant sa fin.',
+    focusLost: 'Cette page n’a plus le focus : cliquez dedans pour le reprendre.',
+    focusLostTitle: '⚠ Cliquez sur la page',
     errors: {
       loadResults: 'Impossible de charger les résultats : {error}',
       loadRun: 'Impossible de charger le passage en cours : {error}',

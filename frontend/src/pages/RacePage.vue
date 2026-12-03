@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { onBeforeRouteLeave } from 'vue-router';
 import type {
   EventSettings,
   LineRun,
@@ -14,6 +15,7 @@ import type {
   ServerMessage,
 } from '../types';
 import { useRaceSocket } from '../composables/useRaceSocket';
+import { useFocusAlert } from '../composables/useFocusAlert';
 import ParticipantPicker from '../components/race/ParticipantPicker.vue';
 import { countsAsAttempt, eliminatedAt, recentRunsOf, sameRun } from '../race/results';
 import { claimManualLine, manualLine } from '../race/manualLine';
@@ -29,6 +31,7 @@ import {
   competitionsError,
   competitionsLoaded,
   loadCompetitions,
+  pageLock,
   reloadRequests,
   select,
   selectedLine,
@@ -55,6 +58,8 @@ const NO_SETTINGS: EventSettings = {
   resultRows: 5,
   trigger: 'gates',
   triggerKey: 'Space',
+  focusFlash: true,
+  focusSound: true,
 };
 const settings = ref<EventSettings>({ ...NO_SETTINGS });
 // The competition and event whose settings are loaded: until then, whether it is timed by hand is not known
@@ -137,10 +142,37 @@ const busy = ref(false);
 const locked = computed(() => run.value.status !== 'idle');
 watch(
   [locked, locale],
-  ([isLocked]) => (selectionLock.value = isLocked ? t('race.runInProgress') : null),
+  ([isLocked]) => {
+    selectionLock.value = isLocked ? t('race.runInProgress') : null;
+    pageLock.value = isLocked ? t('race.pageLocked') : null;
+  },
   { immediate: true },
 );
-onUnmounted(() => (selectionLock.value = null));
+onUnmounted(() => {
+  selectionLock.value = null;
+  pageLock.value = null;
+});
+// Nor can the page be left for another one until the run ends (the menu and the race / live switch are disabled; this
+// also stops the back button of the browser), which the page says for a while
+const PAGE_LOCK_NOTICE_MS = 4000;
+const pageLockNotice = ref(false);
+let pageLockTimer: ReturnType<typeof setTimeout> | undefined;
+onBeforeRouteLeave(() => {
+  if (!locked.value) return true;
+  pageLockNotice.value = true;
+  clearTimeout(pageLockTimer);
+  pageLockTimer = setTimeout(() => (pageLockNotice.value = false), PAGE_LOCK_NOTICE_MS);
+  return false;
+});
+watch(locked, (isLocked) => isLocked || (pageLockNotice.value = false));
+onUnmounted(() => clearTimeout(pageLockTimer));
+
+// The page alerts that it lost the focus during the run, as the settings of the event say (both by default)
+const { alerting: focusAlerting, flashing: focusFlashing } = useFocusAlert(
+  () => locked.value,
+  () => ({ flash: settings.value.focusFlash ?? true, sound: settings.value.focusSound ?? true }),
+  () => t('race.focusLostTitle'),
+);
 // Quick selection from the last runs: a participant of the participant files, while no run is in progress
 const participantBibs = computed(() => new Set(participants.value.map((p) => p.bib)));
 function selectByBib(bib: string): void {
@@ -497,7 +529,11 @@ onMounted(reload);
 
 <template>
   <main class="page">
+    <div v-if="focusAlerting" class="focus-alert" :class="{ flashing: focusFlashing }" role="alert" data-testid="focus-alert">
+      <p>{{ $t('race.focusLost') }}</p>
+    </div>
     <p v-if="loadError || competitionsError" class="alert error">{{ loadError ?? competitionsError }}</p>
+    <p v-if="pageLockNotice && locked" class="alert warn" data-testid="page-locked">{{ $t('race.pageLocked') }}</p>
 
     <i18n-t v-if="linesLoaded && settingsKnown && !manual && gateLines.length === 0" keypath="race.noLine" tag="p" class="alert warn">
       <template #config><RouterLink to="/config">{{ $t('pages.config') }}</RouterLink></template>
@@ -634,6 +670,33 @@ onMounted(reload);
 </template>
 
 <style scoped>
+/* Over the whole page while it lost the focus during a run, letting the clicks through to take the focus back */
+.focus-alert {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  border: 8px solid var(--error);
+}
+.focus-alert p {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--error);
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+}
+.focus-alert.flashing {
+  animation: focus-flash 1s steps(1, end) infinite;
+}
+@keyframes focus-flash {
+  0% {
+    background: color-mix(in srgb, var(--error) 35%, transparent);
+  }
+  50% {
+    background: transparent;
+  }
+}
 .choose {
   display: flex;
   align-items: center;

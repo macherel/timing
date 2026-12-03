@@ -20,6 +20,8 @@ export const competitionsError = ref<string | null>(null);
 
 // Why the competition and event cannot be changed now (a run is in progress), or null. Set by the race page
 export const selectionLock = ref<string | null>(null);
+// Why the race page cannot be left for another page now (a run is in progress), or null. Set by the race page
+export const pageLock = ref<string | null>(null);
 // Whether the competition switcher of the navigation bar is open, so a page can open it (e.g. "Choose the competition")
 export const switcherOpen = ref(false);
 // Incremented by "Reload lists" in the competition switcher: race pages read their files again

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router';
-import { useRoute } from 'vue-router';
-import { listTarget } from '../../selection';
+import { RouterLink, useRoute } from 'vue-router';
+import { listTarget, pageLock } from '../../selection';
 
 /**
  * Discreet race / live toggle of the navigation bar, as two small icons (a stopwatch, a broadcast), named by their
  * tooltip. On a race page, goes to the other page on the same competition and
- * event; on the home page, chooses which of them a click in the list of the competitions opens.
+ * event; on the home page, chooses which of them a click in the list of the competitions opens. While a run is in
+ * progress, the race page cannot be left: the other page is shown disabled.
  */
 const PAGES = ['race', 'live'] as const;
 
@@ -22,15 +23,15 @@ const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) 
 
 <template>
   <nav class="page-switch" :aria-label="$t('nav.pageSwitch')">
-    <RouterLink
+    <component
+      :is="pageLock && !isCurrent(page) ? 'span' : RouterLink"
       v-for="page in PAGES"
       :key="page"
-      :to="linkTo(page)"
-      :replace="onList()"
+      v-bind="pageLock && !isCurrent(page) ? { 'aria-disabled': 'true' } : { to: linkTo(page), replace: onList() }"
       class="option"
-      :class="{ current: isCurrent(page) }"
+      :class="{ current: isCurrent(page), disabled: pageLock && !isCurrent(page) }"
       :aria-current="isCurrent(page) ? 'true' : undefined"
-      :title="$t(`pages.${page}`)"
+      :title="pageLock && !isCurrent(page) ? pageLock : $t(`pages.${page}`)"
       :aria-label="$t(`pages.${page}`)"
     >
       <svg v-if="page === 'race'" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -41,7 +42,7 @@ const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) 
         <circle cx="12" cy="12" r="2.2" fill="currentColor" />
         <path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
       </svg>
-    </RouterLink>
+    </component>
   </nav>
 </template>
 
@@ -67,6 +68,10 @@ const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) 
 .option:focus-visible {
   opacity: 1;
   outline: none;
+}
+.option.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 .option.current {
   color: var(--text-h);

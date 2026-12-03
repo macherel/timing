@@ -415,6 +415,10 @@ export interface EventSettings {
   trigger: 'gates' | 'keyboard';
   // The key that starts and finishes the runs timed by hand: its KeyboardEvent.code (Space, Enter, KeyA…)
   triggerKey: string;
+  // How the race page alerts that it lost the focus during a run: it flashes (the title of its tab too), it beeps every
+  // second. Missing from a server of an older version: both
+  focusFlash?: boolean;
+  focusSound?: boolean;
   // The UDA export: whether it has a header line of the titles of the columns, its columns (null: the import format of the UDA), their separator, and the order of the lines
   // (variables, - for descending). Missing from a server of an older version
   udaHeader?: boolean;

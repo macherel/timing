@@ -174,6 +174,10 @@ export interface EventSettings {
     // The key that starts and finishes the runs of an event timed by hand, as the KeyboardEvent.code of the
     // browser (the key at that place on the keyboard, whatever its layout), e.g. Space, Enter or KeyA
     triggerKey: string;
+    // How the race page alerts that it lost the focus while a participant is ready or running on its line (the trigger
+    // key and the screen are no longer followed): it flashes, and the title of its tab too; it beeps every second
+    focusFlash: boolean;
+    focusSound: boolean;
     // The UDA export (see udaResults in runService.ts and udaTemplate.ts): whether it starts with a header line of the
     // titles of its columns, its columns, each with the template of its title and of its value (null: the import
     // format of the UDA), the separator of the columns, and the order of the lines (variables of a participant, - for
@@ -219,6 +223,8 @@ export const DEFAULT_SETTINGS: EventSettings = {
     rankingRows: 5,
     trigger: 'gates',
     triggerKey: 'Space',
+    focusFlash: true,
+    focusSound: true,
     udaHeader: false,
     udaColumns: null,
     udaSeparator: DEFAULT_SEPARATOR,
@@ -708,6 +714,12 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'rankingRows') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.rankingRows = value as number;
             else if (value !== null) problems.push(`${source}: rankingRows must be a whole number from 1 (the first 5 participants are shown)`);
+        } else if (key === 'focusFlash') {
+            if (typeof value === 'boolean') settings.focusFlash = value;
+            else if (value !== null) problems.push(`${source}: focusFlash must be true or false (the page flashes when it loses the focus)`);
+        } else if (key === 'focusSound') {
+            if (typeof value === 'boolean') settings.focusSound = value;
+            else if (value !== null) problems.push(`${source}: focusSound must be true or false (the page beeps when it loses the focus)`);
         } else if (key === 'udaHeader') {
             if (typeof value === 'boolean') settings.udaHeader = value;
             else if (value !== null) problems.push(`${source}: udaHeader must be true or false (no header line is written)`);
@@ -828,6 +840,8 @@ export function validateEventSettings(settings: any): string[] {
         rankingRows = DEFAULT_SETTINGS.rankingRows,
         trigger = DEFAULT_SETTINGS.trigger,
         triggerKey = DEFAULT_SETTINGS.triggerKey,
+        focusFlash = DEFAULT_SETTINGS.focusFlash,
+        focusSound = DEFAULT_SETTINGS.focusSound,
         udaHeader = DEFAULT_SETTINGS.udaHeader,
         udaColumns = null,
         udaSeparator = DEFAULT_SETTINGS.udaSeparator,
@@ -860,6 +874,8 @@ export function validateEventSettings(settings: any): string[] {
     if (!(Number.isInteger(rankingRows) && rankingRows >= 1)) problems.push('rankingRows must be a whole number from 1');
     if (!TRIGGER_VALUES.includes(trigger)) problems.push('trigger must be gates or keyboard');
     if (!isKeyCode(triggerKey)) problems.push('triggerKey must be the code of a key, such as Space or Enter');
+    if (typeof focusFlash !== 'boolean') problems.push('focusFlash must be true or false');
+    if (typeof focusSound !== 'boolean') problems.push('focusSound must be true or false');
     if (typeof udaHeader !== 'boolean') problems.push('udaHeader must be true or false');
     if (udaColumns !== null) problems.push(...udaColumnsProblems(udaColumns).map((problem) => `udaColumns ${problem}`));
     if (!isSeparator(udaSeparator)) problems.push('udaSeparator must be 1 to 5 characters, without line break nor brace');
@@ -873,7 +889,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         attempts,
@@ -891,6 +907,8 @@ export function normalizeEventSettings(input: any): EventSettings {
         rankingRows: rankingRows ?? DEFAULT_SETTINGS.rankingRows,
         trigger: trigger ?? DEFAULT_SETTINGS.trigger,
         triggerKey: triggerKey ?? DEFAULT_SETTINGS.triggerKey,
+        focusFlash: focusFlash ?? DEFAULT_SETTINGS.focusFlash,
+        focusSound: focusSound ?? DEFAULT_SETTINGS.focusSound,
         udaHeader: udaHeader ?? DEFAULT_SETTINGS.udaHeader,
         udaColumns: udaColumns && udaColumns.map(({ title, value }: UdaColumn) => ({ title, value })),
         udaSeparator: udaSeparator ?? DEFAULT_SETTINGS.udaSeparator,
@@ -908,7 +926,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, trigger: _trigger, triggerKey: _triggerKey, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -966,6 +984,12 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         `trigger: ${settings.trigger}`,
         '# The key that starts and finishes the runs timed by hand: the code of a key of the browser (Space, Enter, KeyA…)',
         `triggerKey: ${settings.triggerKey}`,
+        '',
+        '# While a participant is ready or running, the race page cannot be left. If it loses the focus (another window',
+        '# or tab), it alerts it until it is clicked again: focusFlash, it flashes, and the title of its tab too;',
+        '# focusSound, it beeps every second',
+        `focusFlash: ${settings.focusFlash}`,
+        `focusSound: ${settings.focusSound}`,
         '',
         '# The UDA export (<competition>-<event>-uda-results.csv): one line per participant, in the columns of udaColumns,',
         '# after a header line of their titles when udaHeader is true. Each column has a title and a value, templates:',

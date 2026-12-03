@@ -6,7 +6,7 @@ import SyncIndicator from '../SyncIndicator.vue';
 import LanguageFlag from './LanguageFlag.vue';
 import { LOCALES, locale, setLocale } from '../../i18n';
 import { adminLocked } from '../../adminLock';
-import { listTarget } from '../../selection';
+import { listTarget, pageLock } from '../../selection';
 import { quitApp } from '../../shutdown';
 
 const SECTIONS = ['race', 'admin'] as const;
@@ -80,17 +80,29 @@ async function openWithKeyboard(): Promise<void> {
     <div v-show="open" ref="menu" class="dropdown" role="menu" @keydown="onMenuKey">
       <template v-for="group in groups" :key="group.key">
         <div class="group-label" role="presentation">{{ $t(`nav.sections.${group.key}`) }}</div>
-        <RouterLink
-          v-for="item in group.items"
-          :key="item.page"
-          :to="item.to"
-          role="menuitem"
-          class="item"
-          :class="{ current: item.current }"
-          :aria-current="item.current ? 'page' : undefined"
-        >
-          {{ $t(`pages.${item.page}`) }}
-        </RouterLink>
+        <template v-for="item in group.items" :key="item.page">
+          <!-- While a run is in progress, the race page cannot be left: the other pages are shown, not offered -->
+          <span
+            v-if="pageLock && !item.current"
+            role="menuitem"
+            class="item disabled"
+            aria-disabled="true"
+            tabindex="-1"
+            :title="pageLock"
+          >
+            {{ $t(`pages.${item.page}`) }}
+          </span>
+          <RouterLink
+            v-else
+            :to="item.to"
+            role="menuitem"
+            class="item"
+            :class="{ current: item.current }"
+            :aria-current="item.current ? 'page' : undefined"
+          >
+            {{ $t(`pages.${item.page}`) }}
+          </RouterLink>
+        </template>
       </template>
       <div class="group-label" role="presentation">{{ $t('nav.language') }}</div>
       <div class="languages" role="group" :aria-label="$t('nav.language')">
@@ -193,6 +205,14 @@ async function openWithKeyboard(): Promise<void> {
 .item:focus-visible {
   background: var(--accent-bg);
   outline: none;
+}
+.item.disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.item.disabled:hover {
+  background: transparent;
 }
 .item.current {
   color: var(--accent);

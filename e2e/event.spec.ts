@@ -192,6 +192,14 @@ test('downloads the results of an event, and keeps the settings changed in anoth
   await expect(page.getByRole('radio', { name: 'Thousandth' })).toBeChecked();
 });
 
+test('saves how the race page alerts that it lost the focus during a run', async ({ page }) => {
+  await page.goto('/CFM26/100m/config/advanced');
+  await expect(page.getByTestId('focus-flash')).toBeChecked();
+  await page.getByTestId('focus-sound').uncheck();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('focusFlash: true\nfocusSound: false\n');
+});
+
 test('writes the UDA export from columns set one by one in the export tab, previewed before they are saved', async ({ page }) => {
   writeFiles({
     'CFM26/100m/CFM26-100m-results.csv':

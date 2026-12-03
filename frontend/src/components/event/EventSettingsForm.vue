@@ -20,8 +20,8 @@ import { loadEventTypes } from '../../eventTypes';
  * - basic: what a run measures (a time or a distance), for a distance the minimum distance, attempts (and for a
  *   distance, per distance), best time and what triggers the runs (gates, or a key
  *   for an event timed by hand), the last two for a time only;
- * - advanced: precision and rounding of the times (a distance is in centimetres), and the number of last runs of the
- *   line shown;
+ * - advanced: precision and rounding of the times (a distance is in centimetres), the number of last runs of the
+ *   line shown, and how the race page alerts that it lost the focus during a run;
  * - lock: period and access;
  * - export: the columns of the UDA export, its separator and the order of its lines, with a preview.
  * Loads the settings itself; the race pages get the saved ones through the SETTINGS_UPDATE message. Tells whether it
@@ -113,6 +113,9 @@ const recentRunsInput = ref<string | number>(3);
 const resultRowsInput = ref<string | number>(5);
 const rankingRowsInput = ref<string | number>(5);
 const triggerInput = ref<EventSettings['trigger']>('gates');
+// How the race page alerts that it lost the focus during a run
+const focusFlashInput = ref(true);
+const focusSoundInput = ref(true);
 // The UDA export: its columns (those of the UDA format until changed), the separator and the order
 const udaHeaderInput = ref(false);
 const udaColumnsInput = ref<UdaColumn[]>(defaultColumns('time'));
@@ -244,6 +247,8 @@ const fields = () =>
     String(rankingRowsInput.value ?? '').trim(),
     triggerInput.value,
     triggerKeyInput.value,
+    focusFlashInput.value,
+    focusSoundInput.value,
     udaHeaderInput.value,
     udaColumnsInput.value,
     udaSeparatorInput.value,
@@ -317,6 +322,9 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   triggerInput.value = settings.trigger ?? 'gates';
   triggerKeyInput.value = settings.triggerKey ?? 'Space';
   triggerKeyTyped.value = undefined;
+  // Missing from a server of an older version: both, as without the setting
+  focusFlashInput.value = settings.focusFlash ?? true;
+  focusSoundInput.value = settings.focusSound ?? true;
   // Missing from a server of an older version: the UDA format
   udaHeaderInput.value = settings.udaHeader ?? false;
   udaColumnsInput.value = settings.udaColumns ?? defaultColumns(measureInput.value);
@@ -455,6 +463,8 @@ async function save(): Promise<void> {
           rankingRows,
           trigger: triggerInput.value,
           triggerKey: triggerKeyInput.value,
+          focusFlash: focusFlashInput.value,
+          focusSound: focusSoundInput.value,
           udaHeader: udaHeaderInput.value,
           // The UDA format is saved as no columns: it follows the measure
           udaColumns: isDefault(udaColumnsInput.value, measureInput.value) ? null : udaColumnsInput.value,
@@ -562,6 +572,8 @@ async function save(): Promise<void> {
       </div>
 
       <div v-show="section === 'advanced'" data-section="advanced">
+        <!-- In paragraphs: how the results are measured, what the pages show, the alerts of the race page -->
+        <h4 class="paragraph">{{ $t('settings.paragraphs.measure') }}</h4>
         <fieldset v-if="measureInput === 'time'" class="choice">
           <legend>{{ $t('settings.precision.legend') }}</legend>
           <div class="segmented" role="radiogroup">
@@ -590,6 +602,7 @@ async function save(): Promise<void> {
           </label>
           <p class="muted small">{{ $t('settings.allowDistanceChangeHint') }}</p>
         </template>
+        <h4 class="paragraph">{{ $t('settings.paragraphs.display') }}</h4>
         <label class="field">
           {{ $t('settings.resultRows') }}
           <input v-model="resultRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="result-rows-input" />
@@ -605,6 +618,19 @@ async function save(): Promise<void> {
           <input v-model="rankingRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="ranking-rows-input" />
         </label>
         <p class="muted small">{{ $t('settings.rankingRowsHint') }}</p>
+        <h4 class="paragraph">{{ $t('settings.paragraphs.focusAlert') }}</h4>
+        <fieldset class="choice">
+          <legend class="visually-hidden">{{ $t('settings.paragraphs.focusAlert') }}</legend>
+          <label class="check">
+            <input v-model="focusFlashInput" type="checkbox" data-testid="focus-flash" />
+            {{ $t('settings.focusAlert.flash') }}
+          </label>
+          <label class="check">
+            <input v-model="focusSoundInput" type="checkbox" data-testid="focus-sound" />
+            {{ $t('settings.focusAlert.sound') }}
+          </label>
+          <p class="muted small">{{ $t('settings.focusAlert.hint') }}</p>
+        </fieldset>
       </div>
 
       <div v-if="!forType" v-show="section === 'lock'" data-section="lock">
@@ -657,6 +683,25 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
+/* The paragraphs of a tab, separated by a line but the first */
+.paragraph {
+  margin: 24px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.paragraph:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .choice {
   margin: 12px 0 0;
   padding: 0;
@@ -697,6 +742,11 @@ async function save(): Promise<void> {
   gap: 8px;
   margin-top: 16px;
   font-weight: 600;
+}
+/* Several choices of one paragraph, one under the other */
+.choice .check {
+  margin-top: 6px;
+  font-weight: normal;
 }
 .segmented label.checked {
   background: var(--accent-bg);

@@ -33,6 +33,58 @@ test('times a run from the start to the finish gate and saves it', async ({ page
   await expect.poll(() => readFile('CFM26/100m/CFM26-100m-results.csv')).toMatch(/\n7;Hugo Guérin;.+;OK;/);
 });
 
+/** Makes the page lose the focus, or take it back, as when another window is clicked. */
+async function setFocus(page: Page, focused: boolean): Promise<void> {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, 'hasFocus', { value: () => value, configurable: true });
+    window.dispatchEvent(new Event(value ? 'focus' : 'blur'));
+  }, focused);
+}
+
+test('keeps the race page during a run, and alerts when it loses the focus', async ({ page, request }) => {
+  await page.goto('/CFM26/100m/race');
+  await chooseLine(page);
+  await pickParticipant(page, 'hug', '7 Hugo Guérin');
+  // Without a run, the page can be left, and losing the focus is no matter
+  const live = page.getByRole('navigation', { name: 'Race or live page' }).getByLabel('Live');
+  await expect(live).toHaveAttribute('href', /\/CFM26\/100m\/live$/);
+  await setFocus(page, false);
+  await expect(page.getByTestId('focus-alert')).toHaveCount(0);
+  await setFocus(page, true);
+
+  await startRun(page, request);
+  // The race / live switch and the other pages of the menu are disabled, and the page cannot be left by a link
+  await expect(live).not.toHaveAttribute('href');
+  await expect(live).toHaveAttribute('title', 'A run is in progress: the page cannot change until it ends.');
+  await page.getByRole('button', { name: 'Timing menu' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Configuration' })).toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('button', { name: 'Timing menu' }).click();
+  await page.getByRole('link', { name: 'Event settings' }).click();
+  await expect(page.getByTestId('page-locked')).toBeVisible();
+  await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
+
+  // Out of focus, the page flashes until it has it again
+  await setFocus(page, false);
+  await expect(page.getByTestId('focus-alert')).toHaveClass(/flashing/);
+  await setFocus(page, true);
+  await expect(page.getByTestId('focus-alert')).toHaveCount(0);
+
+  // Once the run ended, the page can be left again
+  await cross(request, 'finish');
+  await expect(page.locator('.results tbody tr')).toHaveCount(1);
+  await expect(live).toHaveAttribute('href', /\/CFM26\/100m\/live$/);
+
+  // Without flashing in the settings of the event, it still says it, steadily
+  writeFiles({ 'CFM26/100m/config.yaml': 'focusFlash: false\nfocusSound: false\n' });
+  await page.reload();
+  await chooseLine(page);
+  await pickParticipant(page, 'lea', '12 Léa Martin');
+  await startRun(page, request);
+  await setFocus(page, false);
+  await expect(page.getByTestId('focus-alert')).toBeVisible();
+  await expect(page.getByTestId('focus-alert')).not.toHaveClass(/flashing/);
+});
+
 test('times runs on two lines at once, each from its own gates', async ({ page, request }) => {
   await page.goto('/CFM26/100m/race');
   await chooseLine(page);
