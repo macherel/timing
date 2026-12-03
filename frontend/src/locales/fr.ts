@@ -126,9 +126,9 @@ const fr: Messages = {
     recentRuns: 'Derniers passages affichés',
     recentRunsHint: 'Nombre de derniers passages de la ligne affichés sur la page de course (0 pour ne pas les afficher).',
     rankingRows: 'Participants affichés dans le classement',
-    rankingRowsHint: 'Nombre de premiers participants du classement de la page Direct. Un participant qui vient de passer plus bas est affiché en plus, avec ceux qui le précèdent et le suivent.',
+    rankingRowsHint: 'Nombre de premiers participants du classement de la page Direct. Un participant qui vient de passer est toujours affiché avec ceux qui le précèdent et le suivent, même parmi les premiers.',
     highlightSeconds: 'Mise en avant d’un participant qui vient de passer',
-    highlightSecondsHint: 'Nombre de secondes pendant lesquelles un participant dont le passage vient de se terminer reste mis en avant dans le classement de la page Direct, et affiché sous les premiers participants s’il n’en fait pas partie. 0 : jamais. Ou jusqu’à ce qu’un autre participant termine son passage sur la même ligne, quel que soit le temps.',
+    highlightSecondsHint: 'Nombre de secondes pendant lesquelles un participant dont le passage vient de se terminer reste mis en avant dans le classement de la page Direct, et affiché avec ceux qui le précèdent et le suivent. 0 : jamais. Ou jusqu’à ce qu’un autre participant termine son passage sur la même ligne, quel que soit le temps.',
     highlightUntilNext: 'Jusqu’à l’arrivée du participant suivant sur la même ligne',
     paragraphs: {
       measure: 'Mesure',
@@ -516,6 +516,7 @@ const fr: Messages = {
   },
 
   live: {
+    currentRun: 'Passage qui vient de se terminer',
     loadError: 'Impossible de charger l’activité en direct : {error}',
     noTime: 'Pas encore de temps',
     best: 'Meilleur : {time} (rang {rank})',

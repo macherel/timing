@@ -1741,15 +1741,15 @@ components:
           type: integer
           minimum: 1
           description: |
-            How many participants the ranking of the live page shows, the best first. A participant who just ran below
-            them is shown too, with the participants before and after them. 5 when not set
+            How many participants the ranking of the live page shows, the best first. A participant who just ran is
+            always shown with the participants before and after them, even among the first ones. 5 when not set
         highlightSeconds:
           type: integer
           minimum: 0
           default: 15
           description: |
             How many seconds a participant whose run just ended stays highlighted in the ranking of the live page, and
-            shown even below the first participants (0: never). 15 when not set
+            shown with their neighbours (0: never). 15 when not set
         highlightUntilNext:
           type: boolean
           default: false

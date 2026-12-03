@@ -36,6 +36,9 @@ test('follows the race page: next up, ready, running, finished, waiting', async 
   await expect(card.locator('.clock.done')).toHaveText(/^\d+\.\d{2}$/);
   await expect(card).toContainText(/Best: \d+\.\d{2} \(rank 1\)/);
   await expect(live.locator('.ranking tbody tr')).toHaveCount(1);
+  // Their run is their best: not shown twice
+  await expect(live.locator('.ranking tr.recent')).toHaveCount(1);
+  await expect(live.getByTestId('current-run')).toHaveCount(0);
 
   // Clearing the participant keeps the time of the last run
   await race.locator('.picker .clear').click();
@@ -111,6 +114,21 @@ test('shows the first participants of the ranking, and one who just ran below th
   await expect(rows).toHaveCount(6);
   expect(await bibs()).toEqual(['1', '2', '…', '4', '5', '6']);
   await expect(live.locator('.ranking tr.recent')).toContainText('Runner 5');
+  // The run that just ended, short, is not their best (the longest): shown beside it, for information
+  await expect(live.locator('.ranking tr.recent [data-testid="current-run"]')).toHaveText(/^0\.\d{2}$/);
+  await expect(live.locator('.ranking tr.recent td.time')).toContainText('15.00');
+  // Only for the participant highlighted
+  await expect(live.getByTestId('current-run')).toHaveCount(1);
+
+  // Runner 2, the last of the first ones: shown with the 3rd too. Runner 5 is no longer highlighted, as the next
+  // participant finished on their line
+  await pickParticipant(race, 'runner 2', '2 Runner 2');
+  await getReady(race);
+  await cross(request, 'start');
+  await cross(request, 'finish');
+  await expect(rows).toHaveCount(4);
+  expect(await bibs()).toEqual(['1', '2', '3', '…']);
+  await expect(live.locator('.ranking tr.recent')).toContainText('Runner 2');
 });
 
 test('keeps a participant who just ran highlighted for the seconds of the event settings', async ({ page, request }) => {

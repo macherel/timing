@@ -165,8 +165,8 @@ export interface EventSettings {
     recentRuns: number;
     // How many runs of a participant the race page shows at once, the latest first: the others by scrolling
     resultRows: number;
-    // How many participants the ranking of the live page shows, the best first (a participant who just ran below the
-    // others is shown too, with the participants before and after them)
+    // How many participants the ranking of the live page shows, the best first (a participant who just ran is always
+    // shown with the participants before and after them, even among the first ones)
     rankingRows: number;
     // How many seconds a participant whose run just ended stays highlighted in that ranking, and shown even below the
     // first participants (0: never)
@@ -995,8 +995,8 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# How many runs of a participant the race page shows at once, the latest first (the others by scrolling).',
         '# 5 when not set.',
         `resultRows: ${settings.resultRows}`,
-        '# How many participants the ranking of the live page shows, the best first (a participant who just ran below them',
-        '# is shown too, with the participants before and after them). 5 when not set.',
+        '# How many participants the ranking of the live page shows, the best first (a participant who just ran is always',
+        '# shown with the participants before and after them, even among the first ones). 5 when not set.',
         `rankingRows: ${settings.rankingRows}`,
         '# How many seconds a participant whose run just ended stays highlighted in that ranking, shown even below the',
         '# first participants (0: never). 15 when not set.',

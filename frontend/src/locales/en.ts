@@ -130,9 +130,9 @@ export default {
     recentRuns: 'Last runs shown',
     recentRunsHint: 'How many of the last runs of the line the race page shows (0 to hide them).',
     rankingRows: 'Participants shown in the ranking',
-    rankingRowsHint: 'How many of the first participants the ranking of the live page shows. A participant who just ran lower down is shown too, with the participants before and after them.',
+    rankingRowsHint: 'How many of the first participants the ranking of the live page shows. A participant who just ran is always shown with the participants before and after them, even among the first ones.',
     highlightSeconds: 'Highlight of a participant who just ran',
-    highlightSecondsHint: 'How many seconds a participant whose run just ended stays highlighted in the ranking of the live page, and shown below the first participants when not among them. 0: never. Or until another participant finishes a run on the same line, however long it takes.',
+    highlightSecondsHint: 'How many seconds a participant whose run just ended stays highlighted in the ranking of the live page, and shown with the participants before and after them. 0: never. Or until another participant finishes a run on the same line, however long it takes.',
     highlightUntilNext: 'Until the next participant finishes on the same line',
     paragraphs: {
       measure: 'Measurement',
@@ -525,6 +525,7 @@ export default {
   },
 
   live: {
+    currentRun: 'Run that just ended',
     loadError: 'Cannot load the live activity: {error}',
     noTime: 'No time yet',
     best: 'Best: {time} (rank {rank})',

@@ -127,9 +127,9 @@ const de: Messages = {
     recentRuns: 'Angezeigte letzte Läufe',
     recentRunsHint: 'Wie viele der letzten Läufe der Bahn die Rennseite anzeigt (0 blendet sie aus).',
     rankingRows: 'In der Rangliste angezeigte Teilnehmer',
-    rankingRowsHint: 'Wie viele der ersten Teilnehmer die Rangliste der Live-Seite zeigt. Ein Teilnehmer, der gerade weiter unten gelaufen ist, wird zusätzlich gezeigt, mit den Teilnehmern vor und nach ihm.',
+    rankingRowsHint: 'Wie viele der ersten Teilnehmer die Rangliste der Live-Seite zeigt. Ein Teilnehmer, der gerade gelaufen ist, wird immer mit den Teilnehmern vor und nach ihm gezeigt, auch unter den ersten.',
     highlightSeconds: 'Hervorhebung eines Teilnehmers, der gerade gelaufen ist',
-    highlightSecondsHint: 'Wie viele Sekunden ein Teilnehmer, dessen Lauf gerade geendet hat, in der Rangliste der Live-Seite hervorgehoben bleibt und unter den ersten Teilnehmern gezeigt wird, wenn er nicht zu ihnen gehört. 0: nie. Oder bis ein anderer Teilnehmer seinen Lauf auf derselben Linie beendet, egal wie lange es dauert.',
+    highlightSecondsHint: 'Wie viele Sekunden ein Teilnehmer, dessen Lauf gerade geendet hat, in der Rangliste der Live-Seite hervorgehoben bleibt und mit den Teilnehmern vor und nach ihm gezeigt wird. 0: nie. Oder bis ein anderer Teilnehmer seinen Lauf auf derselben Linie beendet, egal wie lange es dauert.',
     highlightUntilNext: 'Bis der nächste Teilnehmer auf derselben Linie ankommt',
     paragraphs: {
       measure: 'Messung',
@@ -520,6 +520,7 @@ const de: Messages = {
   },
 
   live: {
+    currentRun: 'Gerade beendeter Lauf',
     loadError: 'Die Live-Aktivität kann nicht geladen werden: {error}',
     noTime: 'Noch keine Zeit',
     best: 'Beste: {time} (Platz {rank})',

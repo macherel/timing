@@ -351,7 +351,10 @@ test('measures a distance typed by the operator, then validated or not, on the m
 
   await page.goto('/CFM26/100m/live');
   await expect(page.locator('.ranking th.time')).toHaveText('Best distance');
-  await expect(page.locator('.ranking tbody tr').first().locator('td.time')).toHaveText('345 cm');
+  const time = page.locator('.ranking tbody tr').first().locator('td.time');
+  await expect(time).toContainText('345 cm');
+  // The run that just ended, failed, shown beside the best for information
+  await expect(time.getByTestId('current-run')).toHaveText('Failed');
 });
 
 test('gives each tab its own manual line, so several participants run at once on one computer', async ({ page, context }) => {

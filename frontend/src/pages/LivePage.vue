@@ -155,18 +155,32 @@ watch(
 );
 // The participants who just ran, highlighted: the last one of each line, until another one finishes on it, or for the
 // seconds of the settings, on the clock of the computer that timed them. Never with 0 seconds: the clock of the page,
-// refreshed every 100 ms to 1 s, may be a little behind the end of a run that just arrived
+// refreshed every 100 ms to 1 s, may be a little behind the end of a run that just arrived. By bib, with the run that
+// just ended: the saved one, so a status changed since (DQ, invalid, valid again) shows too
 const recentRuns = computed(() => {
-  const keys = new Set<string>();
+  const runs = new Map<string, RunResult>();
   const seconds = highlightSecondsSetting.value;
-  if (!highlightUntilNext.value && seconds <= 0) return keys;
+  if (!highlightUntilNext.value && seconds <= 0) return runs;
   for (const { last, clockOffsetMs } of lastArrivals.value.values()) {
     if (!isHere(last)) continue;
     const age = now.value + clockOffsetMs - Date.parse(last.endedAt);
-    if (highlightUntilNext.value || age < seconds * 1000) keys.add(last.result.bib);
+    if (highlightUntilNext.value || age < seconds * 1000) {
+      runs.set(last.result.bib, results.value.find((r) => sameRun(r, last.result)) ?? last.result);
+    }
   }
-  return keys;
+  return runs;
 });
+/**
+ * What the run that just ended of a highlighted participant gave, shown for information beside their best when it is
+ * not their best: its time or distance, or its status (DQ, invalid…). Null otherwise.
+ */
+function currentRunText(bib: string, best: number | null): string | null {
+  const run = recentRuns.value.get(bib);
+  if (!run) return null;
+  const value = valueOfResult(run);
+  if (run.status !== 'ok' || value === null) return t(`common.status.${run.status}`);
+  return value === best ? null : showValue(value);
+}
 // Invalid runs (not the participant's fault) are left out: they are not counted and give no time
 const ranking = computed(() => {
   const byBib = new Map<string, { bib: string; name: string; best: number | null; runs: number }>();
@@ -191,8 +205,8 @@ const ranking = computed(() => {
   );
 });
 const bestOf = computed(() => new Map(ranking.value.map((entry) => [entry.bib, entry.best])));
-// The rows shown: the first participants, and those who just ran below them with the participants before and after
-// them; null: an ellipsis for the participants left out
+// The rows shown: the first participants, and those who just ran with the participants before and after them, even
+// among the first ones; null: an ellipsis for the participants left out
 const rankingShown = computed(() =>
   rankingRows(
     ranking.value.length,
@@ -372,7 +386,15 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
                 <td class="mono">{{ ranking[index].bib }}</td>
                 <td class="name">{{ ranking[index].name }}</td>
                 <td v-if="hasCategories" class="muted">{{ categoryOf.get(ranking[index].bib) ?? '' }}</td>
-                <td class="time mono">{{ ranking[index].best === null ? '—' : showValue(ranking[index].best!) }}</td>
+                <td class="time mono">
+                  <span
+                    v-if="currentRunText(ranking[index].bib, ranking[index].best) !== null"
+                    class="current-run"
+                    :title="$t('live.currentRun')"
+                    data-testid="current-run"
+                  >{{ currentRunText(ranking[index].bib, ranking[index].best) }}</span>
+                  {{ ranking[index].best === null ? '—' : showValue(ranking[index].best!) }}
+                </td>
                 <td class="runs muted">{{ ranking[index].runs }}</td>
               </tr>
             </template>
@@ -500,6 +522,13 @@ tr.gap td {
 }
 tr.recent {
   background: var(--accent-bg);
+}
+/* The run that just ended, for information, beside the best when it is not the best */
+.current-run {
+  margin-right: 10px;
+  font-size: 0.85em;
+  font-weight: normal;
+  color: var(--text-muted);
 }
 tr.no-time .time,
 tr.no-time .rank {

@@ -184,15 +184,18 @@ describe('rankingRows', () => {
     expect(rankingRows(0, 10, [5])).toEqual([]);
   });
 
-  it('shows an entry just ranked below them, with the entries before and after it', () => {
+  it('shows an entry just ranked, with the entries before and after it', () => {
     expect(rankingRows(20, 3, [10])).toEqual([0, 1, 2, null, 9, 10, 11, null]);
     // The last one: no entry after it, no ellipsis at the end
     expect(rankingRows(20, 3, [19])).toEqual([0, 1, 2, null, 18, 19]);
     // Right after the first ones, or one further: no ellipsis between them
     expect(rankingRows(20, 3, [3])).toEqual([0, 1, 2, 3, 4, null]);
     expect(rankingRows(20, 3, [4])).toEqual([0, 1, 2, 3, 4, 5, null]);
-    // Already among the first ones
+    // Among the first ones: with its neighbours too, the next one after the last of them
     expect(rankingRows(20, 3, [1])).toEqual([0, 1, 2, null]);
+    expect(rankingRows(20, 3, [2])).toEqual([0, 1, 2, 3, null]);
+    expect(rankingRows(20, 3, [0])).toEqual([0, 1, 2, null]);
+    expect(rankingRows(3, 3, [2])).toEqual([0, 1, 2]);
   });
 
   it('shows each entry just ranked, joining the neighbours they share', () => {
