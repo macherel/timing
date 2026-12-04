@@ -135,7 +135,7 @@ const de: Messages = {
     displayName: 'Anzeigename',
     displayNameHint: 'Titel der Seiten der Disziplin, anstelle von Wettkampf und Disziplin (auch im Vollbild). Leer: diese.',
     virtualRanking: 'Virtueller Platz in der Rangliste während eines Laufs',
-    virtualRankingHint: 'Während eines Laufs zeigt die Rangliste der Live-Seite den Teilnehmer auf seinem virtuellen Platz (dem Platz seiner Zeit, wenn er jetzt anhielte, nie unter seinem echten Platz), mit der Uhr in Farbe und seiner Bestzeit daneben.',
+    virtualRankingHint: 'Während eines Laufs zeigt die Rangliste der Live-Seite den Teilnehmer, solange seine Zeit besser als seine Bestzeit ist (oder bei seiner ersten Zeit), zusätzlich auf seinem virtuellen Platz (dem Platz seiner Zeit, wenn er jetzt anhielte), mit der Uhr in Farbe. Sonst bleibt er auf seinem Platz, die Uhr klein vor seiner Bestzeit. Die Plätze der anderen ändern sich nicht.',
     paragraphs: {
       measure: 'Messung',
       display: 'Anzeige',

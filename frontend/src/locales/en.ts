@@ -138,7 +138,7 @@ export default {
     displayName: 'Display name',
     displayNameHint: 'Title of the pages of the event, instead of the competition and event (also in full screen). Empty: those.',
     virtualRanking: 'Virtual rank in the ranking during a run',
-    virtualRankingHint: 'During a run, the ranking of the live page shows the participant at their virtual rank (the rank of their time if they stopped now, never below their real rank), with the clock in colour and their best time beside it.',
+    virtualRankingHint: 'During a run, while their time is better than their best (or for their first time), the ranking of the live page also shows the participant at their virtual rank (the rank of their time if they stopped now), with the clock in colour. Otherwise, they stay at their rank, the clock smaller before their best. The ranks of the others do not change.',
     paragraphs: {
       measure: 'Measurement',
       display: 'Display',

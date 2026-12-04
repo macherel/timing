@@ -134,7 +134,7 @@ const fr: Messages = {
     displayName: 'Nom affiché',
     displayNameHint: 'Titre des pages de l’épreuve, à la place de la compétition et de l’épreuve (aussi en plein écran). Vide : celles-ci.',
     virtualRanking: 'Rang virtuel dans le classement pendant un passage',
-    virtualRankingHint: 'Pendant un passage, le classement de la page Direct montre le participant à son rang virtuel (le rang de son temps s’il s’arrêtait maintenant, sans descendre sous son rang réel), avec le chrono en couleur et son meilleur temps à côté.',
+    virtualRankingHint: 'Pendant un passage, tant que son temps est meilleur que son meilleur temps (ou pour son premier temps), le classement de la page Direct montre aussi le participant à son rang virtuel (le rang de son temps s’il s’arrêtait maintenant), avec le chrono en couleur. Sinon, il reste à son rang, le chrono en petit devant son meilleur temps. Les rangs des autres ne changent pas.',
     paragraphs: {
       measure: 'Mesure',
       display: 'Affichage',
