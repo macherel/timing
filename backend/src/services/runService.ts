@@ -590,7 +590,8 @@ async function writeAtomically(file: string, content: string): Promise<void> {
  * DNS (no run). The time is measured with the precision and rounding of the event: minutes, seconds and fraction
  * (in the unit of the precision: tenths, hundredths or thousandths, 0 in seconds), units (the whole time in that
  * unit) and timeMs; a distance is in centimetres. They are 0 without an OK run. The rank (1 for the best, the same for
- * a tie) is among the OK participants, and categoryRank among those of their category: empty without an OK run.
+ * a tie) is among the OK participants, and categoryRank among those of their category: empty without an OK run. For
+ * the same result, the participant who reached it at an earlier attempt (OK and DQ runs counted) ranks first.
  * runs, okRuns and attempts count the runs of the participant (all, OK, OK and DQ), bestRun and bestAttempt number the
  * run of their best result among their runs and among their attempts (by start; empty without an OK run).
  * Without columns, the import format of the UDA (see defaultColumns), comma separated:
@@ -627,6 +628,10 @@ export function udaResults(
     const rowOf = new Map(results.flatMap(({ row, result }) => (result ? [[result, row] as const] : [])));
     // A result of null (valid without a time) is kept as it is: it gives no time
     const counted = new Set(withinAttempts(results.flatMap(({ result }) => (result ? [result] : [])), settings.attempts ?? null));
+    // The attempts counted of each bib (OK and DQ), by start
+    const attemptsOf = new Map<string, RunResult[]>();
+    for (const result of counted) if (countsAsAttempt(result)) attemptsOf.set(result.bib, [...(attemptsOf.get(result.bib) ?? []), result]);
+    for (const attempts of attemptsOf.values()) attempts.sort((a, b) => startMs(rowOf.get(a)!) - startMs(rowOf.get(b)!));
     for (const { row, result } of results) {
         if (result && !counted.has(result)) continue;
         const current = bestOf.get(row.bib);
@@ -646,10 +651,17 @@ export function udaResults(
         result && result.status === 'ok' && (measure === 'distance' ? result.distanceCm !== null : result.timeMs !== null) ? result : null;
     const okResults = [...bestOf].flatMap(([bib, result]) => {
         const ok = okResult(result);
-        return ok ? [{ bib, value: valueOf(ok), category: byBib.get(bib)!.category }] : [];
+        if (!ok) return [];
+        const value = valueOf(ok);
+        // The number of the attempt that first reached the best result, which breaks a tie: the earliest ranks first
+        const attempt = 1 + (attemptsOf.get(bib) ?? []).findIndex((other) => okResult(other) && valueOf(other) === value);
+        return [{ bib, value, attempt, category: byBib.get(bib)!.category }];
     });
-    const better = (a: number, b: number) => (best === 'longest' ? a > b : a < b);
-    const rankOf = (value: number, among: { value: number }[]) => 1 + among.filter((other) => better(other.value, value)).length;
+    type Ranked = { value: number; attempt: number };
+    // Better: a better result, or the same one reached at an earlier attempt
+    const better = (a: Ranked, b: Ranked) =>
+        a.value === b.value ? a.attempt < b.attempt : best === 'longest' ? a.value > b.value : a.value < b.value;
+    const rankOf = (entry: Ranked, among: Ranked[]) => 1 + among.filter((other) => better(other, entry)).length;
 
     const separator = settings.udaSeparator ?? DEFAULT_SEPARATOR;
     const common = { competition: names.competition, event: names.event, measure, count: bestOf.size };
@@ -667,8 +679,8 @@ export function udaResults(
             category: participant.category,
             status,
             ...runNumbers(runsOf.get(bib) ?? [], ok ? rowOf.get(ok)! : null),
-            rank: ok ? rankOf(valueOf(ok), okResults) : '',
-            categoryRank: ok ? rankOf(valueOf(ok), okResults.filter((other) => other.category === participant.category)) : '',
+            rank: ok ? rankOf(okResults.find((other) => other.bib === bib)!, okResults) : '',
+            categoryRank: ok ? rankOf(okResults.find((other) => other.bib === bib)!, okResults.filter((other) => other.category === participant.category)) : '',
             timeMs: ok && measure === 'time' ? Math.round((units * 1000) / perSecond) : 0,
             units,
             minutes: Math.floor(units / (60 * perSecond)),

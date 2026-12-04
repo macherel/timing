@@ -183,24 +183,30 @@ function currentRunText(bib: string, best: number | null): string | null {
 }
 // Invalid runs (not the participant's fault) are left out: they are not counted and give no time
 const ranking = computed(() => {
-  const byBib = new Map<string, { bib: string; name: string; best: number | null; runs: number }>();
-  // The runs beyond the attempts allowed (e.g. an invalid run made valid afterwards) do not count
-  for (const result of withinAttempts(results.value, attempts.value)) {
+  // bestAttempt: the number of the attempt that first reached the best result
+  const byBib = new Map<string, { bib: string; name: string; best: number | null; bestAttempt: number; runs: number }>();
+  // The runs beyond the attempts allowed (e.g. an invalid run made valid afterwards) do not count; by start, to number
+  // the attempts
+  const counted = [...withinAttempts(results.value, attempts.value)].sort((a, b) => parseInstant(a.start) - parseInstant(b.start));
+  for (const result of counted) {
     if (result.status === 'invalid') continue;
-    const entry = byBib.get(result.bib) ?? { bib: result.bib, name: result.name, best: null, runs: 0 };
+    const entry = byBib.get(result.bib) ?? { bib: result.bib, name: result.name, best: null, bestAttempt: 0, runs: 0 };
     entry.runs++;
     const value = valueOfResult(result);
     if (result.status === 'ok' && value !== null && (entry.best === null || isBetterTime(value, entry.best, best.value))) {
       entry.best = value;
+      entry.bestAttempt = entry.runs;
     }
     byBib.set(result.bib, entry);
   }
-  // Longest first for a slow race; the participants without a valid time always come last
+  // Longest first for a slow race, and for the same result the one reached at the earliest attempt first; the
+  // participants without a valid time always come last
   const sign = best.value === 'longest' ? -1 : 1;
   return [...byBib.values()].sort(
     (a, b) =>
       Number(a.best === null) - Number(b.best === null) ||
       sign * ((a.best ?? 0) - (b.best ?? 0)) ||
+      a.bestAttempt - b.bestAttempt ||
       Number(a.bib) - Number(b.bib),
   );
 });
@@ -220,15 +226,15 @@ const rankingColumns = computed(() => (hasCategories.value ? 6 : 5));
 function bestText(bib: string): string {
   const best = bestOf.value.get(bib);
   if (best === undefined || best === null) return t(isDistance.value ? 'live.noDistance' : 'live.noTime');
-  const rank = ranking.value.findIndex((entry) => entry.best === best) + 1;
+  const rank = rankOf(ranking.value.findIndex((entry) => entry.bib === bib));
   return t('live.best', { time: showValue(best), rank });
 }
 
-// Rank among the participants with a valid time (equal times share a rank)
+// Rank among the participants with a valid time (equal times reached at the same attempt share a rank)
 function rankOf(index: number): number | null {
   const entry = ranking.value[index];
   if (entry.best === null) return null;
-  return ranking.value.findIndex((other) => other.best === entry.best) + 1;
+  return ranking.value.findIndex((other) => other.best === entry.best && other.bestAttempt === entry.bestAttempt) + 1;
 }
 
 const eventPath = () => `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;

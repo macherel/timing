@@ -387,6 +387,21 @@ describe('UDA export', () => {
         expect(runs.udaResults(rows, ['7', '12', '21'], settings)).toBe('7,4,2,3,4,3\r\n12,1,0,1,,\r\n21,0,0,0,,\r\n');
     });
 
+    it('ranks first, for the same result, the participant who reached it at an earlier attempt', () => {
+        const row = (bib: string, minute: number, seconds: number, status: string): ResultRow => ({
+            bib, name: 'X', start: `2026-11-05T10:0${minute}:00Z`, finish: `2026-11-05T10:0${minute}:${seconds}Z`,
+            distance: '', status, computer: '', line: '', updated: '',
+        });
+        // 20 s at the attempt: 1: 2nd (a DQ before), 2: 1st (an invalid run is not an attempt), 3: 1st (then 30 s),
+        // 5: 2nd (reached again at the 3rd); 4: 25 s at the 1st. Written out of order
+        const rows = [
+            row('1', 2, 20, 'OK'), row('1', 1, 30, 'DQ'), row('2', 1, 40, 'INVALID'), row('2', 2, 20, 'OK'), row('3', 1, 20, 'OK'), row('3', 2, 30, 'OK'),
+            row('4', 1, 25, 'OK'), row('5', 3, 20, 'OK'), row('5', 2, 20, 'OK'), row('5', 1, 30, 'OK'),
+        ];
+        const settings = { ...DEFAULT_SETTINGS, udaColumns: [{ title: '', value: '{bib}' }, { title: '', value: '{rank}' }], udaSort: 'rank' };
+        expect(runs.udaResults(rows, ['1', '2', '3', '4', '5'], settings)).toBe('2,1\r\n3,1\r\n1,3\r\n5,3\r\n4,5\r\n');
+    });
+
     it('writes the lines with the templates of the event: statuses, ranks, order, header and separator', () => {
         const row = (bib: string, seconds: number | null, status: string): ResultRow => ({
             bib, name: 'X', start: '2026-11-05T10:00:00Z', finish: seconds === null ? '' : `2026-11-05T10:00:${String(seconds).padStart(2, '0')}Z`,
