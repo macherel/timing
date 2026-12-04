@@ -23,6 +23,7 @@ const fr: Messages = {
     race: 'Course',
     eventConfig: 'Réglages de l’épreuve',
     live: 'Direct',
+    results: 'Résultats',
     diagnostics: 'Diagnostic',
     config: 'Configuration',
     eventTypes: 'Types d’épreuve',
@@ -278,6 +279,7 @@ const fr: Messages = {
     events: 'aucune épreuve | 1 épreuve | {n} épreuves',
     title: 'Choisissez la compétition et l’épreuve à chronométrer',
     titleLive: 'Choisissez la compétition et l’épreuve à afficher en direct',
+    titleResults: 'Choisissez la compétition et l’épreuve dont afficher les résultats',
     noCompetition:
       'Aucune compétition pour l’instant. Créez un dossier par compétition dans {dir}, un sous-dossier par épreuve, et placez-y les fichiers CSV des participants :',
     noCompetitionThen: 'Cliquez ensuite sur {button}.',
@@ -543,6 +545,20 @@ const fr: Messages = {
     toValidate: 'À valider',
     bestDistance: 'Meilleure distance',
     noDistance: 'Pas encore de distance',
+  },
+
+  results: {
+    choose: 'Choisissez la compétition et l’épreuve dont afficher les résultats.',
+    search: 'Rechercher un participant dans le classement',
+    searchPlaceholder: 'Dossard ou nom',
+    matches: 'Participants trouvés',
+    noMatch: 'Aucun participant trouvé',
+    details: 'Voir le détail du participant',
+    close: 'Fermer',
+    rank: 'Rang',
+    attempts: 'Essais utilisés',
+    attemptsOf: '{n} sur {total}',
+    where: 'Ordinateur · ligne',
   },
 
   quit: {

@@ -23,6 +23,7 @@ const de: Messages = {
     race: 'Rennen',
     eventConfig: 'Disziplin-Einstellungen',
     live: 'Live',
+    results: 'Ergebnisse',
     diagnostics: 'Diagnose',
     config: 'Konfiguration',
     eventTypes: 'Disziplintypen',
@@ -279,6 +280,7 @@ const de: Messages = {
     events: 'keine Disziplin | 1 Disziplin | {n} Disziplinen',
     title: 'Wähle den Wettkampf und die Disziplin zum Zeiten',
     titleLive: 'Wähle den Wettkampf und die Disziplin für die Live-Anzeige',
+    titleResults: 'Wähle den Wettkampf und die Disziplin, deren Ergebnisse angezeigt werden',
     noCompetition:
       'Noch kein Wettkampf. Lege in {dir} einen Ordner pro Wettkampf an, darin einen Unterordner pro Disziplin, und lege die CSV-Dateien der Teilnehmer hinein:',
     noCompetitionThen: 'Klicke dann auf {button}.',
@@ -547,6 +549,20 @@ const de: Messages = {
     toValidate: 'Zu bestätigen',
     bestDistance: 'Beste Weite',
     noDistance: 'Noch keine Weite',
+  },
+
+  results: {
+    choose: 'Wähle den Wettkampf und die Disziplin, deren Ergebnisse angezeigt werden.',
+    search: 'Teilnehmer in der Rangliste suchen',
+    searchPlaceholder: 'Startnummer oder Name',
+    matches: 'Gefundene Teilnehmer',
+    noMatch: 'Kein Teilnehmer gefunden',
+    details: 'Details des Teilnehmers anzeigen',
+    close: 'Schließen',
+    rank: 'Rang',
+    attempts: 'Genutzte Versuche',
+    attemptsOf: '{n} von {total}',
+    where: 'Computer · Bahn',
   },
 
   quit: {

@@ -46,7 +46,7 @@ export function selectLine(line: string): void {
 }
 
 /** The pages of an event, by route name. */
-export type EventPage = 'race' | 'live' | 'eventConfig';
+export type EventPage = 'race' | 'live' | 'results' | 'eventConfig';
 
 /** The URL of a page of an event. */
 export const eventRoute = (page: EventPage, competition: string, eventName: string): RouteLocationNamedRaw => ({
@@ -60,8 +60,16 @@ export const usesSelection = (route: RouteLocationNormalized) => route.meta.sele
 /** Whether the page is the list of the competitions (the home page), or a race page: the race / live switch is shown. */
 export const switchesPage = (route: RouteLocationNormalized) => route.path === '/' || usesSelection(route);
 
-/** The page that a click in the list of the competitions opens: the live page with ?open=live, else the race page. */
-export const listTarget = (route: RouteLocationNormalized): 'race' | 'live' => (route.query.open === 'live' ? 'live' : 'race');
+/** The pages of an event that the list of the competitions can open, and the race / live / results switch shows. */
+export const LIST_TARGETS = ['race', 'results', 'live'] as const;
+export type ListTarget = (typeof LIST_TARGETS)[number];
+
+/**
+ * The page that a click in the list of the competitions opens: the live page with ?open=live, the results page with
+ * ?open=results, else the race page.
+ */
+export const listTarget = (route: RouteLocationNormalized): ListTarget =>
+  route.query.open === 'live' || route.query.open === 'results' ? route.query.open : 'race';
 
 function remembered(): { competition: string; event: string } | null {
   try {

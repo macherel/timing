@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import NavMenu from './components/nav/NavMenu.vue';
 import EventSwitcher from './components/nav/EventSwitcher.vue';
@@ -12,6 +12,18 @@ import type { EventSettings, ServerMessage } from './types';
 import { appStopped } from './shutdown';
 
 const route = useRoute();
+
+// The title bar stays at the top of the window while a page scrolls; its height, as --nav-height on the document, lets
+// a page keep its own sticky parts (e.g. the search of the results page) just below it
+const nav = ref<HTMLElement | null>(null);
+const navObserver = new ResizeObserver(([entry]) =>
+  document.documentElement.style.setProperty('--nav-height', `${(entry.target as HTMLElement).offsetHeight}px`),
+);
+watch(nav, (element, previous) => {
+  if (previous) navObserver.unobserve(previous);
+  if (element) navObserver.observe(element);
+});
+onUnmounted(() => navObserver.disconnect());
 
 // The display name of the event chosen: the title of its pages instead of the competition and event, when set
 const displayName = ref('');
@@ -46,7 +58,7 @@ useRaceSocket({
 
 <template>
   <!-- In full screen (see style.css), only the title: no menu nor buttons, and no bar at all without a title -->
-  <nav class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route) }">
+  <nav ref="nav" class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route) }">
     <NavMenu class="hide-in-fullscreen" />
     <EventSwitcher v-if="usesSelection(route)" class="competition-title" :display-name="displayName" />
     <div class="tools hide-in-fullscreen">
@@ -85,6 +97,9 @@ useRaceSocket({
 }
 /* Page menu on the left; on race pages, the competition and event in the middle as the title */
 .nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;

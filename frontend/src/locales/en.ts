@@ -27,6 +27,7 @@ export default {
     race: 'Race',
     eventConfig: 'Event settings',
     live: 'Live',
+    results: 'Results',
     diagnostics: 'Diagnostics',
     config: 'Configuration',
     eventTypes: 'Event types',
@@ -282,6 +283,7 @@ export default {
     events: 'no event | 1 event | {n} events',
     title: 'Choose the competition and event to time',
     titleLive: 'Choose the competition and event to show live',
+    titleResults: 'Choose the competition and event to show the results of',
     // {dir} is the working directory
     noCompetition:
       'No competition yet. Create one folder per competition in {dir}, one subfolder per event, and put the participant CSV files in it:',
@@ -552,6 +554,20 @@ export default {
     toValidate: 'To validate',
     bestDistance: 'Best distance',
     noDistance: 'No distance yet',
+  },
+
+  results: {
+    choose: 'Choose the competition and event to show the results of.',
+    search: 'Search for a participant in the ranking',
+    searchPlaceholder: 'Bib or name',
+    matches: 'Participants found',
+    noMatch: 'No participant found',
+    details: 'See the details of the participant',
+    close: 'Close',
+    rank: 'Rank',
+    attempts: 'Attempts used',
+    attemptsOf: '{n} of {total}',
+    where: 'Computer · line',
   },
 
   quit: {

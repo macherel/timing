@@ -19,10 +19,10 @@ const { open, toggle, close } = usePopover(root, button);
 const syncKind = ref<'off' | 'alone' | 'ok' | 'warn'>('off');
 
 // Items of each section. The race section has a single item, the list of the competitions (the home page), opening the live
-// page from the live page. The administration lists its pages, in the order of the routes, and is hidden while locked
+// page from the live page, the results page from the results page. The administration lists its pages, in the order of the routes, and is hidden while locked
 const groups = computed(() => {
-  const live = route.name === 'live' || (route.path === '/' && listTarget(route) === 'live');
-  const race = [{ to: live ? '/?open=live' : '/', page: 'choice', current: route.path === '/' }];
+  const target = route.path === '/' ? listTarget(route) : route.name;
+  const race = [{ to: target === 'live' || target === 'results' ? `/?open=${target}` : '/', page: 'choice', current: route.path === '/' }];
   const admin = router.options.routes
     .filter((r) => r.meta?.section === 'admin' && r.meta.page && !r.meta.child)
     .map((r) => ({ to: { name: r.name }, page: r.meta!.page!, current: route.name === r.name || (route.meta.child === true && route.path.startsWith(`${r.path}/`)) }));

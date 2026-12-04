@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router';
 import { RouterLink, useRoute } from 'vue-router';
-import { listTarget, pageLock } from '../../selection';
+import { LIST_TARGETS, listTarget, pageLock, type ListTarget } from '../../selection';
 
 /**
- * Discreet race / live toggle of the navigation bar, as two small icons (a stopwatch, a broadcast), named by their
+ * Discreet race / live / results toggle of the navigation bar, as three small icons (a stopwatch, a broadcast, a podium), named by their
  * tooltip. On a race page, goes to the other page on the same competition and
  * event; on the home page, chooses which of them a click in the list of the competitions opens. While a run is in
  * progress, the race page cannot be left: the other page is shown disabled.
  */
-const PAGES = ['race', 'live'] as const;
+const PAGES = LIST_TARGETS;
 
 const route = useRoute();
 const onList = () => route.path === '/';
 
-const linkTo = (page: (typeof PAGES)[number]): RouteLocationRaw =>
+const linkTo = (page: ListTarget): RouteLocationRaw =>
   onList()
-    ? { path: '/', query: { ...route.query, open: page === 'live' ? 'live' : undefined } }
+    ? { path: '/', query: { ...route.query, open: page === 'race' ? undefined : page } }
     : { name: page, params: route.params };
 const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) === page;
 </script>
@@ -37,6 +37,9 @@ const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) 
       <svg v-if="page === 'race'" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
         <circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="2" />
         <path d="M12 13.5V9.5M10 3h4M18.5 6.5l1.5-1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <svg v-else-if="page === 'results'" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+        <path d="M3 20h18M9 20V9h6v11M3 20v-6h6M15 20v-8h6v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
       </svg>
       <svg v-else viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
         <circle cx="12" cy="12" r="2.2" fill="currentColor" />

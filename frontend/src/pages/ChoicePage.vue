@@ -116,7 +116,7 @@ loadCompetitions();
     <p v-if="competitionsError" class="alert error">{{ competitionsError }}</p>
 
     <div class="heading">
-      <h2>{{ $t(target === 'live' ? 'choice.titleLive' : 'choice.title') }}</h2>
+      <h2>{{ $t({ race: 'choice.title', live: 'choice.titleLive', results: 'choice.titleResults' }[target]) }}</h2>
       <button type="button" class="secondary" :disabled="refreshing" :title="$t('switcher.reloadTitle')" @click="reload">
         {{ $t('switcher.reload') }}
       </button>

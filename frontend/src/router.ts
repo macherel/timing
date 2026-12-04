@@ -3,6 +3,7 @@ import ConfigPage from './pages/ConfigPage.vue';
 import DiagnosticsPage from './pages/DiagnosticsPage.vue';
 import RacePage from './pages/RacePage.vue';
 import LivePage from './pages/LivePage.vue';
+import ResultsPage from './pages/ResultsPage.vue';
 import ChoicePage from './pages/ChoicePage.vue';
 import EventConfigPage from './pages/EventConfigPage.vue';
 import EventTypesPage from './pages/EventTypesPage.vue';
@@ -15,7 +16,7 @@ import { watch } from 'vue';
 declare module 'vue-router' {
   interface RouteMeta {
     // Key of the page name in the texts (pages.<page>), shown in the menu and the browser tab
-    page?: 'choice' | 'race' | 'live' | 'eventConfig' | 'eventTypes' | 'eventType' | 'diagnostics' | 'config';
+    page?: 'choice' | 'race' | 'live' | 'results' | 'eventConfig' | 'eventTypes' | 'eventType' | 'diagnostics' | 'config';
     // Menu group: race pages are about the competitions, administration pages about the computer
     section?: 'race' | 'admin';
     // Whether the page works on the selected competition and event (/<competition>/<event>/…)
@@ -32,11 +33,12 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     // The order of the routes is the order of the menu
-    // The home page: the competitions and their events, to open the race page (or the live page, ?open=live) on one
+    // The home page: the competitions and their events, to open the race page (or the live page, ?open=live, or the results page, ?open=results) on one
     { path: '/', name: 'choice', component: ChoicePage, meta: { page: 'choice', section: 'race' } },
     // The pages of an event
     { path: '/:competition/:event/race', name: 'race', component: RacePage, meta: { page: 'race', section: 'race', selection: true } },
     { path: '/:competition/:event/live', name: 'live', component: LivePage, meta: { page: 'live', section: 'race', selection: true } },
+    { path: '/:competition/:event/results', name: 'results', component: ResultsPage, meta: { page: 'results', section: 'race', selection: true } },
     {
       // Its tabs: …/config (settings), …/config/advanced, …/config/lock, …/config/export, …/config/data
       path: '/:competition/:event/config/:tab(advanced|lock|export|data)?',

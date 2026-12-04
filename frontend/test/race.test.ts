@@ -3,6 +3,7 @@ import { formatDistance, formatDuration, formatTime, formatValue, hexByte, parse
 import { fromLocalInput, showDateTime, toLocalInput } from '../src/race/dateTime';
 import { normalize, searchParticipants } from '../src/race/participantSearch';
 import { rankingRows } from '../src/race/rankingRows';
+import { rankAt, rankParticipants } from '../src/race/ranking';
 import { countsAsAttempt, eliminatedAt, failedAt, openDistance, recentRunsOf, sameRun } from '../src/race/results';
 import type { Participant, RunResult } from '../src/types';
 
@@ -201,5 +202,50 @@ describe('rankingRows', () => {
   it('shows each entry just ranked, joining the neighbours they share', () => {
     expect(rankingRows(30, 3, [20, 10])).toEqual([0, 1, 2, null, 9, 10, 11, null, 19, 20, 21, null]);
     expect(rankingRows(30, 3, [10, 12])).toEqual([0, 1, 2, null, 9, 10, 11, 12, 13, null]);
+  });
+});
+
+describe('rankParticipants', () => {
+  const run = (bib: string, minute: number, timeMs: number | null, status: RunResult['status'] = 'ok'): RunResult => ({
+    bib,
+    name: `P${bib}`,
+    start: `2026-11-05T10:${String(minute).padStart(2, '0')}:00Z`,
+    finish: null,
+    timeMs,
+    status,
+    computer: 'PC',
+    line: 'Line 1',
+  });
+
+  it('ranks by best, then by the attempt that reached it, invalid runs and runs beyond the attempts left out', () => {
+    const results = [
+      run('1', 0, 12000),
+      run('1', 1, 11000),
+      run('2', 2, 11000),
+      run('3', 3, 9000, 'invalid'),
+      run('3', 4, null, 'dq'),
+      run('4', 5, 13000),
+      run('4', 6, 10000),
+      run('4', 7, 10000, 'invalid'),
+      run('4', 8, 9000),
+    ];
+    const ranking = rankParticipants(results, { attempts: 2, measure: 'time', best: 'shortest' });
+    expect(ranking.map((entry) => [entry.bib, entry.best, entry.bestAttempt, entry.runs])).toEqual([
+      ['4', 10000, 2, 2],
+      ['2', 11000, 1, 1],
+      ['1', 11000, 2, 2],
+      ['3', null, 0, 1],
+    ]);
+    expect(ranking.map((_, index) => rankAt(ranking, index))).toEqual([1, 2, 3, null]);
+  });
+
+  it('shares a rank for the same best reached at the same attempt, the longest first for a slow race', () => {
+    const ranking = rankParticipants([run('1', 0, 5000), run('2', 1, 5000), run('3', 2, 4000)], {
+      attempts: null,
+      measure: 'time',
+      best: 'longest',
+    });
+    expect(ranking.map((entry) => entry.bib)).toEqual(['1', '2', '3']);
+    expect(ranking.map((_, index) => rankAt(ranking, index))).toEqual([1, 1, 3]);
   });
 });
