@@ -418,6 +418,9 @@ export interface EventSettings {
   // Whether, during a run, that ranking shows the participant running at their virtual rank (missing from an older
   // server: no)
   virtualRanking?: boolean;
+  // The title of the pages of the event (also in full screen), '': the competition and event (missing from an older
+  // server: none)
+  displayName?: string;
   // What starts and finishes the runs: the gates of the line chosen on the race page, or the space bar (keyboard:
   // timed by hand, on the manual line of the computer)
   trigger: 'gates' | 'keyboard';
@@ -438,7 +441,7 @@ export interface EventSettings {
 export type Measure = 'time' | 'distance';
 
 /** The settings of a type of event: those of an event but its period and access, which belong to each competition. */
-export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access'>;
+export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName'>;
 
 /** GET /api/event-types: named settings to give an event (a copy). */
 export interface EventType {

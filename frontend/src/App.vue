@@ -1,24 +1,54 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import NavMenu from './components/nav/NavMenu.vue';
 import EventSwitcher from './components/nav/EventSwitcher.vue';
 import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
-import { switchesPage, usesSelection } from './selection';
+import { competitionName, event, eventExists, switchesPage, usesSelection } from './selection';
 import { useRaceSocket } from './composables/useRaceSocket';
+import type { EventSettings, ServerMessage } from './types';
 import { appStopped } from './shutdown';
 
-// Every page hears that the app is closed (SHUTDOWN) or uses another working directory, even without a socket of its own
-useRaceSocket();
-
 const route = useRoute();
+
+// The display name of the event chosen: the title of its pages instead of the competition and event, when set
+const displayName = ref('');
+let displayNameRequest = 0;
+async function loadDisplayName(): Promise<void> {
+  const request = ++displayNameRequest;
+  if (!eventExists.value) {
+    displayName.value = '';
+    return;
+  }
+  try {
+    const response = await fetch(`/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/settings`);
+    const body: { settings?: EventSettings } | null = response.ok ? await response.json() : null;
+    if (request === displayNameRequest) displayName.value = body?.settings?.displayName ?? '';
+  } catch {
+    if (request === displayNameRequest) displayName.value = '';
+  }
+}
+watch([competitionName, event, eventExists], loadDisplayName, { immediate: true });
+
+// Every page hears that the app is closed (SHUTDOWN) or uses another working directory, even without a socket of its
+// own; and the settings of the event changed (its display name)
+useRaceSocket({
+  onMessage: (message: ServerMessage) => {
+    if (message.type === 'SETTINGS_UPDATE' && message.competition === competitionName.value && message.event === event.value) {
+      displayName.value = message.settings.displayName ?? '';
+    }
+  },
+  onConnect: loadDisplayName,
+});
 </script>
 
 <template>
-  <nav class="nav">
-    <NavMenu />
-    <EventSwitcher v-if="usesSelection(route)" class="competition-title" />
-    <div class="tools">
+  <!-- In full screen (see style.css), only the title: no menu nor buttons, and no bar at all without a title -->
+  <nav class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route) }">
+    <NavMenu class="hide-in-fullscreen" />
+    <EventSwitcher v-if="usesSelection(route)" class="competition-title" :display-name="displayName" />
+    <div class="tools hide-in-fullscreen">
       <PageSwitch v-if="switchesPage(route)" />
       <LockButton />
     </div>

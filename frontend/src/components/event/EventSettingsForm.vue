@@ -115,6 +115,8 @@ const rankingRowsInput = ref<string | number>(5);
 const highlightSecondsInput = ref<string | number>(15);
 const highlightUntilNextInput = ref(false);
 const virtualRankingInput = ref(false);
+// The title of the pages of the event in full screen, empty: the competition and event (not kept by a type)
+const displayNameInput = ref('');
 const triggerInput = ref<EventSettings['trigger']>('gates');
 // How the race page alerts that it lost the focus during a run
 const focusFlashInput = ref(true);
@@ -251,6 +253,7 @@ const fields = () =>
     String(highlightSecondsInput.value ?? '').trim(),
     highlightUntilNextInput.value,
     virtualRankingInput.value,
+    displayNameInput.value.trim(),
     triggerInput.value,
     triggerKeyInput.value,
     focusFlashInput.value,
@@ -317,6 +320,8 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
     startInput.value = toLocalInput(settings.start);
     endInput.value = toLocalInput(settings.end);
     accessInput.value = settings.access;
+    // Missing from a server of an older version: none
+    displayNameInput.value = settings.displayName ?? '';
   }
   bestInput.value = settings.best;
   precisionInput.value = settings.precision;
@@ -478,6 +483,7 @@ async function save(): Promise<void> {
           highlightSeconds,
           highlightUntilNext: highlightUntilNextInput.value,
           virtualRanking: virtualRankingInput.value,
+          ...(props.forType ? {} : { displayName: displayNameInput.value.trim() }),
           trigger: triggerInput.value,
           triggerKey: triggerKeyInput.value,
           focusFlash: focusFlashInput.value,
@@ -620,6 +626,20 @@ async function save(): Promise<void> {
           <p class="muted small">{{ $t('settings.allowDistanceChangeHint') }}</p>
         </template>
         <h4 class="paragraph">{{ $t('settings.paragraphs.display') }}</h4>
+        <template v-if="!forType">
+          <label class="field">
+            {{ $t('settings.displayName') }}
+            <input
+              v-model="displayNameInput"
+              type="text"
+              maxlength="100"
+              class="name"
+              :placeholder="`${competition} · ${event}`"
+              data-testid="display-name-input"
+            />
+          </label>
+          <p class="muted small">{{ $t('settings.displayNameHint') }}</p>
+        </template>
         <label class="field">
           {{ $t('settings.resultRows') }}
           <input v-model="resultRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="result-rows-input" />

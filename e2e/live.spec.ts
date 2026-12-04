@@ -50,6 +50,37 @@ test('follows the race page: next up, ready, running, finished, waiting', async 
   await expect(card.locator('.clock.done')).toBeVisible();
 });
 
+test('shows the display name of the event as its title, and only it in full screen', async ({ page }) => {
+  await page.goto('/CFM26/100m/live');
+  const title = page.locator('.switch-button');
+  const caret = title.locator('.caret');
+  await expect(title).toContainText('CFM26 · 100m');
+
+  // The display name, once set, replaces the competition and event
+  await page.request.put('/api/competitions/CFM26/100m/settings', { data: { settings: { displayName: '100 m Men – Final' } } });
+  await expect(title).toContainText('100 m Men – Final');
+  await expect(caret).toBeVisible();
+
+  // In full screen (by the Fullscreen API, which needs a click): the title alone, without menu, buttons nor arrow
+  await page.evaluate(() => document.addEventListener('click', () => document.documentElement.requestFullscreen(), { once: true }));
+  await page.mouse.click(5, 300);
+  await expect(caret).toBeHidden();
+  await expect(title).toHaveText('100 m Men – Final', { useInnerText: true });
+  await expect(page.locator('.settings-link')).toBeHidden();
+  await expect(page.locator('.menu-button')).toBeHidden();
+  await expect(page.locator('.nav .tools')).toBeHidden();
+  // Centred, and it opens nothing
+  const box = (await title.boundingBox())!;
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
+  await expect(title).toHaveCSS('pointer-events', 'none');
+
+  // Out of full screen, the menu again
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.locator('.menu-button')).toBeVisible();
+  await expect(caret).toBeVisible();
+});
+
 test('does not show a participant without attempts left as next up', async ({ page, request }) => {
   writeFiles({
     'CFM26/100m/config.yaml': 'attempts: 1\n',

@@ -200,6 +200,14 @@ test('saves how the race page alerts that it lost the focus during a run', async
   await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('focusFlash: true\nfocusSound: false\n');
 });
 
+test('saves the name of the event in full screen', async ({ page }) => {
+  await page.goto('/CFM26/100m/config/advanced');
+  await expect(page.getByTestId('display-name-input')).toHaveAttribute('placeholder', 'CFM26 · 100m');
+  await page.getByTestId('display-name-input').fill('  100 m Men: "Final"  ');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('displayName: "100 m Men: \\"Final\\""\n');
+});
+
 test('writes the UDA export from columns set one by one in the export tab, previewed before they are saved', async ({ page }) => {
   writeFiles({
     'CFM26/100m/CFM26-100m-results.csv':

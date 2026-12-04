@@ -130,6 +130,8 @@ const fr: Messages = {
     highlightSeconds: 'Mise en avant d’un participant qui vient de passer',
     highlightSecondsHint: 'Nombre de secondes pendant lesquelles un participant dont le passage vient de se terminer reste mis en avant dans le classement de la page Direct, et affiché avec ceux qui le précèdent et le suivent. 0 : jamais. Ou jusqu’à ce qu’un autre participant termine son passage sur la même ligne, quel que soit le temps.',
     highlightUntilNext: 'Jusqu’à l’arrivée du participant suivant sur la même ligne',
+    displayName: 'Nom affiché',
+    displayNameHint: 'Titre des pages de l’épreuve, à la place de la compétition et de l’épreuve (aussi en plein écran). Vide : celles-ci.',
     virtualRanking: 'Rang virtuel dans le classement pendant un passage',
     virtualRankingHint: 'Pendant un passage, le classement de la page Direct montre le participant à son rang virtuel (le rang de son temps s’il s’arrêtait maintenant, sans descendre sous son rang réel), avec le chrono en couleur et son meilleur temps à côté.',
     paragraphs: {

@@ -20,9 +20,12 @@ import {
 } from '../../selection';
 
 /**
- * Title of the pages of an event ("CFM26 · 100m ▾"): opens a panel to change the competition and event and read the
- * folders again. Beside it, a gear opens the settings page of the event (unless the administration is locked).
+ * Title of the pages of an event ("CFM26 · 100m ▾", or the display name of the event when set): opens a panel to
+ * change the competition and event and read the folders again. Beside it, a gear opens the settings page of the event
+ * (unless the administration is locked). In full screen (see style.css), the title alone, as text: no arrow nor gear,
+ * and it opens nothing.
  */
+const props = withDefaults(defineProps<{ displayName?: string }>(), { displayName: '' });
 const root = ref<HTMLElement | null>(null);
 const button = ref<HTMLButtonElement | null>(null);
 const competitionSelect = ref<HTMLSelectElement | null>(null);
@@ -42,7 +45,8 @@ const pending = computed(() => competitions.value.find((competition) => competit
 
 const label = computed(() => {
   if (!competitionName.value) return t('switcher.chooseCompetition');
-  return event.value ? `${competitionName.value} · ${event.value}` : t('switcher.chooseEventOf', { competition: competitionName.value });
+  if (!event.value) return t('switcher.chooseEventOf', { competition: competitionName.value });
+  return props.displayName || `${competitionName.value} · ${event.value}`;
 });
 const incomplete = computed(() => !competitionName.value || !event.value);
 
@@ -76,7 +80,7 @@ function reload(): void {
     <button
       ref="button"
       type="button"
-      class="switch-button"
+      class="switch-button inert-in-fullscreen"
       :class="{ incomplete }"
       aria-haspopup="dialog"
       :aria-expanded="switcherOpen"
@@ -84,12 +88,12 @@ function reload(): void {
       @click="toggle"
     >
       {{ label }}
-      <span class="caret" aria-hidden="true">▾</span>
+      <span class="caret hide-in-fullscreen" aria-hidden="true">▾</span>
     </button>
     <RouterLink
       v-if="eventExists && !adminLocked"
       :to="eventRoute('eventConfig', competitionName, event)"
-      class="settings-link"
+      class="settings-link hide-in-fullscreen"
       :class="{ current: onSettings }"
       :aria-current="onSettings ? 'page' : undefined"
       :title="onSettings ? $t('switcher.closeSettings') : $t('switcher.settingsTitle')"
@@ -108,7 +112,7 @@ function reload(): void {
       </svg>
     </RouterLink>
 
-    <div v-if="switcherOpen" class="panel" role="dialog" :aria-label="$t('switcher.panelLabel')">
+    <div v-if="switcherOpen" class="panel hide-in-fullscreen" role="dialog" :aria-label="$t('switcher.panelLabel')">
       <p v-if="competitionsLoaded && competitions.length === 0" class="muted">{{ $t('switcher.noCompetition') }}</p>
       <template v-else>
         <p v-if="selectionLock" class="lock muted">{{ selectionLock }}</p>
@@ -183,6 +187,10 @@ function reload(): void {
   font-size: 1.8em;
   font-weight: 700;
   line-height: 1.2;
+}
+/* In full screen, the title alone, centred */
+.switch-button {
+  text-align: center;
 }
 .switch-button:hover,
 .switch-button[aria-expanded='true'] {

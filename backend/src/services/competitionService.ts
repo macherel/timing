@@ -161,6 +161,9 @@ export interface EventSettings {
     // typed in centimetres
     precision: Precision;
     rounding: Rounding;
+    // The name shown as the title of the pages of the event (also in full screen), instead of the competition and
+    // event ('': those)
+    displayName: string;
     // How many of the last runs of a line the race page shows (0: none)
     recentRuns: number;
     // How many runs of a participant the race page shows at once, the latest first: the others by scrolling
@@ -233,6 +236,7 @@ export const DEFAULT_SETTINGS: EventSettings = {
     highlightSeconds: 15,
     highlightUntilNext: false,
     virtualRanking: false,
+    displayName: '',
     trigger: 'gates',
     triggerKey: 'Space',
     focusFlash: true,
@@ -244,6 +248,16 @@ export const DEFAULT_SETTINGS: EventSettings = {
 };
 
 /** Why an order of the lines of the UDA export cannot be used, null when it can. */
+const MAX_DISPLAY_NAME_LENGTH = 100;
+
+/** Why a value cannot be the display name of an event, or null when it can. */
+export function displayNameProblem(value: unknown): string | null {
+    if (typeof value !== 'string') return 'must be a text';
+    if (value.trim().length > MAX_DISPLAY_NAME_LENGTH) return `must be ${MAX_DISPLAY_NAME_LENGTH} characters at most`;
+    if (/[\u0000-\u001f]/.test(value)) return 'cannot contain a line break nor a tab';
+    return null;
+}
+
 export function udaSortProblem(value: unknown): string | null {
     if (typeof value !== 'string') return 'must be a text';
     try {
@@ -738,6 +752,10 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'highlightUntilNext') {
             if (typeof value === 'boolean') settings.highlightUntilNext = value;
             else if (value !== null) problems.push(`${source}: highlightUntilNext must be true or false (a participant who just ran is highlighted for highlightSeconds)`);
+        } else if (key === 'displayName') {
+            const problem = value === null ? null : displayNameProblem(typeof value === 'number' ? String(value) : value);
+            if (problem) problems.push(`${source}: displayName ${problem} (the competition and event are shown)`);
+            else if (value !== null) settings.displayName = String(value).trim();
         } else if (key === 'virtualRanking') {
             if (typeof value === 'boolean') settings.virtualRanking = value;
             else if (value !== null) problems.push(`${source}: virtualRanking must be true or false (the ranking shows the best of each participant only)`);
@@ -862,6 +880,7 @@ export function validateEventSettings(settings: any): string[] {
         highlightSeconds = DEFAULT_SETTINGS.highlightSeconds,
         highlightUntilNext = DEFAULT_SETTINGS.highlightUntilNext,
         virtualRanking = DEFAULT_SETTINGS.virtualRanking,
+        displayName = DEFAULT_SETTINGS.displayName,
         trigger = DEFAULT_SETTINGS.trigger,
         triggerKey = DEFAULT_SETTINGS.triggerKey,
         focusFlash = DEFAULT_SETTINGS.focusFlash,
@@ -899,6 +918,8 @@ export function validateEventSettings(settings: any): string[] {
     if (!(Number.isInteger(highlightSeconds) && highlightSeconds >= 0)) problems.push('highlightSeconds must be a whole number from 0');
     if (typeof highlightUntilNext !== 'boolean') problems.push('highlightUntilNext must be true or false');
     if (typeof virtualRanking !== 'boolean') problems.push('virtualRanking must be true or false');
+    const nameProblem = displayNameProblem(displayName);
+    if (nameProblem) problems.push(`displayName ${nameProblem}`);
     if (!TRIGGER_VALUES.includes(trigger)) problems.push('trigger must be gates or keyboard');
     if (!isKeyCode(triggerKey)) problems.push('triggerKey must be the code of a key, such as Space or Enter');
     if (typeof focusFlash !== 'boolean') problems.push('focusFlash must be true or false');
@@ -916,7 +937,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         attempts,
@@ -935,6 +956,7 @@ export function normalizeEventSettings(input: any): EventSettings {
         highlightSeconds: highlightSeconds ?? DEFAULT_SETTINGS.highlightSeconds,
         highlightUntilNext: highlightUntilNext ?? DEFAULT_SETTINGS.highlightUntilNext,
         virtualRanking: virtualRanking ?? DEFAULT_SETTINGS.virtualRanking,
+        displayName: (displayName ?? DEFAULT_SETTINGS.displayName).trim(),
         trigger: trigger ?? DEFAULT_SETTINGS.trigger,
         triggerKey: triggerKey ?? DEFAULT_SETTINGS.triggerKey,
         focusFlash: focusFlash ?? DEFAULT_SETTINGS.focusFlash,
@@ -956,7 +978,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -1000,6 +1022,9 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# How a time is brought to that unit: truncate, nearest (a half goes up) or up (not for a distance)',
         `rounding: ${settings.rounding}`,
         '',
+        '# The name shown as the title of the pages of the event (also in full screen), instead of the competition and',
+        '# event ("": those).',
+        `displayName: ${JSON.stringify(settings.displayName)}`,
         '# How many of the last runs of a line the race page shows (0: none). 3 when not set.',
         `recentRuns: ${settings.recentRuns}`,
         '# How many runs of a participant the race page shows at once, the latest first (the others by scrolling).',

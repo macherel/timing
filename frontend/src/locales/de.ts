@@ -131,6 +131,8 @@ const de: Messages = {
     highlightSeconds: 'Hervorhebung eines Teilnehmers, der gerade gelaufen ist',
     highlightSecondsHint: 'Wie viele Sekunden ein Teilnehmer, dessen Lauf gerade geendet hat, in der Rangliste der Live-Seite hervorgehoben bleibt und mit den Teilnehmern vor und nach ihm gezeigt wird. 0: nie. Oder bis ein anderer Teilnehmer seinen Lauf auf derselben Linie beendet, egal wie lange es dauert.',
     highlightUntilNext: 'Bis der nächste Teilnehmer auf derselben Linie ankommt',
+    displayName: 'Anzeigename',
+    displayNameHint: 'Titel der Seiten der Disziplin, anstelle von Wettkampf und Disziplin (auch im Vollbild). Leer: diese.',
     virtualRanking: 'Virtueller Platz in der Rangliste während eines Laufs',
     virtualRankingHint: 'Während eines Laufs zeigt die Rangliste der Live-Seite den Teilnehmer auf seinem virtuellen Platz (dem Platz seiner Zeit, wenn er jetzt anhielte, nie unter seinem echten Platz), mit der Uhr in Farbe und seiner Bestzeit daneben.',
     paragraphs: {

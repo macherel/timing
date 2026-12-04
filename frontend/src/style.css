@@ -45,6 +45,25 @@
   }
 }
 
+/* Full screen (F11, or the Fullscreen API on the page): only what the public should see, e.g. the title of the event
+   without its menu arrow, and no menu nor buttons; what stays, as the title, opens nothing */
+@media (display-mode: fullscreen) {
+  .hide-in-fullscreen {
+    display: none !important;
+  }
+  .inert-in-fullscreen {
+    pointer-events: none;
+    background: transparent !important;
+  }
+}
+:root:fullscreen .hide-in-fullscreen {
+  display: none !important;
+}
+:root:fullscreen .inert-in-fullscreen {
+  pointer-events: none;
+  background: transparent !important;
+}
+
 body {
   margin: 0;
   background: var(--bg);

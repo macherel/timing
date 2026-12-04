@@ -7,7 +7,7 @@ import { normalizeEventSettings, parseEventSettings, validateEventSettings, type
 /**
  * The event types: named settings, ready to give an event (when it is created, or from its settings page,
  * as a copy: a type changed later does not change the events that took it). A type holds every setting of an
- * event but its period and access (start, end, access), which belong to each competition.
+ * event but its period and access (start, end, access), which belong to each competition, and its display name.
  *
  * They are kept in event-types.yaml at the root of the working directory (not synced, like config.yaml):
  *   types:
@@ -19,8 +19,8 @@ import { normalizeEventSettings, parseEventSettings, validateEventSettings, type
 
 export const TYPES_FILE = 'event-types.yaml';
 
-/** The settings of a type: those of an event but its period and access. */
-export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access'>;
+/** The settings of a type: those of an event but its period, access and display name. */
+export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName'>;
 
 export interface EventType {
     name: string;
@@ -28,12 +28,12 @@ export interface EventType {
 }
 
 // Settings a type does not keep
-const COMPETITION_SETTINGS = ['start', 'end', 'access', 'locked'];
+const COMPETITION_SETTINGS = ['start', 'end', 'access', 'locked', 'displayName'];
 
 const MAX_NAME_LENGTH = 64;
 
 const typeSettings = (settings: EventSettings): EventTypeSettings => {
-    const { start: _start, end: _end, access: _access, ...rest } = settings;
+    const { start: _start, end: _end, access: _access, displayName: _displayName, ...rest } = settings;
     return rest;
 };
 
