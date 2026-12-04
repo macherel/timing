@@ -10,6 +10,7 @@ import ParticipantEditor from '../components/event/ParticipantEditor.vue';
 import ResultFiles from '../components/event/ResultFiles.vue';
 import BackupFiles from '../components/event/BackupFiles.vue';
 import PageTabs from '../components/PageTabs.vue';
+import SponsorEditor from '../components/SponsorEditor.vue';
 import { event, eventExists, competitionName, competitionsLoaded, leaveSettings, loadCompetitions } from '../selection';
 
 /**
@@ -21,10 +22,11 @@ import { event, eventExists, competitionName, competitionsLoaded, leaveSettings,
  * - export (…/config/export): the templates of the UDA export, with a preview.
  *   Saving or cancelling goes back to the page of the event it came from, as the gear beside the title does;
  *   leaving another way with unsaved changes asks first. Switching tabs keeps them;
+ * - sponsors (…/config/sponsors): the sponsor images of its competition and of itself, each change saved at once;
  * - data (…/config/data): its participant files, to download, replace or add, and its participants, to change by hand (folded at first); its results file and their UDA export,
  *   to download; and the backups of its results made when its participants changed, to download.
  */
-const TABS = ['settings', 'advanced', 'lock', 'export', 'data'] as const;
+const TABS = ['settings', 'advanced', 'lock', 'export', 'data', 'sponsors'] as const;
 type Tab = (typeof TABS)[number];
 // The tabs of the settings form, and its section on each
 const SECTIONS: Partial<Record<Tab, SettingsSection>> = { settings: 'basic', advanced: 'advanced', lock: 'lock', export: 'export' };
@@ -145,7 +147,23 @@ if (!competitionsLoaded.value) loadCompetitions();
           @show-section="showSection"
         />
       </section>
-      <section v-if="!section" :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="card">
+      <section v-if="tab === 'sponsors'" id="panel-sponsors" role="tabpanel" aria-labelledby="tab-sponsors" class="card">
+        <p class="muted small">{{ $t('sponsors.hint') }}</p>
+        <section aria-labelledby="sponsors-competition">
+          <h3 id="sponsors-competition">{{ $t('sponsors.folders.competition', { name: competitionName }) }}</h3>
+          <SponsorEditor scope="competition" :competition="competitionName" />
+        </section>
+        <section aria-labelledby="sponsors-event">
+          <h3 id="sponsors-event">{{ $t('sponsors.folders.event', { name: event }) }}</h3>
+          <SponsorEditor scope="event" :competition="competitionName" :event="event" />
+        </section>
+        <i18n-t keypath="sponsors.allElsewhere" tag="p" class="muted small">
+          <template #link>
+            <RouterLink :to="{ name: 'config', params: { tab: 'sponsors' } }">{{ $t('pages.config') }} › {{ $t('config.tabs.sponsors') }}</RouterLink>
+          </template>
+        </i18n-t>
+      </section>
+      <section v-else-if="!section" :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="card">
         <p v-if="filesError" class="alert error">{{ filesError }}</p>
         <section aria-labelledby="data-participants">
           <h3 id="data-participants">{{ $t('files.sections.participants') }}</h3>
@@ -181,7 +199,8 @@ if (!competitionsLoaded.value) loadCompetitions();
   display: inline;
 }
 .settings-page {
-  max-width: 760px;
+  /* Wide enough for its six tabs on one line */
+  max-width: 880px;
 }
 .choose {
   display: flex;

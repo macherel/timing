@@ -31,6 +31,8 @@ tags:
     description: |
       Named settings to give an event (when it is created, or from its settings page, as a copy), kept in
       event-types.yaml at the root of the working directory (not synced)
+  - name: Sponsors
+    description: The sponsor images of the working directory, the competitions and the events, and where the pages show them
   - name: Results
     description: Saved runs of an event (<competition>-<event>-results.csv)
   - name: Run
@@ -647,6 +649,557 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
         '422': { $ref: '#/components/responses/Invalid' }
+
+  /competitions/{competition}/{event}/sponsors:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    get:
+      tags: [Sponsors]
+      summary: Lists the sponsor images shown on the pages of an event
+      description: >-
+        The images of the sponsors folders of the working directory, of the competition and of the event, all sorted
+        by name whatever their folder, with their placement; and the settings of each zone (each one of the event
+        folder, else of the competition folder, else of the working directory, else the default one). Shown on the
+        live and results pages.
+      operationId: listEventSponsors
+      responses:
+        '200':
+          description: The sponsors, in the order they are shown
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sponsors, zones]
+                properties:
+                  zones: { $ref: '#/components/schemas/SponsorZones' }
+                  sponsors:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, placement, url]
+                      properties:
+                        name: { type: string, description: The file name without its extension, examples: [town] }
+                        placement: { $ref: '#/components/schemas/SponsorPlacement' }
+                        url: { type: string, description: URL of the image, examples: [/api/sponsors/event/CFM26/100m/town.png] }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /sponsors/all:
+    get:
+      tags: [Sponsors]
+      summary: Lists the images of the sponsors folder of the working directory (every competition)
+      description: >-
+        Sorted by name, with their placement (`bottom` when `sponsors.yaml` does not set it), and those of the wider
+        folders; the settings of the zones set in the folder, and those it inherits from the wider folders (or the
+        default ones).
+      operationId: listSponsorsAll
+      responses:
+        '200':
+          description: The images and the settings of the zones
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SponsorFolder' }
+    patch:
+      tags: [Sponsors]
+      summary: Changes settings of the zones of the sponsors folder of the working directory (every competition)
+      description: >-
+        The settings given of each zone given: the size in pixels of its images (their height in a row: bottom,
+        top-left, top-right; their width in a column: left, right), the speed of their scrolling in pixels per second
+        (0: none) and its direction; null to use the one of the wider folder again. Pages get a `SPONSORS_UPDATE`
+        message.
+      operationId: setSponsorZonesAll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [zones]
+              properties:
+                zones: { $ref: '#/components/schemas/SponsorZoneChanges' }
+      responses:
+        '200':
+          description: The settings of the zones set in the folder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [zones]
+                properties:
+                  zones: { $ref: '#/components/schemas/OwnSponsorZones' }
+        '400':
+          description: No setting, an unknown zone or setting, or a value out of its limits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /sponsors/all/{file}:
+    parameters:
+      - $ref: '#/components/parameters/SponsorFile'
+    get:
+      tags: [Sponsors]
+      summary: An image of the sponsors folder of the working directory (every competition)
+      description: Only an image listed. An SVG image can run nothing, even opened on its own.
+      operationId: getSponsorImageAll
+      responses:
+        '200':
+          description: The image
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    put:
+      tags: [Sponsors]
+      summary: Adds an image to the sponsors folder of the working directory (every competition), or replaces the one of the same name
+      description: >-
+        Writes the body, as is: a png, jpg, jpeg, gif, svg, webp or avif image of the kind its name says, 5 MB at most.
+        At the place given by `placement`, else a new image is at the bottom and a replaced one keeps its placement. The sync copies it, and pages get a
+        `SPONSORS_UPDATE` message.
+      operationId: uploadSponsorImageAll
+      parameters:
+        - $ref: '#/components/parameters/SponsorPlacementQuery'
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedSponsorImage' }
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedSponsorImage' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '413':
+          description: Larger than 5 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    patch:
+      tags: [Sponsors]
+      summary: Renames an image of the sponsors folder of the working directory (every competition), and/or changes its placement
+      description: >-
+        A name without an image extension keeps the extension of the image. The images are shown sorted by name. The
+        sync renames it on the other computers too, and pages get a `SPONSORS_UPDATE` message.
+      operationId: changeSponsorImageAll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: The new name, examples: [1 bank] }
+                placement: { $ref: '#/components/schemas/SponsorPlacement' }
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [file, url]
+                properties:
+                  file: { type: string, description: Its name, new or not, examples: [1 bank.png] }
+                  url: { type: string, description: URL of the image }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '409':
+          description: Another image has this name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Sponsors]
+      summary: Deletes an image of the sponsors folder of the working directory (every competition)
+      description: >-
+        `sponsors.yaml` records it as removed, so the sync deletes it on the other computers too instead of copying it
+        back. Pages get a `SPONSORS_UPDATE` message.
+      operationId: deleteSponsorImageAll
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /sponsors/competition/{competition}:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+    get:
+      tags: [Sponsors]
+      summary: Lists the images of the sponsors folder of a competition
+      description: >-
+        Sorted by name, with their placement (`bottom` when `sponsors.yaml` does not set it), and those of the wider
+        folders; the settings of the zones set in the folder, and those it inherits from the wider folders (or the
+        default ones).
+      operationId: listSponsorsCompetition
+      responses:
+        '200':
+          description: The images and the settings of the zones
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SponsorFolder' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    patch:
+      tags: [Sponsors]
+      summary: Changes settings of the zones of the sponsors folder of a competition
+      description: >-
+        The settings given of each zone given: the size in pixels of its images (their height in a row: bottom,
+        top-left, top-right; their width in a column: left, right), the speed of their scrolling in pixels per second
+        (0: none) and its direction; null to use the one of the wider folder again. Pages get a `SPONSORS_UPDATE`
+        message.
+      operationId: setSponsorZonesCompetition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [zones]
+              properties:
+                zones: { $ref: '#/components/schemas/SponsorZoneChanges' }
+      responses:
+        '200':
+          description: The settings of the zones set in the folder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [zones]
+                properties:
+                  zones: { $ref: '#/components/schemas/OwnSponsorZones' }
+        '400':
+          description: No setting, an unknown zone or setting, or a value out of its limits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /sponsors/competition/{competition}/{file}:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/SponsorFile'
+    get:
+      tags: [Sponsors]
+      summary: An image of the sponsors folder of a competition
+      description: Only an image listed. An SVG image can run nothing, even opened on its own.
+      operationId: getSponsorImageCompetition
+      responses:
+        '200':
+          description: The image
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    put:
+      tags: [Sponsors]
+      summary: Adds an image to the sponsors folder of a competition, or replaces the one of the same name
+      description: >-
+        Writes the body, as is: a png, jpg, jpeg, gif, svg, webp or avif image of the kind its name says, 5 MB at most.
+        At the place given by `placement`, else a new image is at the bottom and a replaced one keeps its placement. The sync copies it, and pages get a
+        `SPONSORS_UPDATE` message.
+      operationId: uploadSponsorImageCompetition
+      parameters:
+        - $ref: '#/components/parameters/SponsorPlacementQuery'
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedSponsorImage' }
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedSponsorImage' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '413':
+          description: Larger than 5 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    patch:
+      tags: [Sponsors]
+      summary: Renames an image of the sponsors folder of a competition, and/or changes its placement
+      description: >-
+        A name without an image extension keeps the extension of the image. The images are shown sorted by name. The
+        sync renames it on the other computers too, and pages get a `SPONSORS_UPDATE` message.
+      operationId: changeSponsorImageCompetition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: The new name, examples: [1 bank] }
+                placement: { $ref: '#/components/schemas/SponsorPlacement' }
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [file, url]
+                properties:
+                  file: { type: string, description: Its name, new or not, examples: [1 bank.png] }
+                  url: { type: string, description: URL of the image }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '409':
+          description: Another image has this name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Sponsors]
+      summary: Deletes an image of the sponsors folder of a competition
+      description: >-
+        `sponsors.yaml` records it as removed, so the sync deletes it on the other computers too instead of copying it
+        back. Pages get a `SPONSORS_UPDATE` message.
+      operationId: deleteSponsorImageCompetition
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /sponsors/event/{competition}/{event}:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    get:
+      tags: [Sponsors]
+      summary: Lists the images of the sponsors folder of an event
+      description: >-
+        Sorted by name, with their placement (`bottom` when `sponsors.yaml` does not set it), and those of the wider
+        folders; the settings of the zones set in the folder, and those it inherits from the wider folders (or the
+        default ones).
+      operationId: listSponsorsEvent
+      responses:
+        '200':
+          description: The images and the settings of the zones
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SponsorFolder' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    patch:
+      tags: [Sponsors]
+      summary: Changes settings of the zones of the sponsors folder of an event
+      description: >-
+        The settings given of each zone given: the size in pixels of its images (their height in a row: bottom,
+        top-left, top-right; their width in a column: left, right), the speed of their scrolling in pixels per second
+        (0: none) and its direction; null to use the one of the wider folder again. Pages get a `SPONSORS_UPDATE`
+        message.
+      operationId: setSponsorZonesEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [zones]
+              properties:
+                zones: { $ref: '#/components/schemas/SponsorZoneChanges' }
+      responses:
+        '200':
+          description: The settings of the zones set in the folder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [zones]
+                properties:
+                  zones: { $ref: '#/components/schemas/OwnSponsorZones' }
+        '400':
+          description: No setting, an unknown zone or setting, or a value out of its limits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /sponsors/event/{competition}/{event}/{file}:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+      - $ref: '#/components/parameters/SponsorFile'
+    get:
+      tags: [Sponsors]
+      summary: An image of the sponsors folder of an event
+      description: Only an image listed. An SVG image can run nothing, even opened on its own.
+      operationId: getSponsorImageEvent
+      responses:
+        '200':
+          description: The image
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    put:
+      tags: [Sponsors]
+      summary: Adds an image to the sponsors folder of an event, or replaces the one of the same name
+      description: >-
+        Writes the body, as is: a png, jpg, jpeg, gif, svg, webp or avif image of the kind its name says, 5 MB at most.
+        At the place given by `placement`, else a new image is at the bottom and a replaced one keeps its placement. The sync copies it, and pages get a
+        `SPONSORS_UPDATE` message.
+      operationId: uploadSponsorImageEvent
+      parameters:
+        - $ref: '#/components/parameters/SponsorPlacementQuery'
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedSponsorImage' }
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedSponsorImage' }
+        '404':
+          description: Unknown competition or event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '413':
+          description: Larger than 5 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    patch:
+      tags: [Sponsors]
+      summary: Renames an image of the sponsors folder of an event, and/or changes its placement
+      description: >-
+        A name without an image extension keeps the extension of the image. The images are shown sorted by name. The
+        sync renames it on the other computers too, and pages get a `SPONSORS_UPDATE` message.
+      operationId: changeSponsorImageEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: The new name, examples: [1 bank] }
+                placement: { $ref: '#/components/schemas/SponsorPlacement' }
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [file, url]
+                properties:
+                  file: { type: string, description: Its name, new or not, examples: [1 bank.png] }
+                  url: { type: string, description: URL of the image }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '409':
+          description: Another image has this name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Sponsors]
+      summary: Deletes an image of the sponsors folder of an event
+      description: >-
+        `sponsors.yaml` records it as removed, so the sync deletes it on the other computers too instead of copying it
+        back. Pages get a `SPONSORS_UPDATE` message.
+      operationId: deleteSponsorImageEvent
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Unknown competition, event or image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
 
   /competitions/{competition}/{event}/results:
     parameters:
@@ -1372,6 +1925,18 @@ components:
         of other competitions apart: it is not a protection against someone on the network.
 
   parameters:
+    SponsorPlacementQuery:
+      name: placement
+      in: query
+      required: false
+      description: Where the image is shown
+      schema: { $ref: '#/components/schemas/SponsorPlacement' }
+    SponsorFile:
+      name: file
+      in: path
+      required: true
+      description: Name of an image of the sponsors folder
+      schema: { type: string, examples: [town.png] }
     Competition:
       name: competition
       in: path
@@ -1480,6 +2045,87 @@ components:
         - type: object
           properties:
             code: { type: string, enum: [notFound, runActive] }
+    SponsorPlacement:
+      type: string
+      description: Where the image is shown on the pages of an event
+      enum: [bottom, left, right, top-left, top-right]
+    SponsorImage:
+      type: object
+      required: [file, placement, url]
+      properties:
+        file: { type: string, examples: [town.png] }
+        placement: { $ref: '#/components/schemas/SponsorPlacement' }
+        url: { type: string, examples: [/api/sponsors/event/CFM26/100m/town.png] }
+    SponsorZone:
+      type: object
+      description: >-
+        The settings of a zone: the size in pixels of its images, their height in a row (bottom 24 to 240, top-left and
+        top-right 16 to 120) or their width in a column (left and right 40 to 400); when they do not fit, the speed of
+        their scrolling in pixels per second (0 to 400, 0: none) and its direction (forward: from right to left in a
+        row, from bottom to top in a column; backward: the other way)
+      required: [size, speed, direction]
+      properties:
+        size: { type: integer, examples: [64] }
+        speed: { type: integer, minimum: 0, maximum: 400, examples: [40] }
+        direction: { type: string, enum: [forward, backward] }
+    SponsorZones:
+      type: object
+      required: [bottom, left, right, top-left, top-right]
+      properties:
+        bottom: { $ref: '#/components/schemas/SponsorZone' }
+        left: { $ref: '#/components/schemas/SponsorZone' }
+        right: { $ref: '#/components/schemas/SponsorZone' }
+        top-left: { $ref: '#/components/schemas/SponsorZone' }
+        top-right: { $ref: '#/components/schemas/SponsorZone' }
+    OwnSponsorZones:
+      type: object
+      description: The settings set in a folder, by zone
+      additionalProperties:
+        type: object
+        properties:
+          size: { type: integer }
+          speed: { type: integer }
+          direction: { type: string, enum: [forward, backward] }
+      examples: [{ bottom: { size: 80 } }]
+    SponsorZoneChanges:
+      type: object
+      description: Settings by zone, each a value or null to use the one of the wider folder
+      minProperties: 1
+      additionalProperties: false
+      patternProperties:
+        '^(bottom|left|right|top-left|top-right)$':
+          type: object
+          minProperties: 1
+          additionalProperties: false
+          properties:
+            size: { type: [integer, 'null'], minimum: 16, maximum: 400 }
+            speed: { type: [integer, 'null'], minimum: 0, maximum: 400 }
+            direction: { type: [string, 'null'], enum: [forward, backward, null] }
+    SponsorFolder:
+      type: object
+      required: [images, inheritedImages, zones, inheritedZones]
+      properties:
+        images:
+          type: array
+          items: { $ref: '#/components/schemas/SponsorImage' }
+        inheritedImages:
+          type: array
+          description: The images of the wider folders, shown with those of the folder but changed in their own folder
+          items:
+            allOf:
+              - $ref: '#/components/schemas/SponsorImage'
+              - type: object
+                required: [scope]
+                properties:
+                  scope: { type: string, enum: [all, competition], description: The folder of the image }
+        zones: { $ref: '#/components/schemas/OwnSponsorZones' }
+        inheritedZones: { $ref: '#/components/schemas/SponsorZones' }
+    UploadedSponsorImage:
+      type: object
+      required: [file, created]
+      properties:
+        file: { type: string, examples: [town.png] }
+        created: { type: boolean, description: Whether the image is new }
     Problems:
       type: object
       required: [problems]

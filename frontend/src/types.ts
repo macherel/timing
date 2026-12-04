@@ -153,6 +153,66 @@ export interface LiveUpdateMessage {
   instances: LiveInstance[];
 }
 
+/** Sponsor images changed (from a page, or copied by the sync) */
+export interface SponsorsUpdateMessage {
+  type: 'SPONSORS_UPDATE';
+}
+
+/** Where a sponsor image is shown on the pages of an event: in the band at the bottom, in a column on the left or the
+ * right, or in the title bar on the left or the right of the title */
+export const PLACEMENTS = ['bottom', 'left', 'right', 'top-left', 'top-right'] as const;
+export type Placement = (typeof PLACEMENTS)[number];
+
+/** A sponsor image shown on the pages of an event (GET /api/competitions/:competition/:event/sponsors) */
+export interface Sponsor {
+  name: string;
+  placement: Placement;
+  url: string;
+}
+
+/** An image of a sponsors folder (GET /api/sponsors/…) */
+export interface SponsorImage {
+  file: string;
+  placement: Placement;
+  url: string;
+}
+
+/**
+ * The settings of a zone of sponsors: the size of its images in pixels (their height in a row, their width in a
+ * column), and, when they do not fit, the speed of their scrolling in pixels per second (0: none) and its direction
+ * (forward: from right to left in a row, from bottom to top in a column; backward: the other way)
+ */
+export const SCROLL_DIRECTIONS = ['forward', 'backward'] as const;
+export type ScrollDirection = (typeof SCROLL_DIRECTIONS)[number];
+export interface ZoneSettings {
+  size: number;
+  speed: number;
+  direction: ScrollDirection;
+}
+export type ZonesSettings = Record<Placement, ZoneSettings>;
+// By default, a row scrolls from right to left, a column from top to bottom
+const row = (size: number): ZoneSettings => ({ size, speed: 40, direction: 'forward' });
+const column = (size: number): ZoneSettings => ({ size, speed: 40, direction: 'backward' });
+export const DEFAULT_ZONES: ZonesSettings = { bottom: row(64), left: column(120), right: column(120), 'top-left': row(32), 'top-right': row(32) };
+// The values allowed (as the backend checks them): the sizes of each zone, and the speeds
+export const SPONSOR_SIZE_LIMITS: Record<Placement, { min: number; max: number }> = {
+  bottom: { min: 24, max: 240 },
+  left: { min: 40, max: 400 },
+  right: { min: 40, max: 400 },
+  'top-left': { min: 16, max: 120 },
+  'top-right': { min: 16, max: 120 },
+};
+export const SPONSOR_SPEED_LIMITS = { min: 0, max: 400 };
+
+/** A sponsors folder (GET /api/sponsors/…): its images and the settings of zones set in it, and those of the wider folders */
+export interface SponsorFolderContent {
+  images: SponsorImage[];
+  // Those of the wider folders, shown with them but changed in their own folder
+  inheritedImages: (SponsorImage & { scope: 'all' | 'competition' })[];
+  zones: Partial<Record<Placement, Partial<ZoneSettings>>>;
+  inheritedZones: ZonesSettings;
+}
+
 /** A competition or event was created from a page */
 export interface CompetitionsUpdateMessage {
   type: 'COMPETITIONS_UPDATE';
@@ -173,6 +233,7 @@ export type ServerMessage =
   | LiveUpdateMessage
   | SyncUpdateMessage
   | CompetitionsUpdateMessage
+  | SponsorsUpdateMessage
   | WorkDirChangedMessage
   | ShutdownMessage
   | RaceUpdateMessage

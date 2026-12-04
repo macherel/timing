@@ -120,6 +120,11 @@ export interface SyncUpdateMessage {
     event: string;
 }
 
+/** Sent to every frontend client when sponsor images changed (from a page, or copied by the sync): the pages get them again. */
+export interface SponsorsUpdateMessage {
+    type: 'SPONSORS_UPDATE';
+}
+
 /** Sent to every frontend client when a competition or event is created from a page. */
 export interface CompetitionsUpdateMessage {
     type: 'COMPETITIONS_UPDATE';
@@ -184,6 +189,7 @@ export type ServerMessage =
     | LiveUpdateMessage
     | SyncUpdateMessage
     | CompetitionsUpdateMessage
+    | SponsorsUpdateMessage
     | WorkDirChangedMessage
     | ShutdownMessage
     | RaceUpdateMessage

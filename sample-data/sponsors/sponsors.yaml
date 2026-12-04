@@ -1,0 +1,6 @@
+# Sponsor images of this folder: the placement of each one (bottom, left, right, top-left or top-right; bottom
+# when not set), and the images removed, so the sync removes them on the other computers too
+images:
+  01-CNM.png: left
+  02-CFM.svg: left
+removed: []

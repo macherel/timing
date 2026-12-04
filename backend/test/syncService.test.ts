@@ -62,3 +62,44 @@ describe('buildManifest', () => {
         expect(first.digest).toBe(second.digest);
     });
 });
+
+describe('sponsors folders', () => {
+    beforeEach(resetWorkDir);
+
+    it('allows the sponsors.yaml and images of the sponsors folders of the working directory, a competition and an event', () => {
+        expect(syncedFilePath('sponsors/bank.png')).toBe(`${workDir()}/sponsors/bank.png`);
+        expect(syncedFilePath('sponsors/sponsors.yaml')).toBe(`${workDir()}/sponsors/sponsors.yaml`);
+        expect(syncedFilePath('CFM26/sponsors/club.svg')).toBe(`${workDir()}/CFM26/sponsors/club.svg`);
+        expect(syncedFilePath('CFM26/100m/sponsors/town.webp')).toBe(`${workDir()}/CFM26/100m/sponsors/town.webp`);
+        for (const path of [
+            'sponsors/notes.txt',
+            'sponsors/.hidden.png',
+            'sponsors/sub/bank.png',
+            'CFM26/sponsors/config.yaml',
+            'sponsors/sponsors/bank.png',
+            'CFM26/100m/x/sponsors/bank.png',
+            '../sponsors/bank.png',
+        ]) {
+            expect(syncedFilePath(path), path).toBeNull();
+        }
+    });
+
+    it('lists their sponsors.yaml and images, not those removed', async () => {
+        writeFiles({
+            'CFM26/100m/men.csv': '1;Hugo',
+            'sponsors/bank.png': 'png',
+            'sponsors/old.png': 'removed, but copied back by a peer',
+            'sponsors/notes.txt': 'not synced',
+            'sponsors/sponsors.yaml': 'images:\n  bank.png: right\nremoved:\n  - old.png\n',
+            'CFM26/sponsors/club.svg': '<svg/>',
+            'CFM26/100m/sponsors/town.webp': 'webp',
+        });
+        expect((await buildManifest()).files.map((f) => f.path)).toEqual([
+            'CFM26/100m/men.csv',
+            'sponsors/sponsors.yaml',
+            'sponsors/bank.png',
+            'CFM26/sponsors/club.svg',
+            'CFM26/100m/sponsors/town.webp',
+        ]);
+    });
+});

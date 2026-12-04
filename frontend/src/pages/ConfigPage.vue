@@ -25,6 +25,7 @@ import {
 import DeviceEditor from '../components/config/DeviceEditor.vue';
 import LineEditor from '../components/config/LineEditor.vue';
 import WorkDirPanel from '../components/config/WorkDirPanel.vue';
+import SponsorEditor from '../components/SponsorEditor.vue';
 import ToastMessage from '../components/ToastMessage.vue';
 import PageTabs from '../components/PageTabs.vue';
 import { checkLock, unlockAdmin } from '../adminLock';
@@ -300,10 +301,13 @@ watch(hardwareStatus, checkDetection);
 const route = useRoute();
 const router = useRouter();
 
-// Tabs, each with its URL: /config (lines), /config/devices, /config/network, /config/access, /config/folder. The form
-// stays whole across them: one save writes every tab. The folder tab is not part of the form: the working directory
-// holds config.yaml, so another one is chosen there even when config.yaml is invalid
-const TABS = ['lines', 'devices', 'network', 'access', 'folder'] as const;
+// Tabs, each with its URL: /config (lines), /config/devices, /config/network, /config/access, /config/folder,
+// /config/sponsors. The form stays whole across them: one save writes every tab. The folder tab is not part of the
+// form: the working directory holds config.yaml, so another one is chosen there even when config.yaml is invalid. Nor
+// is the sponsors tab: the sponsor images of every competition, each change saved at once
+const TABS = ['lines', 'devices', 'network', 'access', 'folder', 'sponsors'] as const;
+// The tabs that are not part of the form: their changes are saved at once
+const OWN_TABS: readonly Tab[] = ['folder', 'sponsors'];
 type Tab = (typeof TABS)[number];
 const tab = computed<Tab>(() => (TABS.find((name) => name !== 'lines' && name === route.params.tab) ?? 'lines'));
 const problemCount = (byIndex: Map<number, string[]>) => (validating.value ? 0 : [...byIndex.values()].reduce((sum, list) => sum + list.length, 0));
@@ -445,7 +449,7 @@ onUnmounted(() => {
         </Transition>
       </Teleport>
 
-      <template v-if="!invalidFile && tab !== 'folder'">
+      <template v-if="!invalidFile && !OWN_TABS.includes(tab)">
         <p class="muted small">{{ $t('config.rewriteNote') }}</p>
 
         <ul v-if="groupedProblems.general.length > 0 && !validating" class="alert error problems">
@@ -455,7 +459,7 @@ onUnmounted(() => {
 
       <PageTabs :tabs="tabs" :current="tab" :label="$t('config.tabsLabel')" />
 
-      <section v-if="invalidFile && tab !== 'folder'">
+      <section v-if="invalidFile && !OWN_TABS.includes(tab)">
         <div class="alert error">
           <p>{{ $t('config.invalidFile') }}</p>
           <ul>
@@ -585,6 +589,11 @@ onUnmounted(() => {
       </template>
       <section v-if="tab === 'folder'" id="panel-folder" role="tabpanel" aria-labelledby="tab-folder" class="card panel">
         <WorkDirPanel :dirty="isDirty" />
+      </section>
+      <section v-if="tab === 'sponsors'" id="panel-sponsors" role="tabpanel" aria-labelledby="tab-sponsors" class="card panel">
+        <h3>{{ $t('sponsors.folders.all') }}</h3>
+        <p class="muted small">{{ $t('sponsors.hint') }}</p>
+        <SponsorEditor scope="all" />
       </section>
     </template>
 

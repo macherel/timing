@@ -1,4 +1,5 @@
 import fs from 'fs';
+import path from 'path';
 import express, { Router, Request, Response } from 'express';
 import { getHardwareStatus, reloadDevicesConfig } from '../services/hardwareService.js';
 import { getLines, isLine, isLineEnabled, isLineReady, isManualLine, MANUAL_LINE, SIMULATE_GATES } from '../services/lines.js';
@@ -53,6 +54,30 @@ import {
     previewUdaResults,
 } from '../services/runService.js';
 import { getWorkDir } from '../utils/workDir.js';
+import {
+    deleteSponsorImage,
+    existingSponsorFolder,
+    isPlacement,
+    listSponsorImages,
+    listSponsors,
+    MAX_SPONSOR_BYTES,
+    PLACEMENTS,
+    placeSponsorImage,
+    renameSponsorImage,
+    ownZoneSettings,
+    saveSponsorImage,
+    setZoneSettings,
+    SPONSOR_SCOPES,
+    SponsorError,
+    sponsorFolder,
+    sponsorImagePath,
+    ZONE_SETTINGS,
+    zoneSettingProblem,
+    zoneSettingsOf,
+    widerScopes,
+    type SponsorFolder,
+    type ZoneChanges,
+} from '../services/sponsors.js';
 import { shutdown } from '../utils/shutdown.js';
 import { browseDirectory, changeWorkDir, createDirectory, getWorkDirStatus, WorkDirError } from '../services/workDirService.js';
 import { createLogger } from '../utils/logger.js';
@@ -405,6 +430,171 @@ router.get('/competitions/:competition/:event/results', async (req: Request, res
     }
     res.json({ results });
 });
+
+// Pages of an event: its sponsor images (every competition's, its competition's and its own, sorted by name), each
+// with its placement and the URL of its image, and the settings of each zone
+router.get('/competitions/:competition/:event/sponsors', async (req: Request, res: Response) => {
+    const competition = String(req.params.competition);
+    const event = String(req.params.event);
+    if (!(await eventDir(competition, event))) {
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
+        return;
+    }
+    const sponsors = (await listSponsors(competition, event)).map(({ scope, file, placement }) => ({
+        name: path.parse(file).name,
+        placement,
+        url: sponsorImageUrl(sponsorFolder(scope, competition, event), file),
+    }));
+    res.json({ sponsors, zones: await zoneSettingsOf(SPONSOR_SCOPES, competition, event) });
+});
+
+// The sponsors folders, to manage their images: of the working directory (/sponsors/all), of a competition
+// (/sponsors/competition/<competition>) and of an event (/sponsors/event/<competition>/<event>)
+const SPONSOR_FOLDER_PATHS = [
+    { scope: 'all', folderPath: '/sponsors/all' },
+    { scope: 'competition', folderPath: '/sponsors/competition/:competition' },
+    { scope: 'event', folderPath: '/sponsors/event/:competition/:event' },
+] as const;
+
+function sponsorFolderPath({ scope, competition, event }: SponsorFolder): string {
+    return ['/api/sponsors', scope, ...(scope === 'all' ? [] : [competition]), ...(scope === 'event' ? [event] : [])]
+        .map((part, index) => (index === 0 ? part : encodeURIComponent(part)))
+        .join('/');
+}
+const sponsorImageUrl = (folder: SponsorFolder, file: string) => `${sponsorFolderPath(folder)}/${encodeURIComponent(file)}`;
+
+/** The sponsors folder of a request, or null after answering 404 (unknown competition or event). */
+async function requestedSponsorFolder(scope: string, req: Request, res: Response): Promise<SponsorFolder | null> {
+    const folder = await existingSponsorFolder(scope, String(req.params.competition ?? ''), String(req.params.event ?? ''));
+    if (!folder) res.status(404).json({ problems: ['Unknown competition or event.'] });
+    return folder;
+}
+
+/** After a change of a sponsors folder: the pages show the images again, and the other computers get it. */
+function sponsorsChanged(folder: SponsorFolder): void {
+    broadcastToUI({ type: 'SPONSORS_UPDATE' });
+    notifyLocalChange(folder.competition, folder.event);
+}
+
+function sendSponsorError(res: Response, error: unknown): void {
+    if (error instanceof SponsorError) {
+        res.status(error.status).json({ problems: [error.message] });
+        return;
+    }
+    throw error;
+}
+
+for (const { scope, folderPath } of SPONSOR_FOLDER_PATHS) {
+    // The images of the folder, sorted by name, with their placement, and those of the wider folders; the settings of
+    // the zones set in the folder, and those it inherits from the wider folders (or the default ones)
+    router.get(folderPath, async (req: Request, res: Response) => {
+        const folder = await requestedSponsorFolder(scope, req, res);
+        if (!folder) return;
+        const images = (await listSponsorImages(folder.dir)).map(({ file, placement }) => ({ file, placement, url: sponsorImageUrl(folder, file) }));
+        // Shown with them, not changed here: the images of the wider folders
+        const inheritedImages = [];
+        for (const wider of widerScopes(scope)) {
+            const widerFolder = sponsorFolder(wider, folder.competition, folder.event);
+            for (const { file, placement } of await listSponsorImages(widerFolder.dir)) {
+                inheritedImages.push({ scope: wider, file, placement, url: sponsorImageUrl(widerFolder, file) });
+            }
+        }
+        const zones = await ownZoneSettings(folder.dir);
+        const inheritedZones = await zoneSettingsOf(widerScopes(scope), folder.competition, folder.event);
+        res.json({ images, inheritedImages, zones, inheritedZones });
+    });
+
+    // Changes settings of zones of the folder ({ zones: { <zone>: { size?, speed?, direction? } }, a value or null for
+    // the inherited one)
+    router.patch(folderPath, async (req: Request, res: Response) => {
+        const zones = req.body?.zones;
+        const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+        const entries = isObject(zones) ? Object.entries(zones) : [];
+        const problems = entries.flatMap(([placement, changes]) => {
+            if (!isPlacement(placement)) return [`Unknown zone ${placement}.`];
+            if (!isObject(changes) || Object.keys(changes).length === 0) return [`The settings of ${placement} are an object.`];
+            return Object.entries(changes)
+                .map(([name, value]) => (value === null && (ZONE_SETTINGS as readonly string[]).includes(name) ? null : zoneSettingProblem(placement, name, value)))
+                .filter((problem) => problem !== null);
+        });
+        if (entries.length === 0 || problems.length > 0) {
+            res.status(400).json({ problems: problems.length > 0 ? problems : [`zones ({ <${PLACEMENTS.join(' | ')}>: { size?, speed?, direction? } }) is required.`] });
+            return;
+        }
+        const folder = await requestedSponsorFolder(scope, req, res);
+        if (!folder) return;
+        await setZoneSettings(folder.dir, zones as ZoneChanges);
+        sponsorsChanged(folder);
+        res.json({ zones: await ownZoneSettings(folder.dir) });
+    });
+
+    // An image. An SVG file is shown as an image only: it can run nothing, even opened on its own
+    router.get(`${folderPath}/:file`, async (req: Request, res: Response) => {
+        const folder = await requestedSponsorFolder(scope, req, res);
+        if (!folder) return;
+        const file = await sponsorImagePath(folder.dir, String(req.params.file));
+        if (!file) {
+            res.status(404).json({ problems: ['Unknown sponsor image.'] });
+            return;
+        }
+        res.set('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'");
+        res.set('X-Content-Type-Options', 'nosniff');
+        res.sendFile(file);
+    });
+
+    // Adds an image, or replaces the one of the same name, as the raw bytes of the body; at the place given by
+    // ?placement= if any
+    router.put(`${folderPath}/:file`, express.raw({ type: () => true, limit: MAX_SPONSOR_BYTES }), async (req: Request, res: Response) => {
+        const placement = req.query.placement;
+        if (placement !== undefined && !isPlacement(placement)) {
+            res.status(400).json({ problems: [`placement is one of ${PLACEMENTS.join(', ')}.`] });
+            return;
+        }
+        const folder = await requestedSponsorFolder(scope, req, res);
+        if (!folder) return;
+        try {
+            const content = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+            const { created } = await saveSponsorImage(folder.dir, String(req.params.file), content, placement);
+            sponsorsChanged(folder);
+            res.status(created ? 201 : 200).json({ file: String(req.params.file), created });
+        } catch (error) {
+            sendSponsorError(res, error);
+        }
+    });
+
+    // Renames an image (name, its extension kept when it has none), and/or changes its placement
+    router.patch(`${folderPath}/:file`, async (req: Request, res: Response) => {
+        const folder = await requestedSponsorFolder(scope, req, res);
+        if (!folder) return;
+        const { name, placement } = req.body ?? {};
+        if ((name !== undefined && typeof name !== 'string') || (placement !== undefined && !isPlacement(placement)) || (name === undefined && placement === undefined)) {
+            res.status(400).json({ problems: [`name (string) and/or placement (${PLACEMENTS.join(', ')}) are required.`] });
+            return;
+        }
+        try {
+            let file = String(req.params.file);
+            if (placement !== undefined) await placeSponsorImage(folder.dir, file, placement);
+            if (name !== undefined) file = await renameSponsorImage(folder.dir, file, name);
+            sponsorsChanged(folder);
+            res.json({ file, url: sponsorImageUrl(folder, file) });
+        } catch (error) {
+            sendSponsorError(res, error);
+        }
+    });
+
+    // Deletes an image, on the other computers too
+    router.delete(`${folderPath}/:file`, async (req: Request, res: Response) => {
+        const folder = await requestedSponsorFolder(scope, req, res);
+        if (!folder) return;
+        try {
+            await deleteSponsorImage(folder.dir, String(req.params.file));
+            sponsorsChanged(folder);
+            res.status(204).end();
+        } catch (error) {
+            sendSponsorError(res, error);
+        }
+    });
+}
 
 // Race page: changes the status of a saved run (ok, invalid or dq). `bib` and `start` (the run's start instant)
 // together identify it

@@ -101,3 +101,33 @@ test('resets the results on both computers when the participants change, and sha
   expect(readFile('CFM26/100m/CFM26-100m-results.csv', a.dir)).toBeNull();
   expect(readFile('CFM26/100m/CFM26-100m-results.csv', b.dir)).toBeNull();
 });
+
+test('shares the sponsor images, their renaming and their deletion', async ({ page, request }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="64"><rect width="200" height="64" fill="teal"/></svg>';
+  for (const [file, content] of Object.entries(SAMPLE)) {
+    fs.mkdirSync(path.dirname(path.join(a.dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(a.dir, file), content);
+  }
+  await expect.poll(() => readFile('CFM26/100m/men.csv', b.dir), { timeout: 15_000 }).toBe(SAMPLE['CFM26/100m/men.csv']);
+  // The live page of the other computer shows them as they come
+  await page.goto(url(b, '/CFM26/100m/live'));
+
+  expect((await request.put(url(a, '/api/sponsors/all/bank.svg'), { data: svg })).status()).toBe(201);
+  expect((await request.put(url(a, '/api/sponsors/event/CFM26/100m/town.svg'), { data: svg })).status()).toBe(201);
+  expect((await request.patch(url(a, '/api/sponsors/event/CFM26/100m/town.svg'), { data: { placement: 'right' } })).status()).toBe(200);
+  await expect.poll(() => readFile('sponsors/bank.svg', b.dir), { timeout: 15_000 }).toBe(svg);
+  await expect(page.getByTestId('sponsors-bottom').getByRole('img', { name: 'bank' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('sponsors-right').getByRole('img', { name: 'town' })).toBeVisible({ timeout: 15_000 });
+
+  expect((await request.patch(url(a, '/api/sponsors/all/bank.svg'), { data: { name: 'big bank' } })).status()).toBe(200);
+  await expect.poll(() => readFile('sponsors/big bank.svg', b.dir), { timeout: 15_000 }).toBe(svg);
+  await expect.poll(() => readFile('sponsors/bank.svg', b.dir), { timeout: 15_000 }).toBeNull();
+
+  expect((await request.delete(url(a, '/api/sponsors/event/CFM26/100m/town.svg'))).status()).toBe(204);
+  await expect.poll(() => readFile('CFM26/100m/sponsors/town.svg', b.dir), { timeout: 15_000 }).toBeNull();
+  await expect(page.getByTestId('sponsors-right')).toHaveCount(0, { timeout: 15_000 });
+  // Not copied back from the other computer
+  await new Promise((resolve) => setTimeout(resolve, 4000));
+  expect(readFile('CFM26/100m/sponsors/town.svg', a.dir)).toBeNull();
+  await expect(page.getByTestId('sponsors-bottom').getByRole('img', { name: 'big bank' })).toBeVisible();
+});

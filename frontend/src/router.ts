@@ -40,8 +40,8 @@ export const router = createRouter({
     { path: '/:competition/:event/live', name: 'live', component: LivePage, meta: { page: 'live', section: 'race', selection: true } },
     { path: '/:competition/:event/results', name: 'results', component: ResultsPage, meta: { page: 'results', section: 'race', selection: true } },
     {
-      // Its tabs: …/config (settings), …/config/advanced, …/config/lock, …/config/export, …/config/data
-      path: '/:competition/:event/config/:tab(advanced|lock|export|data)?',
+      // Its tabs: …/config (settings), …/config/advanced, …/config/lock, …/config/export, …/config/data, …/config/sponsors
+      path: '/:competition/:event/config/:tab(advanced|lock|export|data|sponsors)?',
       name: 'eventConfig',
       component: EventConfigPage,
       meta: { page: 'eventConfig', section: 'race', selection: true, adminOnly: true },
@@ -61,8 +61,8 @@ export const router = createRouter({
       component: EventTypePage,
       meta: { page: 'eventType', section: 'admin', child: true },
     },
-    // Its tabs: /config (lines), /config/devices, /config/network, /config/access, /config/folder
-    { path: '/config/:tab(devices|network|access|folder)?', name: 'config', component: ConfigPage, meta: { page: 'config', section: 'admin' } },
+    // Its tabs: /config (lines), /config/devices, /config/network, /config/access, /config/folder, /config/sponsors
+    { path: '/config/:tab(devices|network|access|folder|sponsors)?', name: 'config', component: ConfigPage, meta: { page: 'config', section: 'admin' } },
     { path: '/diagnostics', name: 'diagnostics', component: DiagnosticsPage, meta: { page: 'diagnostics', section: 'admin' } },
     { path: '/:unknown(.*)*', redirect: '/' },
   ],

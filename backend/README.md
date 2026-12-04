@@ -299,8 +299,11 @@ The home page of the app lists the competitions found in the working directory. 
 ```
 <working directory>/
 ├── config.yaml
+├── sponsors/                 # optional sponsor images of every competition
 ├── CFM26/
+│   ├── sponsors/             # optional sponsor images of the competition
 │   ├── 100m/
+│   │   ├── sponsors/         # optional sponsor images of the event
 │   │   ├── config.yaml       # optional event settings
 │   │   ├── femmes.csv
 │   │   ├── hommes.csv
@@ -339,6 +342,28 @@ ID,LastName,FirstName,Country,Gender,Age Group
 - UTF-8 (with or without BOM) and Windows-1252 (Excel on Windows) are both read correctly.
 - Rows with a bib that is not a number, without a name, or with a bib already used in the event are skipped and listed on the race page.
 - Files are read on every request: reload the page after adding or editing them by hand.
+
+### Sponsors
+
+The live and results pages of an event show sponsor images: those of the `sponsors` folders of the working directory (every competition), of the competition and of the event, all sorted by name, whatever their folder. Each image has its place: at the bottom (the default), on the left or on the right (columns), or at the top, on the left or on the right of the title. Each zone has its settings: the size of its images, their height in a row (64 px at the bottom, 32 px at the top by default) or their width in a column (120 px by default); and, when they do not fit, the speed of their scrolling (40 px/s by default, 0 for none: those that do not fit are cut) and its direction (from right to left in a row, from top to bottom in a column by default, or the other way). A folder can set each of them for a zone, the folder of the event winning over the one of the competition, which wins over the one of the working directory. The images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.webp`, `.avif`, 5 MB at most) of a zone are centred when they fit, else they scroll continuously. Unless the administration is locked, they are managed on the _Sponsors_ tab of the Configuration page (the folder of the working directory) and on the _Sponsors_ tab of the settings of an event (the folders of its competition and of itself). There, each folder shows its zones laid out as on the pages, with the images of the wider folders greyed (they are changed in their own folder): an image is dragged from one zone to another to move it, images of the computer are dropped on a zone to add them there, and the cross on an image deletes it. The centre changes the image chosen (its name, the extension kept; its zone; its deletion) and its zone (its settings, adding images to it). Each change is saved at once, and the open pages follow it. They can also be copied by hand into the folders (reload the page then). The places and the settings of the zones are kept in the `sponsors.yaml` of the folder, written by the app:
+
+```yaml
+images:
+  club.png: bottom # bottom, left, right, top-left or top-right
+  town.svg: top-right
+# Settings of a zone, each one, when not set, the one of the wider folder, else the default one: the size in pixels
+# of its images, height at the bottom (24 to 240) and at the top (16 to 120), width on the left and the right (40 to
+# 400); the speed of their scrolling in pixels per second (0 to 400, 0: none); its direction, forward (from right to
+# left, from bottom to top) or backward (the other way)
+zones:
+  bottom: { size: 80, speed: 60 }
+  left: { direction: forward }
+# Images deleted or renamed, so that the sync removes them on the other computers too
+removed:
+  - old-logo.png
+```
+
+An image missing from `images` is at the bottom. A `sponsors` folder is not a competition nor an event (no competition or event can be named so), and its subfolders and other files are ignored. An uploaded image must be what its extension says (checked on its first bytes); an SVG image is served without running anything.
 
 ### Event settings (`config.yaml`)
 
@@ -472,14 +497,15 @@ sync:
 
 - Without a `sync` section, or without a key, sync is off. The file is read again every few seconds, so sync can be turned on or off without restarting.
 - **Discovery**: every instance announces itself every 3 s by UDP broadcast on port 41234 (its name, HTTP port and a hash of its key, never the key itself). The firewall must let UDP 41234 and the HTTP port (3001 by default) through; Windows asks the first time.
-- **What is synced**: everything in the competition folders.
-  - Participant CSV files, event `config.yaml` and `results-reset.yaml`, and the backups of an event (`backup/<date>/`): the most recently modified copy wins, and keeps its modification time on the other computers.
+- **What is synced**: everything in the competition folders, and the `sponsors` folders (of the working directory, the competitions and the events).
+  - Participant CSV files, event `config.yaml` and `results-reset.yaml`, the backups of an event (`backup/<date>/`), and the sponsor images with their `sponsors.yaml`: the most recently modified copy wins, and keeps its modification time on the other computers.
+  - A sponsor image deleted or renamed in the app is listed in the `removed` of its `sponsors.yaml`, so the other computers delete it too, and do not send it back.
   - `<competition>-<event>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
   - Not synced: `<competition>-<event>-uda-results.csv` (each computer writes it from its `<competition>-<event>-results.csv`), the root `config.yaml` (devices, port and name differ per computer), and the run in progress (each computer times its own runs).
 - Changes are sent at once to the other computers, which also check every 3 s, so a computer that was off catches up when it comes back.
-- Every computer must run a version of the app with the same sync protocol (`timing-sync/5` since the results are reset when the participants change): a peer with another protocol is ignored.
+- Every computer must run a version of the app with the same sync protocol (`timing-sync/7` since the sponsor images are synced): a peer with another protocol is ignored.
 - The latest change wins, so the computers' clocks must roughly agree: the navigation bar warns when they differ by more than 2 s.
-- A deleted file or result line comes back from a computer that still has it: delete it on every computer while they are not connected, or mark the run `INVALID` instead.
+- A deleted file (but a sponsor image deleted in the app) or result line comes back from a computer that still has it: delete it on every computer while they are not connected, or mark the run `INVALID` instead.
 - The key prevents mixing with another timing app on the same network; it is not a protection against someone on the network who wants to change the results.
 
 The navigation bar shows the sync state ("Synced with 1 computer"); its tooltip lists the computers found and any problem.
@@ -556,6 +582,8 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `POST /api/competitions/:competition/events` `{ name, type? }`: creates an event, with the settings of the event type `type` when given (`422` for an unknown one).
 - `GET /api/event-types`: the `types` of event (`name` and `settings`) and the `problems` found in `event-types.yaml`.
 - `POST /api/event-types` `{ name, settings }`, `PUT /api/event-types/:name` `{ name, settings }`, `DELETE /api/event-types/:name`: adds, changes (renames too) or removes a type. `409` for a name taken (case ignored) or a file that cannot be read, `422` for invalid settings, `404` for an unknown type.
+- `GET /api/competitions/:competition/:event/sponsors`: the sponsor images of the event, `{ sponsors: [{ name, placement, url }], zones: { <zone>: { size, speed, direction } } }` (see Sponsors).
+- `/api/sponsors/all`, `/api/sponsors/competition/:competition`, `/api/sponsors/event/:competition/:event`: a sponsors folder. `GET` lists its images and those of the wider folders, with the settings of zones set in it and those it inherits, `{ images: [{ file, placement, url }], inheritedImages: [{ scope, file, placement, url }], zones, inheritedZones }`; `PATCH` with `{ zones: { <zone>: { size?, speed?, direction? } } }` changes settings of zones (null: the inherited one); `GET …/:file` serves one (an SVG file without running anything); `PUT …/:file[?placement=<place>]` adds or replaces one (the raw image as body, 5 MB at most; `201` when added), at the place given; `PATCH …/:file` with `{ name?, placement? }` renames or places one; `DELETE …/:file` deletes one (`204`).
 - `GET /api/competitions/:competition/:event/results`: every run of the event from `<competition>-<event>-results.csv`, oldest first.
 - `PATCH /api/competitions/:competition/:event/results` `{ bib, start, status }`: sets the status (`ok`, `invalid` or `dq`) of the saved run of `bib` that started at `start` (bib and start together identify a run, as several participants can share a start). `404` when there is no such run, `409` to set `ok` on a run without a time, or when the event is closed (outside its period with `access: auto`, or `access: locked`).
 - `GET /api/lines`: the `computer` name (as written in the results files) and the `lines` of this computer (the enabled lines of `config.yaml`, in its order), each with its `run` (see `RUN_UPDATE`) and `lastResult`.

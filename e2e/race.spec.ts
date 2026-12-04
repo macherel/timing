@@ -46,7 +46,7 @@ test('keeps the race page during a run, and alerts when it loses the focus', asy
   await chooseLine(page);
   await pickParticipant(page, 'hug', '7 Hugo Guérin');
   // Without a run, the page can be left, and losing the focus is no matter
-  const live = page.getByRole('navigation', { name: 'Race or live page' }).getByLabel('Live');
+  const live = page.getByRole('navigation', { name: 'Race, results or live page' }).getByLabel('Live');
   await expect(live).toHaveAttribute('href', /\/CFM26\/100m\/live$/);
   await setFocus(page, false);
   await expect(page.getByTestId('focus-alert')).toHaveCount(0);

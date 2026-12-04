@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import NavMenu from './components/nav/NavMenu.vue';
 import EventSwitcher from './components/nav/EventSwitcher.vue';
 import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import LanguageSwitch from './components/nav/LanguageSwitch.vue';
+import SponsorStrip from './components/SponsorStrip.vue';
 import { competitionName, event, eventExists, switchesPage, usesSelection } from './selection';
 import { useRaceSocket } from './composables/useRaceSocket';
-import type { EventSettings, ServerMessage } from './types';
+import { DEFAULT_ZONES, type EventSettings, type Placement, type ServerMessage, type Sponsor, type ZonesSettings } from './types';
 import { appStopped } from './shutdown';
 
 const route = useRoute();
@@ -44,30 +45,91 @@ async function loadDisplayName(): Promise<void> {
 }
 watch([competitionName, event, eventExists], loadDisplayName, { immediate: true });
 
+// The sponsor images of the event, on its public pages (live and results), by placement
+const showsSponsors = computed(() => (route.name === 'live' || route.name === 'results') && eventExists.value);
+const sponsors = ref<Sponsor[]>([]);
+// The settings of each zone: the size of its images (their height in a row, their width in a column), their scrolling
+const sponsorZones = ref<ZonesSettings>(DEFAULT_ZONES);
+let sponsorsRequest = 0;
+async function loadSponsors(): Promise<void> {
+  const request = ++sponsorsRequest;
+  if (!showsSponsors.value) {
+    sponsors.value = [];
+    return;
+  }
+  try {
+    const response = await fetch(`/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/sponsors`);
+    const body: { sponsors?: Sponsor[]; zones?: ZonesSettings } = response.ok ? await response.json() : {};
+    if (request !== sponsorsRequest) return;
+    sponsors.value = body.sponsors ?? [];
+    sponsorZones.value = body.zones ?? DEFAULT_ZONES;
+  } catch {
+    if (request === sponsorsRequest) sponsors.value = [];
+  }
+}
+watch([competitionName, event, showsSponsors], loadSponsors, { immediate: true });
+const placed = (placement: Placement) => computed(() => sponsors.value.filter((sponsor) => sponsor.placement === placement));
+const [bottom, left, right, topLeft, topRight] = (['bottom', 'left', 'right', 'top-left', 'top-right'] as const).map(placed);
+const sizeOf = (placement: Placement) => ({ '--sponsor-size': `${sponsorZones.value[placement].size}px` });
+// The scrolling of a zone
+const scrollOf = (placement: Placement) => ({ speed: sponsorZones.value[placement].speed, scroll: sponsorZones.value[placement].direction });
+// The band at the bottom and the columns leave a margin of 16 px around their images
+const layoutStyle = computed(() => ({
+  '--bottom-sponsors-height': bottom.value.length > 0 ? `${sponsorZones.value.bottom.size + 32}px` : '0px',
+  '--left-sponsors-width': `${sponsorZones.value.left.size + 32}px`,
+  '--right-sponsors-width': `${sponsorZones.value.right.size + 32}px`,
+}));
+
 // Every page hears that the app is closed (SHUTDOWN) or uses another working directory, even without a socket of its
 // own; and the settings of the event changed (its display name)
 useRaceSocket({
   onMessage: (message: ServerMessage) => {
     if (message.type === 'SETTINGS_UPDATE' && message.competition === competitionName.value && message.event === event.value) {
       displayName.value = message.settings.displayName ?? '';
+    } else if (message.type === 'SPONSORS_UPDATE') {
+      loadSponsors();
     }
   },
-  onConnect: loadDisplayName,
+  onConnect: () => {
+    loadDisplayName();
+    loadSponsors();
+  },
 });
 </script>
 
 <template>
   <!-- In full screen (see style.css), only the title: no menu nor buttons, and no bar at all without a title -->
+  <!-- The sponsors of the event, on its public pages: in the title bar on the left and the right of the title, in
+       columns on the left and the right of the page, and in a band at the bottom -->
   <nav ref="nav" class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route) }">
-    <NavMenu class="hide-in-fullscreen" />
+    <div class="nav-start">
+      <NavMenu class="hide-in-fullscreen" />
+      <SponsorStrip v-if="topLeft.length > 0" class="top-sponsors" :style="sizeOf('top-left')" v-bind="scrollOf('top-left')" :sponsors="topLeft" direction="row" data-testid="sponsors-top-left" />
+    </div>
     <EventSwitcher v-if="usesSelection(route)" class="competition-title" :display-name="displayName" />
-    <div class="tools hide-in-fullscreen">
-      <PageSwitch v-if="switchesPage(route)" />
-      <LanguageSwitch />
-      <LockButton />
+    <div class="nav-end">
+      <SponsorStrip v-if="topRight.length > 0" class="top-sponsors" :style="sizeOf('top-right')" v-bind="scrollOf('top-right')" :sponsors="topRight" direction="row" data-testid="sponsors-top-right" />
+      <div class="tools hide-in-fullscreen">
+        <PageSwitch v-if="switchesPage(route)" />
+        <LanguageSwitch />
+        <LockButton />
+      </div>
     </div>
   </nav>
-  <RouterView />
+  <div class="layout" :class="{ 'with-bottom-sponsors': bottom.length > 0 }" :style="layoutStyle">
+    <SponsorStrip v-if="left.length > 0" class="side-sponsors left" :style="sizeOf('left')" v-bind="scrollOf('left')" :sponsors="left" direction="column" data-testid="sponsors-left" />
+    <RouterView />
+    <SponsorStrip v-if="right.length > 0" class="side-sponsors right" :style="sizeOf('right')" v-bind="scrollOf('right')" :sponsors="right" direction="column" data-testid="sponsors-right" />
+  </div>
+  <SponsorStrip
+    v-if="bottom.length > 0"
+    class="bottom-sponsors"
+    :style="{ ...sizeOf('bottom'), height: layoutStyle['--bottom-sponsors-height'] }"
+    v-bind="scrollOf('bottom')"
+    :sponsors="bottom"
+    direction="row"
+    data-testid="sponsors-bottom"
+  />
   <div v-if="appStopped" class="stopped" role="alertdialog" aria-modal="true" aria-labelledby="stopped-title">
     <div class="card">
       <h1 id="stopped-title">{{ $t('quit.stoppedTitle') }}</h1>
@@ -111,14 +173,68 @@ useRaceSocket({
 .competition-title {
   grid-column: 2;
 }
-/* At the right: the discreet race / live switch, the languages, and the padlock of the administration lock */
-.tools {
-  grid-column: 3;
+/* At the left: the menu, then the sponsors on the left of the title */
+.nav-start {
+  grid-column: 1;
   grid-row: 1;
-  justify-self: end;
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+/* At the right: the sponsors on the right of the title, then the discreet race / results / live switch, the
+   languages, and the padlock of the administration lock */
+.nav-end {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+/* In the title bar, the sponsors take the room left beside the title */
+.top-sponsors {
+  --sponsor-gap: 24px;
+  flex: 1;
+}
+/* The page between the sponsors on its left and its right, below the title bar and above the band at the bottom */
+.layout {
+  display: flex;
+  align-items: flex-start;
+}
+.layout.with-bottom-sponsors {
+  padding-bottom: var(--bottom-sponsors-height);
+}
+.layout > :deep(main) {
+  flex: 1;
+  min-width: 0;
+}
+.side-sponsors {
+  --sponsor-gap: 32px;
+  position: sticky;
+  top: var(--nav-height, 0px);
+  flex: none;
+  width: var(--left-sponsors-width);
+  height: calc(100vh - var(--nav-height, 0px) - var(--bottom-sponsors-height));
+}
+.side-sponsors.right {
+  width: var(--right-sponsors-width);
+}
+.bottom-sponsors {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 /* Narrow screens: the title on its own line, under the menu */
 @media (max-width: 720px) {
@@ -130,8 +246,11 @@ useRaceSocket({
     grid-column: 1;
     justify-self: center;
   }
-  .tools {
+  .nav-start,
+  .nav-end {
     grid-column: 1;
+    grid-row: auto;
+    width: 100%;
   }
 }
 </style>

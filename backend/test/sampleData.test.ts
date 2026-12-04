@@ -3,6 +3,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseDevicesConfig } from '../src/services/hardware/deviceConfig.js';
 import { listCompetitions, loadParticipants } from '../src/services/competitionService.js';
+import { listSponsors } from '../src/services/sponsors.js';
 import { workDir } from './helpers.js';
 
 /**
@@ -34,5 +35,14 @@ describe('sample data of the release packages', () => {
                 expect(list?.participants.length, `${name} / ${event}`).toBeGreaterThan(0);
             }
         }
+    });
+
+    it('has sponsor images shown on the pages of its events', async () => {
+        const [{ name, events }] = await listCompetitions();
+        const sponsors = await listSponsors(name, events[0]);
+        expect(sponsors.map(({ file, placement }) => `${file}: ${placement}`)).toEqual([
+            '01-CNM.png: left',
+            '02-CFM.svg: left',
+        ]);
     });
 });

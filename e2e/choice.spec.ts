@@ -56,7 +56,7 @@ test('switches between the race and live pages, on the list and on an event', as
   writeFiles({ 'UNICON22/Slalom/all.csv': '1;Ann\n' });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Choose the competition and event to time' })).toBeVisible();
-  const pageSwitch = page.getByRole('navigation', { name: 'Race or live page' });
+  const pageSwitch = page.getByRole('navigation', { name: 'Race, results or live page' });
   await pageSwitch.getByRole('link', { name: 'Live' }).click();
   await expect(page).toHaveURL(/\/\?open=live$/);
   await expect(page.getByRole('heading', { name: 'Choose the competition and event to show live' })).toBeVisible();

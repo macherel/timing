@@ -70,6 +70,10 @@ export const RESULTS_RESET_FILE = 'results-reset.yaml';
 // Subfolder of an event holding its results saved before a reset (synced, not listed)
 export const BACKUP_DIR = 'backup';
 
+// Folder of the sponsor images: in the working directory, a competition or an event (not a competition nor an event)
+export const SPONSORS_DIR = 'sponsors';
+const isSponsorsDir = (name: string) => name.toLowerCase() === SPONSORS_DIR;
+
 /** Name of a file in a backup folder: suffixed by the name of the backup (its date), e.g. men-2026-11-05_08-03-09.csv. */
 export function backupFileName(name: string, backup: string): string {
     const extension = path.extname(name);
@@ -348,7 +352,10 @@ export interface ParticipantList {
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
-/** Visible subdirectory names of a directory, sorted. Empty when it does not exist. */
+/**
+ * Visible subdirectory names of a directory, sorted: the competitions of the working directory, or the events of a
+ * competition (their sponsors folder left out). Empty when it does not exist.
+ */
 async function subdirectories(dir: string): Promise<string[]> {
     let entries: fs.Dirent[];
     try {
@@ -358,7 +365,7 @@ async function subdirectories(dir: string): Promise<string[]> {
         throw error;
     }
     return entries
-        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !isSponsorsDir(entry.name))
         .map((entry) => entry.name)
         .sort(byName);
 }
@@ -389,6 +396,7 @@ export function folderNameProblem(name: string, kind: 'competition' | 'event' | 
     if (name.startsWith('.') || name.endsWith('.')) return 'The name cannot start or end with a dot.';
     if (WINDOWS_RESERVED.test(name)) return `${name} is a name reserved by Windows.`;
     if (kind === 'competition' && RESERVED_COMPETITIONS.includes(name.toLowerCase())) return `${name} is a name reserved by the app.`;
+    if (kind !== 'file' && isSponsorsDir(name)) return `${name} is the folder of the sponsor images.`;
     return null;
 }
 

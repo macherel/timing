@@ -10,8 +10,9 @@ import { createLogger, errorMessage } from '../utils/logger.js';
 import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
 import { getWorkDir, workDirPath } from '../utils/workDir.js';
 import { setSyncName } from '../utils/computerName.js';
-import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName } from './competitionService.js';
+import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitionService.js';
 import { configPath } from './hardware/deviceConfig.js';
+import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
 import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, writeUdaResults, type ResultRow } from './runService.js';
 
 const log = createLogger('Sync');
@@ -55,7 +56,7 @@ const SYNCED_EXTENSIONS = ['.csv', '.yaml', '.yml'];
 // 3: the activity has a run per line
 // 5: results are reset when the participants change (an older peer would send the runs dropped back), backups are synced
 // 6: competitions and events (were events and disciplines): the activity and the results query name them so
-const PROTOCOL = 'timing-sync/6';
+const PROTOCOL = 'timing-sync/7';
 
 // Identifies this process in announcements, so it ignores its own and tells peers apart on one computer
 const INSTANCE_ID = crypto.randomUUID();
@@ -299,9 +300,10 @@ function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
 // What this instance offers to its peers
 // ---------------------------------------------------------------------------
 
+// The competitions, the events of a competition, or the backups of an event (a sponsors folder is none of them)
 const visibleDirs = async (dir: string) =>
     (await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []))
-        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name.toLowerCase() !== SPONSORS_DIR)
         .map((entry) => entry.name);
 
 // Hash of each file by path, reused while its size and modification time do not change
@@ -357,6 +359,15 @@ export async function buildManifest(): Promise<Manifest> {
             }
         }
     }
+    // The sponsors folders: their sponsors.yaml and their images
+    for (const folder of await allSponsorFolders()) {
+        const prefix = [folder.competition, folder.event].filter(Boolean).map((name) => `${name}/`).join('');
+        for (const name of await syncedSponsorFiles(folder.dir)) {
+            const file = path.join(folder.dir, name);
+            const stats = await fs.promises.stat(file).catch(() => null);
+            if (stats) manifest.files.push({ path: `${prefix}${SPONSORS_DIR}/${name}`, mtimeMs: stats.mtimeMs, hash: await fileHash(file, stats) });
+        }
+    }
     return manifest;
 }
 
@@ -372,15 +383,31 @@ function isSyncedFileName(competition: string, event: string, name: string): boo
 
 const isBackupFileName = (name: string) => !name.startsWith('.') && path.extname(name).toLowerCase() === '.csv';
 
+/** Whether a synced path is a file of a sponsors folder: "sponsors/<file>", "<competition>/sponsors/<file>" or "<competition>/<event>/sponsors/<file>". */
+function isSponsorPath(parts: string[]): boolean {
+    const name = parts[parts.length - 1];
+    return (
+        parts.length >= 2 &&
+        parts.length <= 4 &&
+        parts[parts.length - 2] === SPONSORS_DIR &&
+        parts.slice(0, -2).every((folder) => folder.toLowerCase() !== SPONSORS_DIR) &&
+        (name === SPONSORS_FILE || isSponsorImageName(name))
+    );
+}
+
 /**
- * The absolute path of "<competition>/<event>/<file>" or "<competition>/<event>/backup/<backup>/<file>" in the working directory,
- * or null when it is not a synced file name (so a peer cannot read or write anything else, e.g. with "..").
+ * The absolute path of "<competition>/<event>/<file>", "<competition>/<event>/backup/<backup>/<file>" or of a file of
+ * a sponsors folder in the working directory, or null when it is not a synced file name (so a peer cannot read or
+ * write anything else, e.g. with "..").
  */
 export function syncedFilePath(relative: unknown): string | null {
     if (typeof relative !== 'string') return null;
     const parts = relative.split('/');
     const validName = (name: string) => name !== '' && !name.startsWith('.') && !/[\\/:\0]/.test(name);
     if (!parts.every(validName)) return null;
+    if (isSponsorPath(parts)) return path.join(getWorkDir(), ...parts);
+    // A sponsors folder is not a competition nor an event
+    if (parts.slice(0, -1).some((folder) => folder.toLowerCase() === SPONSORS_DIR)) return null;
     const synced =
         parts.length === 3
             ? isSyncedFileName(parts[0], parts[1], parts[2])
@@ -440,6 +467,7 @@ async function pullOnce(peer: Peer): Promise<void> {
     const changed = new Map<string, { competition: string; event: string }>();
     const mark = (competition: string, event: string) => changed.set(`${competition}\n${event}`, { competition, event });
     const copied = new Set<string>();
+    let sponsorsCopied = false;
     // The backups first, then the resets: a reset applied here saves the runs it drops with the participants they were
     // timed for, before the new participant files are copied
     const order = (relative: string) => {
@@ -458,10 +486,14 @@ async function pullOnce(peer: Peer): Promise<void> {
         // The file changed on the peer since its list was made: the next pull gets the new version
         if (sha256(content) !== remote.hash) continue;
         await writeSyncedFile(file, content, remote.mtimeMs);
+        log.info(`${remote.path} copied from "${peer.name}".`);
+        if (isSponsorPath(remote.path.split('/'))) {
+            sponsorsCopied = true;
+            continue;
+        }
         const [competition, event, name] = remote.path.split('/');
         mark(competition, event);
         if (name !== BACKUP_DIR) copied.add(`${competition}\n${event}`);
-        log.info(`${remote.path} copied from "${peer.name}".`);
         // The peer's backup is here already: the runs it saved are not saved again
         if (name === RESULTS_RESET_FILE && (await applyResultsReset(competition, event))) {
             log.info(`${competition}/${event}: results reset by "${peer.name}".`);
@@ -480,6 +512,12 @@ async function pullOnce(peer: Peer): Promise<void> {
             mark(remote.competition, remote.event);
             log.info(`${remote.competition}/${remote.event}/${resultsFileName(remote.competition, remote.event)} merged with "${peer.name}".`);
         }
+    }
+
+    // The images removed on the peer (its sponsors.yaml copied), or copied from it but removed here
+    if (sponsorsCopied) {
+        for (const folder of await allSponsorFolders()) await deleteRemovedSponsorImages(folder.dir);
+        broadcastToUI({ type: 'SPONSORS_UPDATE' });
     }
 
     for (const { competition, event } of changed.values()) {

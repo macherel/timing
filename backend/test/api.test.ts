@@ -883,3 +883,186 @@ describe('quitting the app', () => {
         await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
     });
 });
+
+describe('sponsors', () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
+    const upload = (url: string, body: Buffer | string) => fetch(`${base}${url}`, { method: 'PUT', body });
+
+    it('lists the sponsor images of the working directory, the competition and the event, sorted by name, with their placement', async () => {
+        writeFiles({
+            'sponsors/b-bank.png': 'png',
+            'sponsors/a-shop.svg': SVG,
+            'sponsors/notes.txt': 'not an image',
+            'sponsors/.hidden.png': 'hidden',
+            'sponsors/sponsors.yaml': 'images:\n  b-bank.png: right\n  a-shop.svg: nowhere\n',
+            'CFM26/sponsors/b-club.jpg': 'jpg',
+            'CFM26/100m/sponsors/a-town.webp': 'webp',
+            'CFM26/100m/sponsors/sub/inner.png': 'in a subfolder',
+        });
+        // The sponsors folders are neither a competition nor an event
+        expect((await call('GET', '/competitions')).body.competitions).toEqual([{ name: 'CFM26', events: ['100m'] }]);
+
+        const { status, body } = await call('GET', '/competitions/CFM26/100m/sponsors');
+        expect(status).toBe(200);
+        expect(body.sponsors).toEqual([
+            { name: 'a-shop', placement: 'bottom', url: '/api/sponsors/all/a-shop.svg' },
+            { name: 'a-town', placement: 'bottom', url: '/api/sponsors/event/CFM26/100m/a-town.webp' },
+            { name: 'b-bank', placement: 'right', url: '/api/sponsors/all/b-bank.png' },
+            { name: 'b-club', placement: 'bottom', url: '/api/sponsors/competition/CFM26/b-club.jpg' },
+        ]);
+        expect((await call('GET', '/competitions/CFM26/nope/sponsors')).status).toBe(404);
+
+        const svg = await fetch(`${base}/sponsors/all/a-shop.svg`);
+        expect(svg.status).toBe(200);
+        expect(svg.headers.get('content-type')).toContain('image/svg+xml');
+        expect(svg.headers.get('content-security-policy')).toContain("default-src 'none'");
+        expect(await (await fetch(`${base}/sponsors/event/CFM26/100m/a-town.webp`)).text()).toBe('webp');
+        // Only the images listed: no other file, folder nor path
+        for (const url of [
+            '/sponsors/all/notes.txt',
+            '/sponsors/all/.hidden.png',
+            '/sponsors/all/sponsors.yaml',
+            '/sponsors/event/CFM26/100m/b-club.jpg',
+            '/sponsors/event/CFM26/100m/..%2F..%2F100m%2Fmen.csv',
+            '/sponsors/competition/nope/b-club.jpg',
+            '/sponsors/event/CFM26/nope/a-town.webp',
+        ]) {
+            expect((await fetch(`${base}${url}`)).status, url).toBe(404);
+        }
+    });
+
+    it('adds, replaces, places, renames and deletes images, a deleted one recorded for the sync', async () => {
+        expect((await upload('/sponsors/competition/CFM26/Bank.png', PNG)).status).toBe(201);
+        expect((await upload('/sponsors/competition/CFM26/Bank.png', PNG)).status).toBe(200);
+        expect((await upload('/sponsors/event/CFM26/100m/logo.svg', SVG)).status).toBe(201);
+        expect(readFile('CFM26/sponsors/Bank.png')).not.toBeNull();
+
+        expect(await call('PATCH', '/sponsors/competition/CFM26/Bank.png', { placement: 'top-left' })).toEqual({
+            status: 200,
+            body: { file: 'Bank.png', url: '/api/sponsors/competition/CFM26/Bank.png' },
+        });
+        // The extension is kept
+        expect((await call('PATCH', '/sponsors/competition/CFM26/Bank.png', { name: '1 bank' })).body.file).toBe('1 bank.png');
+        expect((await call('GET', '/sponsors/competition/CFM26')).body.images).toEqual([
+            { file: '1 bank.png', placement: 'top-left', url: '/api/sponsors/competition/CFM26/1%20bank.png' },
+        ]);
+        expect(readFile('CFM26/sponsors/Bank.png')).toBeNull();
+
+        expect((await fetch(`${base}/sponsors/event/CFM26/100m/logo.svg`, { method: 'DELETE' })).status).toBe(204);
+        expect(readFile('CFM26/100m/sponsors/logo.svg')).toBeNull();
+        expect(readFile('CFM26/100m/sponsors/sponsors.yaml')).toContain('- logo.svg');
+        expect((await call('GET', '/sponsors/event/CFM26/100m')).body.images).toEqual([]);
+        // Added again: no longer removed
+        expect((await upload('/sponsors/event/CFM26/100m/logo.svg', SVG)).status).toBe(201);
+        expect(readFile('CFM26/100m/sponsors/sponsors.yaml')).not.toContain('- logo.svg');
+    });
+
+    it('gives with the images of a folder those of the wider folders', async () => {
+        writeFiles({ 'sponsors/bank.svg': SVG, 'CFM26/sponsors/club.svg': SVG, 'CFM26/sponsors/sponsors.yaml': 'images:\n  club.svg: left\n', 'CFM26/100m/sponsors/town.svg': SVG });
+        expect((await call('GET', '/sponsors/all')).body.inheritedImages).toEqual([]);
+        expect((await call('GET', '/sponsors/competition/CFM26')).body.inheritedImages).toEqual([
+            { scope: 'all', file: 'bank.svg', placement: 'bottom', url: '/api/sponsors/all/bank.svg' },
+        ]);
+        expect((await call('GET', '/sponsors/event/CFM26/100m')).body).toMatchObject({
+            images: [{ file: 'town.svg', placement: 'bottom', url: '/api/sponsors/event/CFM26/100m/town.svg' }],
+            inheritedImages: [
+                { scope: 'all', file: 'bank.svg', placement: 'bottom', url: '/api/sponsors/all/bank.svg' },
+                { scope: 'competition', file: 'club.svg', placement: 'left', url: '/api/sponsors/competition/CFM26/club.svg' },
+            ],
+        });
+    });
+
+    it('adds an image at the place given', async () => {
+        expect((await fetch(`${base}/sponsors/all/a.png?placement=left`, { method: 'PUT', body: PNG })).status).toBe(201);
+        expect((await fetch(`${base}/sponsors/all/b.png?placement=middle`, { method: 'PUT', body: PNG })).status).toBe(400);
+        expect((await call('GET', '/sponsors/all')).body.images).toEqual([{ file: 'a.png', placement: 'left', url: '/api/sponsors/all/a.png' }]);
+    });
+
+    it('sets the zones (size, scrolling speed and direction), the folder of the event winning over the competition, then every competition', async () => {
+        const zone = (size: number, direction = 'forward') => ({ size, speed: 40, direction });
+        // A column scrolls from top to bottom by default
+        const DEFAULT = { bottom: zone(64), left: zone(120, 'backward'), right: zone(120, 'backward'), 'top-left': zone(32), 'top-right': zone(32) };
+        expect((await call('GET', '/sponsors/event/CFM26/100m')).body).toEqual({ images: [], inheritedImages: [], zones: {}, inheritedZones: DEFAULT });
+
+        expect(await call('PATCH', '/sponsors/all', { zones: { bottom: { size: 80, speed: 0 }, left: { direction: 'forward' } } })).toEqual({
+            status: 200,
+            body: { zones: { bottom: { size: 80, speed: 0 }, left: { direction: 'forward' } } },
+        });
+        expect((await call('PATCH', '/sponsors/competition/CFM26', { zones: { bottom: { size: 100 } } })).status).toBe(200);
+        expect((await call('PATCH', '/sponsors/event/CFM26/100m', { zones: { 'top-left': { size: 48, speed: 120 } } })).status).toBe(200);
+        expect(readFile('sponsors/sponsors.yaml')).toContain('zones:\n  bottom:\n    size: 80\n    speed: 0\n  left:\n    direction: forward\n');
+
+        expect((await call('GET', '/sponsors/all')).body.inheritedZones).toEqual(DEFAULT);
+        expect((await call('GET', '/sponsors/competition/CFM26')).body).toMatchObject({
+            zones: { bottom: { size: 100 } },
+            inheritedZones: { ...DEFAULT, bottom: { size: 80, speed: 0, direction: 'forward' }, left: zone(120) },
+        });
+        // Setting by setting: the size of the competition, the speed of every competition
+        expect((await call('GET', '/competitions/CFM26/100m/sponsors')).body.zones).toEqual({
+            ...DEFAULT,
+            bottom: { size: 100, speed: 0, direction: 'forward' },
+            left: zone(120),
+            'top-left': { size: 48, speed: 120, direction: 'forward' },
+        });
+
+        // null: the setting of the wider folder again
+        expect((await call('PATCH', '/sponsors/competition/CFM26', { zones: { bottom: { size: null } } })).body).toEqual({ zones: {} });
+        expect((await call('GET', '/competitions/CFM26/100m/sponsors')).body.zones.bottom.size).toBe(80);
+
+        for (const zones of [
+            { bottom: { size: 10 } },
+            { bottom: { size: 1000 } },
+            { left: { size: 12.5 } },
+            { left: { size: '150' } },
+            { left: { speed: -1 } },
+            { left: { speed: 401 } },
+            { left: { direction: 'up' } },
+            { left: { colour: 'red' } },
+            { left: { colour: null } },
+            { left: {} },
+            { middle: { size: 50 } },
+            {},
+            [],
+        ]) {
+            expect((await call('PATCH', '/sponsors/all', { zones })).status, JSON.stringify(zones)).toBe(400);
+        }
+        expect((await call('PATCH', '/sponsors/competition/nope', { zones: { bottom: { size: 80 } } })).status).toBe(404);
+    });
+
+    it('refuses what is not an image, unknown images and names, and bad changes', async () => {
+        expect((await upload('/sponsors/all/notes.txt', 'text')).status).toBe(422);
+        expect((await upload('/sponsors/all/fake.png', 'not a png')).status).toBe(422);
+        expect((await upload('/sponsors/all/sponsors.yaml', 'images: {}')).status).toBe(422);
+        expect((await upload('/sponsors/all/empty.png', '')).status).toBe(422);
+        expect((await upload('/sponsors/competition/nope/a.png', PNG)).status).toBe(404);
+        expect((await upload('/sponsors/all/a.png', PNG)).status).toBe(201);
+        expect((await upload('/sponsors/all/b.png', PNG)).status).toBe(201);
+
+        expect((await call('PATCH', '/sponsors/all/a.png', { placement: 'middle' })).status).toBe(400);
+        expect((await call('PATCH', '/sponsors/all/a.png', {})).status).toBe(400);
+        expect((await call('PATCH', '/sponsors/all/a.png', { name: 'B' })).status).toBe(409);
+        expect((await call('PATCH', '/sponsors/all/a.png', { name: 'a/b' })).status).toBe(422);
+        // Without an image extension, the name gets the one of the image
+        expect((await call('PATCH', '/sponsors/all/a.png', { name: 'v1.2' })).body.file).toBe('v1.2.png');
+        expect((await call('PATCH', '/sponsors/all/nope.png', { placement: 'left' })).status).toBe(404);
+        expect((await call('DELETE', '/sponsors/all/nope.png')).status).toBe(404);
+    });
+
+    it('gives none without sponsors folders, and refuses a competition or event named like them', async () => {
+        expect(await call('GET', '/competitions/CFM26/100m/sponsors')).toEqual({
+            status: 200,
+            body: {
+                sponsors: [],
+                zones: Object.fromEntries(
+                    Object.entries({ bottom: 64, left: 120, right: 120, 'top-left': 32, 'top-right': 32 }).map(([zone, size]) => [
+                        zone,
+                        { size, speed: 40, direction: zone === 'left' || zone === 'right' ? 'backward' : 'forward' },
+                    ])
+                ),
+            },
+        });
+        expect((await call('POST', '/competitions', { name: 'Sponsors' })).status).toBe(422);
+        expect((await call('POST', '/competitions/CFM26/events', { name: 'sponsors' })).status).toBe(422);
+    });
+});
