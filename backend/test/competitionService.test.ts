@@ -31,6 +31,7 @@ const SETTINGS: EventSettings = {
     rankingRows: 5,
     highlightSeconds: 15,
     highlightUntilNext: false,
+    virtualRanking: false,
     trigger: 'gates',
     triggerKey: 'Space',
     focusFlash: true,
@@ -261,7 +262,7 @@ describe('event settings', () => {
     it('reads every setting', async () => {
         writeFiles({
             'E/D/config.yaml':
-                'measure: distance\nattempts: 3\nattemptsPerDistance: 2\nminDistance: 250\nallowDistanceChange: true\nstart: 2026-11-05T07:00Z\nend: 2026-11-05T17:00Z\naccess: open\nbest: longest\nprecision: thousandth\nrounding: nearest\nrecentRuns: 5\nresultRows: 8\nrankingRows: 25\nhighlightSeconds: 30\nhighlightUntilNext: true\ntrigger: keyboard\ntriggerKey: Enter\nfocusFlash: false\nfocusSound: false\nudaHeader: true\nudaColumns:\n  - title: Bib\n    value: "{bib}"\n  - title: ""\n    value: "{rank}"\nudaSeparator: ";"\nudaSort: category, -distance\n',
+                'measure: distance\nattempts: 3\nattemptsPerDistance: 2\nminDistance: 250\nallowDistanceChange: true\nstart: 2026-11-05T07:00Z\nend: 2026-11-05T17:00Z\naccess: open\nbest: longest\nprecision: thousandth\nrounding: nearest\nrecentRuns: 5\nresultRows: 8\nrankingRows: 25\nhighlightSeconds: 30\nhighlightUntilNext: true\nvirtualRanking: true\ntrigger: keyboard\ntriggerKey: Enter\nfocusFlash: false\nfocusSound: false\nudaHeader: true\nudaColumns:\n  - title: Bib\n    value: "{bib}"\n  - title: ""\n    value: "{rank}"\nudaSeparator: ";"\nudaSort: category, -distance\n',
         });
         expect(await loadEventSettings(dir())).toEqual({
             settings: {
@@ -281,6 +282,7 @@ describe('event settings', () => {
                 rankingRows: 25,
                 highlightSeconds: 30,
                 highlightUntilNext: true,
+                virtualRanking: true,
                 trigger: 'keyboard',
                 triggerKey: 'Enter',
                 focusFlash: false,
@@ -303,11 +305,11 @@ describe('event settings', () => {
     });
 
     it('ignores wrong settings and lists them', async () => {
-        writeFiles({ 'E/D/config.yaml': 'attempts: 0\naccess: maybe\nstart: someday\nbest: fastest\nprecision: minute\nrounding: down\nrecentRuns: -1\nresultRows: 0\nrankingRows: 0\nhighlightSeconds: -1\nhighlightUntilNext: 1\nminDistance: 0\ntrigger: mouse\ntriggerKey: "Ctrl+A"\nfocusFlash: 1\nfocusSound: no\nudaHeader: yes\nudaColumns:\n  - title: "{bib}"\n    value: "{if x}"\nudaSeparator: ""\nudaSort: speed\ncolour: red\n' });
+        writeFiles({ 'E/D/config.yaml': 'attempts: 0\naccess: maybe\nstart: someday\nbest: fastest\nprecision: minute\nrounding: down\nrecentRuns: -1\nresultRows: 0\nrankingRows: 0\nhighlightSeconds: -1\nhighlightUntilNext: 1\nvirtualRanking: 2\nminDistance: 0\ntrigger: mouse\ntriggerKey: "Ctrl+A"\nfocusFlash: 1\nfocusSound: no\nudaHeader: yes\nudaColumns:\n  - title: "{bib}"\n    value: "{if x}"\nudaSeparator: ""\nudaSort: speed\ncolour: red\n' });
         const { settings, problems } = await loadEventSettings(dir());
         expect(settings).toEqual(SETTINGS);
-        expect(problems).toHaveLength(21);
-        expect(problems.join('\n')).toMatch(/attempts.*access.*start.*best.*precision.*rounding.*recentRuns.*resultRows.*rankingRows.*highlightSeconds.*highlightUntilNext.*minDistance.*trigger.*triggerKey.*focusFlash.*focusSound.*udaHeader.*udaColumns column 1 title: unknown variable "bib".*column 1 value: unknown variable "x".*udaSeparator.*udaSort "speed".*unknown setting "colour"/s);
+        expect(problems).toHaveLength(22);
+        expect(problems.join('\n')).toMatch(/attempts.*access.*start.*best.*precision.*rounding.*recentRuns.*resultRows.*rankingRows.*highlightSeconds.*highlightUntilNext.*virtualRanking.*minDistance.*trigger.*triggerKey.*focusFlash.*focusSound.*udaHeader.*udaColumns column 1 title: unknown variable "bib".*column 1 value: unknown variable "x".*udaSeparator.*udaSort "speed".*unknown setting "colour"/s);
     });
 
     it('ignores a period whose start is not before its end', async () => {
@@ -321,7 +323,7 @@ describe('event settings', () => {
         expect(validateEventSettings({ attempts: 2, start: '2026-11-05T07:00Z', end: null, access: 'auto' })).toEqual([]);
         expect(validateEventSettings({})).toEqual([]);
         expect(validateEventSettings(null)).toEqual(['settings are missing']);
-        expect(validateEventSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, rankingRows: 0, highlightSeconds: 1.5, highlightUntilNext: 'yes', trigger: 'mouse', triggerKey: '', measure: 'height', attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', focusFlash: 'yes', focusSound: 0, udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(24);
+        expect(validateEventSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, rankingRows: 0, highlightSeconds: 1.5, highlightUntilNext: 'yes', virtualRanking: 'no', trigger: 'mouse', triggerKey: '', measure: 'height', attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', focusFlash: 'yes', focusSound: 0, udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(25);
         expect(validateEventSettings({ udaColumns: [], udaSort: 'bib' })).toEqual(['udaColumns must be a list of 1 to 50 columns']);
         expect(validateEventSettings({ udaColumns: [{ title: '', value: '{bib}' }, { title: 'Rank', value: '{if status == "OK"}{rank}{end}' }], udaSeparator: '\t', udaSort: '-rank' })).toEqual([]);
         expect(validateEventSettings({ start: '2026-11-05T17:00Z', end: '2026-11-05T07:00Z' })).toEqual(['start must be before end']);
@@ -346,6 +348,7 @@ describe('event settings', () => {
             rankingRows: 4,
             highlightSeconds: 0,
             highlightUntilNext: true,
+            virtualRanking: true,
             trigger: 'keyboard',
             triggerKey: 'NumpadEnter',
             focusFlash: false,

@@ -415,6 +415,9 @@ export interface EventSettings {
   highlightSeconds?: number;
   // Whether they stay so until another participant finishes on the same line, instead (missing from an older server: no)
   highlightUntilNext?: boolean;
+  // Whether, during a run, that ranking shows the participant running at their virtual rank (missing from an older
+  // server: no)
+  virtualRanking?: boolean;
   // What starts and finishes the runs: the gates of the line chosen on the race page, or the space bar (keyboard:
   // timed by hand, on the manual line of the computer)
   trigger: 'gates' | 'keyboard';

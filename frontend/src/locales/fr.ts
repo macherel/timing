@@ -130,6 +130,8 @@ const fr: Messages = {
     highlightSeconds: 'Mise en avant d’un participant qui vient de passer',
     highlightSecondsHint: 'Nombre de secondes pendant lesquelles un participant dont le passage vient de se terminer reste mis en avant dans le classement de la page Direct, et affiché avec ceux qui le précèdent et le suivent. 0 : jamais. Ou jusqu’à ce qu’un autre participant termine son passage sur la même ligne, quel que soit le temps.',
     highlightUntilNext: 'Jusqu’à l’arrivée du participant suivant sur la même ligne',
+    virtualRanking: 'Rang virtuel dans le classement pendant un passage',
+    virtualRankingHint: 'Pendant un passage, le classement de la page Direct montre le participant à son rang virtuel (le rang de son temps s’il s’arrêtait maintenant, sans descendre sous son rang réel), avec le chrono en couleur et son meilleur temps à côté.',
     paragraphs: {
       measure: 'Mesure',
       display: 'Affichage',
@@ -520,6 +522,7 @@ const fr: Messages = {
     loadError: 'Impossible de charger l’activité en direct : {error}',
     noTime: 'Pas encore de temps',
     best: 'Meilleur : {time} (rang {rank})',
+    virtualRank: 'Rang virtuel : {rank}',
     choose: 'Choisissez la compétition et l’épreuve à afficher.',
     onTrack: 'En piste',
     nobody: 'Aucun ordinateur n’affiche {competition} · {event} sur sa page de course.',

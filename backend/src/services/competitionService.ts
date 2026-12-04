@@ -174,6 +174,9 @@ export interface EventSettings {
     // Whether they stay so until another participant finishes a run on the same line, instead (highlightSeconds is then
     // ignored)
     highlightUntilNext: boolean;
+    // Whether, during a run, that ranking shows the participant running at the rank of their time so far (their
+    // virtual rank), with the clock, instead of their best
+    virtualRanking: boolean;
     // What starts and finishes the runs: the gates of the lines of config.yaml, or the space bar of the race page
     // (keyboard: timed by hand, on the manual line of each computer)
     trigger: Trigger;
@@ -229,6 +232,7 @@ export const DEFAULT_SETTINGS: EventSettings = {
     rankingRows: 5,
     highlightSeconds: 15,
     highlightUntilNext: false,
+    virtualRanking: false,
     trigger: 'gates',
     triggerKey: 'Space',
     focusFlash: true,
@@ -734,6 +738,9 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'highlightUntilNext') {
             if (typeof value === 'boolean') settings.highlightUntilNext = value;
             else if (value !== null) problems.push(`${source}: highlightUntilNext must be true or false (a participant who just ran is highlighted for highlightSeconds)`);
+        } else if (key === 'virtualRanking') {
+            if (typeof value === 'boolean') settings.virtualRanking = value;
+            else if (value !== null) problems.push(`${source}: virtualRanking must be true or false (the ranking shows the best of each participant only)`);
         } else if (key === 'udaHeader') {
             if (typeof value === 'boolean') settings.udaHeader = value;
             else if (value !== null) problems.push(`${source}: udaHeader must be true or false (no header line is written)`);
@@ -854,6 +861,7 @@ export function validateEventSettings(settings: any): string[] {
         rankingRows = DEFAULT_SETTINGS.rankingRows,
         highlightSeconds = DEFAULT_SETTINGS.highlightSeconds,
         highlightUntilNext = DEFAULT_SETTINGS.highlightUntilNext,
+        virtualRanking = DEFAULT_SETTINGS.virtualRanking,
         trigger = DEFAULT_SETTINGS.trigger,
         triggerKey = DEFAULT_SETTINGS.triggerKey,
         focusFlash = DEFAULT_SETTINGS.focusFlash,
@@ -890,6 +898,7 @@ export function validateEventSettings(settings: any): string[] {
     if (!(Number.isInteger(rankingRows) && rankingRows >= 1)) problems.push('rankingRows must be a whole number from 1');
     if (!(Number.isInteger(highlightSeconds) && highlightSeconds >= 0)) problems.push('highlightSeconds must be a whole number from 0');
     if (typeof highlightUntilNext !== 'boolean') problems.push('highlightUntilNext must be true or false');
+    if (typeof virtualRanking !== 'boolean') problems.push('virtualRanking must be true or false');
     if (!TRIGGER_VALUES.includes(trigger)) problems.push('trigger must be gates or keyboard');
     if (!isKeyCode(triggerKey)) problems.push('triggerKey must be the code of a key, such as Space or Enter');
     if (typeof focusFlash !== 'boolean') problems.push('focusFlash must be true or false');
@@ -907,7 +916,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         attempts,
@@ -925,6 +934,7 @@ export function normalizeEventSettings(input: any): EventSettings {
         rankingRows: rankingRows ?? DEFAULT_SETTINGS.rankingRows,
         highlightSeconds: highlightSeconds ?? DEFAULT_SETTINGS.highlightSeconds,
         highlightUntilNext: highlightUntilNext ?? DEFAULT_SETTINGS.highlightUntilNext,
+        virtualRanking: virtualRanking ?? DEFAULT_SETTINGS.virtualRanking,
         trigger: trigger ?? DEFAULT_SETTINGS.trigger,
         triggerKey: triggerKey ?? DEFAULT_SETTINGS.triggerKey,
         focusFlash: focusFlash ?? DEFAULT_SETTINGS.focusFlash,
@@ -946,7 +956,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -1003,6 +1013,9 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         `highlightSeconds: ${settings.highlightSeconds}`,
         '# Or until another participant finishes a run on the same line (highlightSeconds is then ignored)',
         `highlightUntilNext: ${settings.highlightUntilNext}`,
+        '# Whether, during a run, that ranking shows the participant running at the rank of their time so far (their',
+        '# virtual rank), with the clock. false when not set.',
+        `virtualRanking: ${settings.virtualRanking}`,
         '',
         '# What starts and finishes the runs: gates (the start and finish gates of a line) or keyboard (timed by hand,',
         `# with the space bar of the race page, on a manual line "${MANUAL_LINE}", "${MANUAL_LINE} 2"…, one per tab)`,

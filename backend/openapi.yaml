@@ -1651,7 +1651,7 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
@@ -1666,6 +1666,7 @@ components:
         rankingRows: { $ref: '#/components/schemas/EventSettings/properties/rankingRows' }
         highlightSeconds: { $ref: '#/components/schemas/EventSettings/properties/highlightSeconds' }
         highlightUntilNext: { $ref: '#/components/schemas/EventSettings/properties/highlightUntilNext' }
+        virtualRanking: { $ref: '#/components/schemas/EventSettings/properties/virtualRanking' }
         trigger: { $ref: '#/components/schemas/EventSettings/properties/trigger' }
         triggerKey: { $ref: '#/components/schemas/EventSettings/properties/triggerKey' }
         focusFlash: { $ref: '#/components/schemas/EventSettings/properties/focusFlash' }
@@ -1687,7 +1688,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         attempts:
@@ -1756,6 +1757,12 @@ components:
           description: |
             Whether a participant whose run just ended stays highlighted (and shown) until another participant finishes a
             run on the same line, instead of for highlightSeconds
+        virtualRanking:
+          type: boolean
+          default: false
+          description: |
+            Whether, during a run, the ranking of the live page shows the participant running at the rank of their time
+            so far (their virtual rank), with the clock, instead of at the rank of their best
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }
         focusFlash:
@@ -1863,7 +1870,7 @@ components:
     EventSettingsInput:
       type: object
       description: |
-        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, 5 for rankingRows, 15 for highlightSeconds, false for highlightUntilNext, gates for trigger, Space for triggerKey, true for focusFlash and focusSound, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
+        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, 5 for rankingRows, 15 for highlightSeconds, false for highlightUntilNext, false for virtualRanking, gates for trigger, Space for triggerKey, true for focusFlash and focusSound, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
         without an offset they are read in the server's time zone, and a date alone means the start of that day (start)
         or the next midnight (end). The start must be before the end.
       properties:
@@ -1883,6 +1890,7 @@ components:
         rankingRows: { type: integer, minimum: 1 }
         highlightSeconds: { type: integer, minimum: 0 }
         highlightUntilNext: { type: boolean }
+        virtualRanking: { type: boolean }
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }
         focusFlash: { type: boolean }

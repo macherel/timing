@@ -134,6 +134,8 @@ export default {
     highlightSeconds: 'Highlight of a participant who just ran',
     highlightSecondsHint: 'How many seconds a participant whose run just ended stays highlighted in the ranking of the live page, and shown with the participants before and after them. 0: never. Or until another participant finishes a run on the same line, however long it takes.',
     highlightUntilNext: 'Until the next participant finishes on the same line',
+    virtualRanking: 'Virtual rank in the ranking during a run',
+    virtualRankingHint: 'During a run, the ranking of the live page shows the participant at their virtual rank (the rank of their time if they stopped now, never below their real rank), with the clock in colour and their best time beside it.',
     paragraphs: {
       measure: 'Measurement',
       display: 'Display',
@@ -529,6 +531,7 @@ export default {
     loadError: 'Cannot load the live activity: {error}',
     noTime: 'No time yet',
     best: 'Best: {time} (rank {rank})',
+    virtualRank: 'Virtual rank: {rank}',
     choose: 'Choose the competition and event to show.',
     onTrack: 'On track',
     nobody: 'No computer shows {competition} · {event} on its race page.',

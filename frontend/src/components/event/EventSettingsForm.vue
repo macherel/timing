@@ -114,6 +114,7 @@ const resultRowsInput = ref<string | number>(5);
 const rankingRowsInput = ref<string | number>(5);
 const highlightSecondsInput = ref<string | number>(15);
 const highlightUntilNextInput = ref(false);
+const virtualRankingInput = ref(false);
 const triggerInput = ref<EventSettings['trigger']>('gates');
 // How the race page alerts that it lost the focus during a run
 const focusFlashInput = ref(true);
@@ -249,6 +250,7 @@ const fields = () =>
     String(rankingRowsInput.value ?? '').trim(),
     String(highlightSecondsInput.value ?? '').trim(),
     highlightUntilNextInput.value,
+    virtualRankingInput.value,
     triggerInput.value,
     triggerKeyInput.value,
     focusFlashInput.value,
@@ -324,6 +326,7 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   rankingRowsInput.value = settings.rankingRows ?? 5;
   highlightSecondsInput.value = settings.highlightSeconds ?? 15;
   highlightUntilNextInput.value = settings.highlightUntilNext ?? false;
+  virtualRankingInput.value = settings.virtualRanking ?? false;
   // Missing from a server of an older version: the gates, as without the setting
   triggerInput.value = settings.trigger ?? 'gates';
   triggerKeyInput.value = settings.triggerKey ?? 'Space';
@@ -474,6 +477,7 @@ async function save(): Promise<void> {
           rankingRows,
           highlightSeconds,
           highlightUntilNext: highlightUntilNextInput.value,
+          virtualRanking: virtualRankingInput.value,
           trigger: triggerInput.value,
           triggerKey: triggerKeyInput.value,
           focusFlash: focusFlashInput.value,
@@ -652,6 +656,11 @@ async function save(): Promise<void> {
           {{ $t('settings.highlightUntilNext') }}
         </label>
         <p class="muted small">{{ $t('settings.highlightSecondsHint') }}</p>
+        <label class="check option">
+          <input v-model="virtualRankingInput" type="checkbox" data-testid="virtual-ranking" />
+          {{ $t('settings.virtualRanking') }}
+        </label>
+        <p class="muted small">{{ $t('settings.virtualRankingHint') }}</p>
         <h4 class="paragraph">{{ $t('settings.paragraphs.focusAlert') }}</h4>
         <fieldset class="choice">
           <legend class="visually-hidden">{{ $t('settings.paragraphs.focusAlert') }}</legend>

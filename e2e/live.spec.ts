@@ -31,6 +31,11 @@ test('follows the race page: next up, ready, running, finished, waiting', async 
 
   await cross(request, 'start');
   await expect(card.getByRole('timer')).toBeVisible();
+  // Nobody ranked yet: first, and in the lead
+  await expect(card.getByTestId('virtual-rank')).toHaveText('Virtual rank: 1');
+  await expect(card.getByRole('timer')).toHaveClass(/lead/);
+  // Not in the ranking unless the event settings say so
+  await expect(live.getByTestId('virtual-time')).toHaveCount(0);
 
   await cross(request, 'finish');
   await expect(card.locator('.clock.done')).toHaveText(/^\d+\.\d{2}$/);
@@ -129,6 +134,73 @@ test('shows the first participants of the ranking, and one who just ran below th
   await expect(rows).toHaveCount(4);
   expect(await bibs()).toEqual(['1', '2', '3', '…']);
   await expect(live.locator('.ranking tr.recent')).toContainText('Runner 2');
+});
+
+test('shows a participant running at their virtual rank in the ranking, when the event settings say so', async ({ page, request }) => {
+  // Runner n has run in 20 - n seconds: runner 6 first, in 14 s
+  const runners = [1, 2, 3, 4, 5, 6];
+  writeFiles({
+    'CFM26/100m/config.yaml': 'rankingRows: 2\nvirtualRanking: true\n',
+    'CFM26/100m/men.csv': `bib;name\n${runners.map((bib) => `${bib};Runner ${bib}`).join('\n')}\n`,
+    'CFM26/100m/CFM26-100m-results.csv': [
+      RESULTS_HEADER,
+      ...runners.map((bib) => `${bib};Runner ${bib};2026-11-05T10:0${bib}:00Z;2026-11-05T10:0${bib}:${20 - bib}Z;OK;2026-11-05T10:0${bib}:30Z`),
+    ].join('\n'),
+  });
+  const { race, live } = await openPages(page);
+  const rows = live.locator('.ranking tbody tr');
+  const bibs = () => rows.evaluateAll((trs) => trs.map((tr) => (tr.classList.contains('gap') ? '…' : tr.children[1].textContent!.trim())));
+  await expect(rows).toHaveCount(3);
+  expect(await bibs()).toEqual(['6', '5', '…']);
+
+  // Runner 3 runs: their time so far, under a second, would rank first
+  await pickParticipant(race, 'runner 3', '3 Runner 3');
+  await getReady(race);
+  await cross(request, 'start');
+  const running = live.locator('.ranking tr.running');
+  await expect(running).toContainText('Runner 3');
+  // Shown twice: running at their virtual rank, and with their best at their real rank, with their neighbours
+  expect(await bibs()).toEqual(['3', '6', '…', '4', '3', '2', '…']);
+  await expect(running.locator('td.rank')).toHaveText('1');
+  await expect(running.getByTestId('virtual-time')).toHaveClass(/lead/);
+  await expect(rows.nth(4).locator('td.rank')).toHaveText('4');
+  await expect(rows.nth(4).locator('td.time')).toHaveText('17.00');
+  // The ranks of the others do not change during the run
+  await expect(rows.nth(1).locator('td.rank')).toHaveText('1');
+
+  // Once their run ended, the ranking shows the best of each participant again
+  await cross(request, 'finish');
+  await expect(live.locator('.ranking tr.running')).toHaveCount(0);
+  await expect(live.getByTestId('virtual-time')).toHaveCount(0);
+});
+
+test('keeps a participant running at their real rank in the ranking while their best is better', async ({ page, request }) => {
+  // A slow race: the longest time wins. Runner n has run in 20 - n seconds: runner 1 first, in 19 s
+  const runners = [1, 2, 3, 4, 5, 6];
+  writeFiles({
+    'CFM26/100m/config.yaml': 'best: longest\nrankingRows: 2\nvirtualRanking: true\n',
+    'CFM26/100m/men.csv': `bib;name\n${runners.map((bib) => `${bib};Runner ${bib}`).join('\n')}\n`,
+    'CFM26/100m/CFM26-100m-results.csv': [
+      RESULTS_HEADER,
+      ...runners.map((bib) => `${bib};Runner ${bib};2026-11-05T10:0${bib}:00Z;2026-11-05T10:0${bib}:${20 - bib}Z;OK;2026-11-05T10:0${bib}:30Z`),
+    ].join('\n'),
+  });
+  const { race, live } = await openPages(page);
+  const rows = live.locator('.ranking tbody tr');
+  const bibs = () => rows.evaluateAll((trs) => trs.map((tr) => (tr.classList.contains('gap') ? '…' : tr.children[1].textContent!.trim())));
+
+  // Runner 5 runs: their time so far, under their best of 15 s, would rank last, but they stay 5th
+  await pickParticipant(race, 'runner 5', '5 Runner 5');
+  await getReady(race);
+  await cross(request, 'start');
+  const running = live.locator('.ranking tr.running');
+  await expect(running).toContainText('Runner 5');
+  expect(await bibs()).toEqual(['1', '2', '…', '4', '5', '6']);
+  await expect(running.locator('td.rank')).toHaveText('5');
+  await expect(running.getByTestId('virtual-time')).toHaveClass(/slower/);
+  // Their best stays the main time, the time so far smaller before it
+  await expect(running.locator('td.time')).toHaveText(/^\d+\.\d\s+15\.00$/);
+  await expect(rows.last().locator('td.rank')).toHaveText('6');
 });
 
 test('keeps a participant who just ran highlighted for the seconds of the event settings', async ({ page, request }) => {

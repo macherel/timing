@@ -131,6 +131,8 @@ const de: Messages = {
     highlightSeconds: 'Hervorhebung eines Teilnehmers, der gerade gelaufen ist',
     highlightSecondsHint: 'Wie viele Sekunden ein Teilnehmer, dessen Lauf gerade geendet hat, in der Rangliste der Live-Seite hervorgehoben bleibt und mit den Teilnehmern vor und nach ihm gezeigt wird. 0: nie. Oder bis ein anderer Teilnehmer seinen Lauf auf derselben Linie beendet, egal wie lange es dauert.',
     highlightUntilNext: 'Bis der nächste Teilnehmer auf derselben Linie ankommt',
+    virtualRanking: 'Virtueller Platz in der Rangliste während eines Laufs',
+    virtualRankingHint: 'Während eines Laufs zeigt die Rangliste der Live-Seite den Teilnehmer auf seinem virtuellen Platz (dem Platz seiner Zeit, wenn er jetzt anhielte, nie unter seinem echten Platz), mit der Uhr in Farbe und seiner Bestzeit daneben.',
     paragraphs: {
       measure: 'Messung',
       display: 'Anzeige',
@@ -524,6 +526,7 @@ const de: Messages = {
     loadError: 'Die Live-Aktivität kann nicht geladen werden: {error}',
     noTime: 'Noch keine Zeit',
     best: 'Beste: {time} (Platz {rank})',
+    virtualRank: 'Virtueller Platz: {rank}',
     choose: 'Wähle den anzuzeigenden Wettkampf und die Disziplin.',
     onTrack: 'Auf der Strecke',
     nobody: 'Kein Computer zeigt {competition} · {event} auf seiner Rennseite.',
