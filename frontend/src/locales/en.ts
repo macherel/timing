@@ -44,6 +44,7 @@ export default {
     menu: 'Timing menu',
     pageSwitch: 'Race or live page',
     language: 'Language',
+    languageCurrent: 'Language: {language}',
   },
 
   lock: {

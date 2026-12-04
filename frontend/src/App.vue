@@ -5,6 +5,7 @@ import NavMenu from './components/nav/NavMenu.vue';
 import EventSwitcher from './components/nav/EventSwitcher.vue';
 import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
+import LanguageSwitch from './components/nav/LanguageSwitch.vue';
 import { competitionName, event, eventExists, switchesPage, usesSelection } from './selection';
 import { useRaceSocket } from './composables/useRaceSocket';
 import type { EventSettings, ServerMessage } from './types';
@@ -50,6 +51,7 @@ useRaceSocket({
     <EventSwitcher v-if="usesSelection(route)" class="competition-title" :display-name="displayName" />
     <div class="tools hide-in-fullscreen">
       <PageSwitch v-if="switchesPage(route)" />
+      <LanguageSwitch />
       <LockButton />
     </div>
   </nav>
@@ -94,7 +96,7 @@ useRaceSocket({
 .competition-title {
   grid-column: 2;
 }
-/* At the right: the discreet race / live switch, and the padlock of the administration lock */
+/* At the right: the discreet race / live switch, the languages, and the padlock of the administration lock */
 .tools {
   grid-column: 3;
   grid-row: 1;

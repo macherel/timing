@@ -209,8 +209,10 @@ test.describe('language', () => {
   test('switches to French with the flag, and keeps it after a reload', async ({ page }) => {
     await page.goto('/CFM26/100m/race');
     await chooseLine(page);
-    await page.getByRole('button', { name: /Timing/ }).click();
+    // In the navigation bar: the flag of the current language opens the list of the languages
+    await page.getByRole('button', { name: 'Language: English' }).click();
     await page.getByRole('menuitemradio', { name: 'Français' }).click();
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0);
 
     await expect(page.getByPlaceholder('Numéro de dossard ou nom')).toBeVisible();
     await expect(page).toHaveTitle('Course · Timing');
@@ -219,7 +221,7 @@ test.describe('language', () => {
     await page.reload();
     await chooseLine(page);
     await expect(page.getByPlaceholder('Numéro de dossard ou nom')).toBeVisible();
-    await page.getByRole('button', { name: /Timing/ }).click();
+    await page.getByRole('button', { name: 'Langue : Français' }).click();
     await expect(page.getByRole('menuitemradio', { name: 'Français' })).toHaveAttribute('aria-checked', 'true');
   });
 

@@ -19,7 +19,7 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 - **Several Computers**: Instances on the same network with the same sync key in `config.yaml` find each other and keep their competitions, participants and results in sync (see `backend/README.md`).
 - **Live Display**: The *Live* page shows the public what every synced computer is timing in an event (participant up next, running clocks, last times) and the ranking by best time (for the same time, the one reached at the earliest attempt first).
 - **Real-Time UI Synchronization**: Low-latency WebSocket event distribution to connected Vue.js clients.
-- **English, French and German**: The interface language is chosen in the title menu and remembered by the browser (the browser's language the first time). See *Translations* below to add one.
+- **English, French and German**: The interface language is chosen with the flag at the right of the title bar, which opens the list of the languages, and remembered by the browser (the browser's language the first time). See *Translations* below to add one.
 
 ---
 
@@ -153,7 +153,7 @@ The interface texts are in `frontend/src/locales`, with [vue-i18n](https://vue-i
 
 - **Change a text**: edit it in each language file. `{name}` is replaced by a value, `one | many` picks a form by count, and `{ } @ $ |` cannot be used as plain text.
 - **Add a text**: add its key to `en.ts` and to every other language. `npm run build` fails when a key used in the code is missing from `en.ts` (`npm run check:i18n`), or when a language misses a key of `en.ts` (type check).
-- **Add a language**: copy `en.ts` to `<code>.ts` (e.g. `es.ts`), translate it, then add it to `LOCALES` and `messages` in `frontend/src/i18n.ts` (and a plural rule if it differs from English), and its flag to `frontend/src/components/nav/LanguageFlag.vue`. It then appears in the title menu.
+- **Add a language**: copy `en.ts` to `<code>.ts` (e.g. `es.ts`), translate it, then add it to `LOCALES` and `messages` in `frontend/src/i18n.ts` (and a plural rule if it differs from English), and its flag to `frontend/src/components/nav/LanguageFlag.vue`. It then appears in the list of the languages of the title bar.
 
 Texts sent by the backend (validation problems, device errors and hints) are not translated.
 

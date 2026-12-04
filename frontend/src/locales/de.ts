@@ -40,6 +40,7 @@ const de: Messages = {
     menu: 'Timing-Menü',
     pageSwitch: 'Rennen- oder Live-Seite',
     language: 'Sprache',
+    languageCurrent: 'Sprache: {language}',
   },
 
   lock: {

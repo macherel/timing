@@ -40,6 +40,7 @@ const fr: Messages = {
     menu: 'Menu de Timing',
     pageSwitch: 'Page course ou direct',
     language: 'Langue',
+    languageCurrent: 'Langue : {language}',
   },
 
   lock: {

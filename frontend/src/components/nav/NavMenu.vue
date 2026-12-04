@@ -3,8 +3,6 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { usePopover } from '../../composables/usePopover';
 import SyncIndicator from '../SyncIndicator.vue';
-import LanguageFlag from './LanguageFlag.vue';
-import { LOCALES, locale, setLocale } from '../../i18n';
 import { adminLocked } from '../../adminLock';
 import { listTarget, pageLock } from '../../selection';
 import { quitApp } from '../../shutdown';
@@ -104,24 +102,6 @@ async function openWithKeyboard(): Promise<void> {
           </RouterLink>
         </template>
       </template>
-      <div class="group-label" role="presentation">{{ $t('nav.language') }}</div>
-      <div class="languages" role="group" :aria-label="$t('nav.language')">
-        <button
-          v-for="option in LOCALES"
-          :key="option.code"
-          type="button"
-          role="menuitemradio"
-          class="item language"
-          :class="{ current: locale === option.code }"
-          :aria-checked="locale === option.code"
-          :lang="option.code"
-          :title="option.name"
-          :aria-label="option.name"
-          @click="setLocale(option.code)"
-        >
-          <LanguageFlag :code="option.code" />
-        </button>
-      </div>
       <div class="group-label" role="presentation">{{ $t('nav.sync') }}</div>
       <SyncIndicator class="sync-state" @kind="syncKind = $event" />
       <!-- Anyone can close the app, even while the administration is locked -->
@@ -232,28 +212,5 @@ async function openWithKeyboard(): Promise<void> {
   text-align: left;
   color: var(--error);
   cursor: pointer;
-}
-/* Languages side by side, as buttons that look like the menu items */
-.languages {
-  display: flex;
-  gap: 4px;
-  padding: 2px 4px;
-}
-/* Flags: the other languages faded, the current one framed */
-.item.language {
-  margin: 0;
-  padding: 5px 6px;
-  background: transparent;
-  border: 2px solid transparent;
-  cursor: pointer;
-  opacity: 0.55;
-}
-.item.language:hover,
-.item.language:focus-visible {
-  opacity: 1;
-}
-.item.language.current {
-  opacity: 1;
-  border-color: var(--accent);
 }
 </style>
