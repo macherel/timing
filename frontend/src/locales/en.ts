@@ -84,8 +84,6 @@ export default {
     noEvent: 'No event in this competition',
     closeSettings: 'Close the event settings',
     settingsTitle: 'Attempts, times, period and access of this event',
-    reload: '↻ Reload lists',
-    reloadTitle: 'Read the folders and CSV files again',
     settingsOf: 'Settings of {competition} · {event}',
     loadError: 'Cannot load the competitions: {error}',
   },
@@ -287,8 +285,7 @@ export default {
     // {dir} is the working directory
     noCompetition:
       'No competition yet. Create one folder per competition in {dir}, one subfolder per event, and put the participant CSV files in it:',
-    // {button} is switcher.reload
-    noCompetitionThen: 'Then click {button}.',
+    noCompetitionThen: 'Then reload the page.',
   },
 
   eventConfig: {

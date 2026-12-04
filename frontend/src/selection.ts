@@ -24,8 +24,6 @@ export const selectionLock = ref<string | null>(null);
 export const pageLock = ref<string | null>(null);
 // Whether the competition switcher of the navigation bar is open, so a page can open it (e.g. "Choose the competition")
 export const switcherOpen = ref(false);
-// Incremented by "Reload lists" in the competition switcher: race pages read their files again
-export const reloadRequests = ref(0);
 
 let router: Router;
 const query = ref<{ competition: string; event: string }>({ competition: '', event: '' });

@@ -14,7 +14,7 @@ test('explains how to add competitions, then opens the race page on the only com
   await expect(page.getByText('No competition yet.')).toBeVisible();
 
   writeFiles({ 'CFM26/100m/men.csv': '7;Hugo Guérin\n' });
-  await page.getByRole('button', { name: '↻ Reload lists' }).click();
+  await page.reload();
 
   // A single competition and event need no click
   await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);

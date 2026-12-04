@@ -81,8 +81,6 @@ const de: Messages = {
     noEvent: 'Keine Disziplin in diesem Wettkampf',
     closeSettings: 'Disziplin-Einstellungen schließen',
     settingsTitle: 'Versuche, Zeiten, Zeitraum und Zugang dieser Disziplin',
-    reload: '↻ Listen neu laden',
-    reloadTitle: 'Ordner und CSV-Dateien erneut lesen',
     settingsOf: 'Einstellungen von {competition} · {event}',
     loadError: 'Die Wettkämpfe können nicht geladen werden: {error}',
   },
@@ -283,7 +281,7 @@ const de: Messages = {
     titleResults: 'Wähle den Wettkampf und die Disziplin, deren Ergebnisse angezeigt werden',
     noCompetition:
       'Noch kein Wettkampf. Lege in {dir} einen Ordner pro Wettkampf an, darin einen Unterordner pro Disziplin, und lege die CSV-Dateien der Teilnehmer hinein:',
-    noCompetitionThen: 'Klicke dann auf {button}.',
+    noCompetitionThen: 'Lade dann die Seite neu.',
   },
 
   eventConfig: {

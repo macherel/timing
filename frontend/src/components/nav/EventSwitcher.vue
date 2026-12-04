@@ -13,7 +13,6 @@ import {
   competitions,
   competitionsLoaded,
   loadCompetitions,
-  reloadRequests,
   select,
   selectionLock,
   switcherOpen,
@@ -69,10 +68,6 @@ function onEvent(name: string): void {
   close();
 }
 
-function reload(): void {
-  loadCompetitions();
-  reloadRequests.value++;
-}
 </script>
 
 <template>
@@ -144,10 +139,6 @@ function reload(): void {
           </label>
         </div>
       </template>
-
-      <div class="tools">
-        <button type="button" class="link" :title="$t('switcher.reloadTitle')" @click="reload">{{ $t('switcher.reload') }}</button>
-      </div>
 
     </div>
   </div>
@@ -234,20 +225,5 @@ function reload(): void {
 }
 .lock {
   font-size: 0.85em;
-}
-.tools {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.link {
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent);
-  font-size: 0.9em;
-  text-decoration: none;
 }
 </style>

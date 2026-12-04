@@ -26,7 +26,6 @@ const openCompetition = ref(typeof asked === 'string' && asked ? asked : (lastSe
 const isOpen = (competition: string) => openCompetition.value === competition || competitions.value.length === 1;
 const toggle = (competition: string) => (openCompetition.value = openCompetition.value === competition ? '' : competition);
 const panelId = (index: number) => `competition-panel-${index}`;
-const refreshing = ref(false);
 
 function open(competition: string, event: string, replace = false): void {
   const location = eventRoute(target.value, competition, event);
@@ -95,12 +94,6 @@ watch(
   { immediate: true },
 );
 
-async function reload(): Promise<void> {
-  refreshing.value = true;
-  await loadCompetitions();
-  refreshing.value = false;
-}
-
 // Folders added on another computer appear without a reload
 useRaceSocket({
   onMessage: (message) => {
@@ -117,9 +110,6 @@ loadCompetitions();
 
     <div class="heading">
       <h2>{{ $t({ race: 'choice.title', live: 'choice.titleLive', results: 'choice.titleResults' }[target]) }}</h2>
-      <button type="button" class="secondary" :disabled="refreshing" :title="$t('switcher.reloadTitle')" @click="reload">
-        {{ $t('switcher.reload') }}
-      </button>
     </div>
 
     <p v-if="!competitionsLoaded" class="muted">{{ $t('common.loading') }}</p>
@@ -132,9 +122,7 @@ loadCompetitions();
   100m/
     femmes.csv     bib;name
     hommes.csv     1;Hugo Guérin</pre>
-      <i18n-t keypath="choice.noCompetitionThen" tag="p">
-        <template #button><em>{{ $t('switcher.reload') }}</em></template>
-      </i18n-t>
+      <p>{{ $t('choice.noCompetitionThen') }}</p>
     </div>
 
     <div v-else class="accordion">
@@ -202,9 +190,6 @@ loadCompetitions();
 .heading h2 {
   margin: 0;
   flex: 1;
-}
-.heading button {
-  margin: 0;
 }
 /* One fold per competition, its events as large buttons, easy to hit on a touch screen */
 .accordion {

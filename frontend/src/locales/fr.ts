@@ -80,8 +80,6 @@ const fr: Messages = {
     noEvent: 'Aucune épreuve dans cette compétition',
     closeSettings: 'Fermer les réglages de l’épreuve',
     settingsTitle: 'Essais, temps, période et accès de cette épreuve',
-    reload: '↻ Recharger les listes',
-    reloadTitle: 'Relire les dossiers et les fichiers CSV',
     settingsOf: 'Réglages de {competition} · {event}',
     loadError: 'Impossible de charger les compétitions : {error}',
   },
@@ -282,7 +280,7 @@ const fr: Messages = {
     titleResults: 'Choisissez la compétition et l’épreuve dont afficher les résultats',
     noCompetition:
       'Aucune compétition pour l’instant. Créez un dossier par compétition dans {dir}, un sous-dossier par épreuve, et placez-y les fichiers CSV des participants :',
-    noCompetitionThen: 'Cliquez ensuite sur {button}.',
+    noCompetitionThen: 'Rechargez ensuite la page.',
   },
 
   eventConfig: {

@@ -32,7 +32,6 @@ import {
   competitionsLoaded,
   loadCompetitions,
   pageLock,
-  reloadRequests,
   select,
   selectedLine,
   selectLine,
@@ -521,8 +520,6 @@ watch([competitionName, event], () => {
   loadParticipants();
 });
 watch(selected, () => (lastResult.value = null));
-// "Reload lists" in the competition switcher
-watch(reloadRequests, loadParticipants);
 
 onMounted(reload);
 </script>

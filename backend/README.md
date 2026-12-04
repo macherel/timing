@@ -338,7 +338,7 @@ ID,LastName,FirstName,Country,Gender,Age Group
 - `<competition>-<event>-results.csv` and `<competition>-<event>-uda-results.csv` are not participant lists, nor is any file in the UDA results format (`bib,status,minutes,seconds,fraction` lines, see below), whatever its name.
 - UTF-8 (with or without BOM) and Windows-1252 (Excel on Windows) are both read correctly.
 - Rows with a bib that is not a number, without a name, or with a bib already used in the event are skipped and listed on the race page.
-- Files are read on every request: click _↻ Reload lists_ in the competition menu of the title ("CFM26 · 100m ▾") after adding or editing them.
+- Files are read on every request: reload the page after adding or editing them by hand.
 
 ### Event settings (`config.yaml`)
 
