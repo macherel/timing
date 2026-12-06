@@ -402,6 +402,7 @@ const fr: Messages = {
   },
 
   race: {
+    participantTaken: '{bib} {name} est déjà sélectionné ailleurs ({where}) : choisissez un autre participant.',
     reason: {
       notStarted: 'sa période commence le {date}',
       ended: 'sa période s’est terminée le {date}',
@@ -540,6 +541,8 @@ const fr: Messages = {
     allUsed: 'Tous les essais sont utilisés',
     done: 'terminé',
     noMatch: 'Aucun participant ne correspond à « {query} »',
+    takenOn: 'sur {line} · {computer}',
+    takenBy: 'sur {computer}',
   },
 
   live: {

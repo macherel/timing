@@ -583,6 +583,21 @@ function setPeerActivity(peer: Peer, activity: unknown): void {
     broadcastLive();
 }
 
+/**
+ * The synced computer and its line where a participant of an event is ready or running, as its last activity says,
+ * or null. A participant runs on one line at a time: the race page does not let them get ready on another.
+ */
+export function peerRunOf(competition: string, event: string, bib: string): { computer: string; line: string; status: 'ready' | 'running' } | null {
+    for (const peer of peers.values()) {
+        for (const { line, run } of peer.activity?.lines ?? []) {
+            if (run.status !== 'idle' && run.competition === competition && run.event === event && run.participant?.bib === bib) {
+                return { computer: peer.name, line, status: run.status };
+            }
+        }
+    }
+    return null;
+}
+
 /** This computer and the synced ones, with what they are doing. */
 export function getLive(): LiveInstance[] {
     const self: LiveInstance = { id: INSTANCE_ID, name: config?.name ?? os.hostname(), self: true, clockOffsetMs: 0, ...localActivity() };

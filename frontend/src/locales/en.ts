@@ -407,6 +407,7 @@ export default {
   },
 
   race: {
+    participantTaken: '{bib} {name} is already selected elsewhere ({where}): choose another participant.',
     // Why an event is closed (or would be): completes "is closed: …" and "is open although …"
     reason: {
       notStarted: 'its period starts on {date}',
@@ -548,6 +549,8 @@ export default {
     allUsed: 'All attempts used',
     done: 'done',
     noMatch: 'No participant matches “{query}”',
+    takenOn: 'on {line} · {computer}',
+    takenBy: 'on {computer}',
   },
 
   live: {

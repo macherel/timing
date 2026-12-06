@@ -389,6 +389,29 @@ test('gives each tab its own manual line, so several participants run at once on
   await expect(other.getByTestId('current-line')).toHaveText('Manuel 2');
 });
 
+test('does not let a participant selected on another line be selected again', async ({ page, context }) => {
+  await page.goto('/CFM26/100m/race');
+  await chooseLine(page, 'Line 1');
+  await pickParticipant(page, 'hug', '7 Hugo Guérin');
+
+  const other = await context.newPage();
+  await other.goto('/CFM26/100m/race');
+  await chooseLine(other, 'Line 2');
+  await participantInput(other).fill('hug');
+  const hugo = other.getByRole('option', { name: /7 Hugo Guérin/ });
+  await expect(hugo).toHaveAttribute('aria-disabled', 'true');
+  await expect(hugo.getByTestId('taken')).toContainText('on Line 1');
+  // Playwright does not click a disabled option by itself
+  await hugo.click({ force: true });
+  await expect(participantInput(other)).toHaveValue('hug');
+
+  // Once chosen another participant on the first line, Hugo is free again
+  await pickParticipant(page, 'lea', '12 Léa Martin');
+  await expect(hugo).not.toHaveAttribute('aria-disabled');
+  await hugo.click();
+  await expect(participantInput(other)).toHaveValue('7 · Hugo Guérin');
+});
+
 test('closes the event settings with the gear, asking first when changes are not saved', async ({ page }) => {
   await page.goto('/CFM26/100m/race');
   await chooseLine(page);

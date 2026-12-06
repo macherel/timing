@@ -403,6 +403,7 @@ const de: Messages = {
   },
 
   race: {
+    participantTaken: '{bib} {name} ist bereits anderswo ausgewählt ({where}): wählen Sie einen anderen Teilnehmer.',
     // Nebensätze (Verb am Ende): ergänzen „geschlossen, weil …“ und „geöffnet, obwohl …“
     reason: {
       notStarted: 'ihr Zeitraum am {date} beginnt',
@@ -544,6 +545,8 @@ const de: Messages = {
     allUsed: 'Alle Versuche verbraucht',
     done: 'fertig',
     noMatch: 'Kein Teilnehmer passt zu „{query}“',
+    takenOn: 'auf {line} · {computer}',
+    takenBy: 'auf {computer}',
   },
 
   live: {

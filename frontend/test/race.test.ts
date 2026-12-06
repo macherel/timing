@@ -6,7 +6,8 @@ import { rankingRows } from '../src/race/rankingRows';
 import { cellText, defaultRankingColumns, rankingColumns, sameColumns, templateProblem, toStandings, usualTitle, variablesOf } from '../src/race/rankingColumns';
 import { rankAt, rankParticipants } from '../src/race/ranking';
 import { countsAsAttempt, eliminatedAt, failedAt, openDistance, recentRunsOf, sameRun } from '../src/race/results';
-import type { Participant, RunResult } from '../src/types';
+import { takenParticipants } from '../src/race/takenParticipants';
+import type { LiveInstance, Participant, RunResult } from '../src/types';
 
 describe('format', () => {
   it('shows race times with milliseconds, and minutes from one minute', () => {
@@ -321,5 +322,45 @@ describe('rankingColumns', () => {
     expect(templateProblem('{lang}', variablesOf('results'))).toBeNull();
     expect(sameColumns(defaultRankingColumns('results'), defaultRankingColumns('results'))).toBe(true);
     expect(sameColumns(defaultRankingColumns('results'), defaultRankingColumns('live'))).toBe(false);
+  });
+});
+
+describe('takenParticipants', () => {
+  const ready = (line: string, bib: string, event = 'E') => ({
+    line,
+    enabled: true,
+    ready: true,
+    run: { status: 'ready' as const, competition: 'C', event, participant: { bib, name: `P${bib}`, category: '' } },
+    lastResult: null,
+  });
+  const view = (line: string | null, bib: string | null, event = 'E') => ({
+    competition: 'C',
+    event,
+    line,
+    participant: bib ? { bib, name: `P${bib}` } : null,
+  });
+  const instance = (name: string, self: boolean, lines: any[], viewing: any[]): LiveInstance =>
+    ({ id: name, name, self, clockOffsetMs: 0, lines, viewing }) as LiveInstance;
+
+  it('takes the participants selected, ready or running elsewhere, here or on a synced computer, in the same event', () => {
+    const taken = takenParticipants(
+      [
+        instance('Here', true, [ready('Line 1', '1'), ready('Line 2', '2')], [view('Line 1', '1'), view('Line 2', '2'), view('Line 2', '3')]),
+        instance('There', false, [ready('Line 1', '4'), ready('Line 2', '5', 'Other')], [view('Manuel', '6'), view(null, '7', 'Other')]),
+      ],
+      'C',
+      'E',
+      { line: 'Line 1', bib: '1' },
+    );
+    expect([...taken.keys()].sort()).toEqual(['2', '3', '4', '6']);
+    expect(taken.get('4')).toEqual({ computer: 'There', line: 'Line 1' });
+  });
+
+  it('leaves out the run of its own line and what it shows itself', () => {
+    const taken = takenParticipants([instance('Here', true, [ready('Line 1', '1')], [view('Line 1', '1')])], 'C', 'E', {
+      line: 'Line 1',
+      bib: '1',
+    });
+    expect(taken.size).toBe(0);
   });
 });

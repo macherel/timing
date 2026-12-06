@@ -1377,7 +1377,7 @@ paths:
         '409':
           description: |
             The line is not ready (see LineRun.ready), a run is in progress on the line, the participant is ready or
-            running on another line, has no attempt left, the event is closed, it is timed by hand or measures a
+            running on another line (of this computer, or of a synced one), has no attempt left, the event is closed, it is timed by hand or measures a
             distance and the line is not the manual line (or the other way round), the distance is missing or not
             a whole number of centimetres, the participant is eliminated (all the attempts allowed at one distance
             used), or they started another distance and did not validate it yet (unless allowDistanceChange)

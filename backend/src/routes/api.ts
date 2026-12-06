@@ -102,6 +102,7 @@ import {
     isPeerRequest,
     onPeerActivity,
     onPeerNotification,
+    peerRunOf,
     syncedFilePath,
 } from '../services/syncService.js';
 
@@ -651,6 +652,13 @@ router.post('/lines/:line/ready', async (req: Request, res: Response) => {
     const participant = list?.participants.find((p) => p.bib === String(bib));
     if (!participant) {
         res.status(404).json({ problems: ['Unknown competition, event or participant.'] });
+        return;
+    }
+    const elsewhere = peerRunOf(competition, event, participant.bib);
+    if (elsewhere) {
+        res.status(409).json({
+            problems: [`${participant.bib} ${participant.name} is already ${elsewhere.status} on ${elsewhere.line} of ${elsewhere.computer}.`],
+        });
         return;
     }
     const problem = await prepareRun(target.line, competition, event, participant, distance, unlock === true);

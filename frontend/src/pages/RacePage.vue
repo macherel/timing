@@ -6,6 +6,7 @@ import type {
   EventSettings,
   LineRun,
   LinesResponse,
+  LiveInstance,
   RunStatus,
   Participant,
   ParticipantsResponse,
@@ -19,6 +20,7 @@ import { useFocusAlert } from '../composables/useFocusAlert';
 import ParticipantPicker from '../components/race/ParticipantPicker.vue';
 import { countsAsAttempt, eliminatedAt, recentRunsOf, sameRun } from '../race/results';
 import { claimManualLine, manualLine } from '../race/manualLine';
+import { takenParticipants, type TakenBy } from '../race/takenParticipants';
 import RunPanel from '../components/race/RunPanel.vue';
 import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
@@ -172,10 +174,45 @@ const { alerting: focusAlerting, flashing: focusFlashing } = useFocusAlert(
   () => ({ flash: settings.value.focusFlash ?? true, sound: settings.value.focusSound ?? true }),
   () => t('race.focusLostTitle'),
 );
+// What every race page of this computer and of the synced ones shows, pushed by the backend (see the live page)
+const instances = ref<LiveInstance[]>([]);
+async function loadLive(): Promise<void> {
+  try {
+    instances.value = (await getJson<{ instances: LiveInstance[] }>('/api/live')).instances;
+  } catch {
+    // Only used to tell the participants taken elsewhere: the next update brings them
+  }
+}
+// The participants of the event already selected on another race page, or ready or running on another line, here or
+// on a synced computer: they cannot be selected here, a participant runs on one line at a time
+const takenBibs = computed<Map<string, TakenBy>>(() =>
+  eventExists.value
+    ? takenParticipants(instances.value, competitionName.value, event.value, {
+        line: line.value?.line ?? null,
+        bib: selected.value?.bib ?? null,
+      })
+    : new Map(),
+);
+// Where each of them is taken, to show in the list of the participants
+const takenLabels = computed(
+  () =>
+    new Map(
+      [...takenBibs.value].map(([bib, by]) => [
+        bib,
+        by.line ? t('picker.takenOn', { line: by.line, computer: by.computer }) : t('picker.takenBy', { computer: by.computer }),
+      ]),
+    ),
+);
+// Why the participant selected here cannot get ready: taken elsewhere meanwhile (selected at the same time), or null
+const selectedTaken = computed(() => {
+  const participant = selected.value;
+  const where = participant ? takenLabels.value.get(participant.bib) : undefined;
+  return participant && where ? t('race.participantTaken', { bib: participant.bib, name: participant.name, where }) : null;
+});
 // Quick selection from the last runs: a participant of the participant files, while no run is in progress
 const participantBibs = computed(() => new Set(participants.value.map((p) => p.bib)));
 function selectByBib(bib: string): void {
-  if (locked.value) return;
+  if (locked.value || takenBibs.value.has(bib)) return;
   selected.value = participants.value.find((p) => p.bib === bib) ?? selected.value;
 }
 // Bibs of the participants who used all their attempts, or all those allowed at one distance (eliminated)
@@ -297,6 +334,8 @@ async function chooseLine(name: string): Promise<void> {
 function onMessage(message: ServerMessage): void {
   if (message.type === 'RUN_UPDATE') {
     setRun(message.line, message.run);
+  } else if (message.type === 'LIVE_UPDATE') {
+    instances.value = message.instances;
   } else if (message.type === 'LINES_UPDATE') {
     lines.value = message.lines;
     showRun();
@@ -361,6 +400,7 @@ const { send } = useRaceSocket({
   onMessage,
   onConnect: () => {
     loadLines();
+    loadLive();
     sendViewing();
   },
 });
@@ -590,11 +630,13 @@ onMounted(reload);
           v-model="selected"
           :participants="participants"
           :finished="finishedBibs"
+          :taken="takenLabels"
           :disabled="locked"
         />
       </div>
     </section>
 
+    <p v-if="eventExists && !locked && selectedTaken" class="alert warn" data-testid="participant-taken">{{ selectedTaken }}</p>
     <p v-if="eventExists && forcedOpen" class="alert hint">
       {{ $t('race.forcedOpen', { competition: competitionName, event, reason: outsidePeriod }) }}
     </p>
@@ -625,7 +667,7 @@ onMounted(reload);
       :closed="closedReason"
       :line="line?.line ?? null"
       :key-label="triggerKeyLabel"
-      :start-blocked="startBlocked"
+      :start-blocked="startBlocked ?? selectedTaken"
       :attempts="settings.attempts"
       :best="settings.best"
       :precision="settings.precision"

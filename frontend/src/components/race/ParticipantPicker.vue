@@ -10,6 +10,9 @@ const props = defineProps<{
   participants: Participant[];
   // Bibs of the participants who used all their attempts: still listed, but shown as done
   finished?: Set<string>;
+  // The participants already taken on another race page (selected, ready or running), with where: listed, but they
+  // cannot be chosen
+  taken?: Map<string, string>;
   disabled?: boolean;
 }>();
 const selected = defineModel<Participant | null>({ required: true });
@@ -44,6 +47,7 @@ function onInput(): void {
 }
 
 function choose(participant: Participant): void {
+  if (props.taken?.has(participant.bib)) return;
   selected.value = participant;
   open.value = false;
 }
@@ -108,14 +112,16 @@ defineExpose({ focus: () => input.value?.focus() });
         :id="`${listId}-${index}`"
         :key="participant.bib"
         role="option"
-        :class="{ finished: finished?.has(participant.bib) }"
+        :class="{ finished: finished?.has(participant.bib), taken: taken?.has(participant.bib) }"
         :aria-selected="index === activeIndex"
+        :aria-disabled="taken?.has(participant.bib) || undefined"
         @mousedown.prevent="choose(participant)"
         @mousemove="activeIndex = index"
       >
         <span class="bib mono">{{ participant.bib }}</span>
         <span class="name">{{ participant.name }}</span>
         <span v-if="participant.category" class="category muted">{{ participant.category }}</span>
+        <span v-if="taken?.has(participant.bib)" class="badge taken" data-testid="taken">{{ taken.get(participant.bib) }}</span>
         <span v-if="finished?.has(participant.bib)" class="badge done" :title="$t('picker.allUsed')">{{ $t('picker.done') }}</span>
       </li>
       <li v-if="suggestions.length === 0" class="empty muted">{{ $t('picker.noMatch', { query: query.trim() }) }}</li>
@@ -184,6 +190,17 @@ defineExpose({ focus: () => input.value?.focus() });
   color: var(--text-muted);
   font-weight: normal;
   text-decoration: line-through;
+}
+.suggestions li.taken {
+  cursor: not-allowed;
+}
+.suggestions li.taken .bib,
+.suggestions li.taken .name {
+  color: var(--text-muted);
+  font-weight: normal;
+}
+.badge.taken {
+  font-size: 0.75em;
 }
 .badge.done {
   font-size: 0.75em;
