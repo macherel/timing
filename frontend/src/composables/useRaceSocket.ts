@@ -6,8 +6,10 @@ const RECONNECT_DELAY_MS = 2000;
 const EVENTS_KEPT = 100;
 
 function getWebSocketUrl(): string {
+  // In dev mode the backend runs separately, on port 3001 of the computer that serves the page (also when it is
+  // opened from another computer of the network, see npm run dev:lan)
   if (import.meta.env.DEV) {
-    return 'ws://localhost:3001';
+    return `ws://${window.location.hostname}:3001`;
   }
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${window.location.host}`;

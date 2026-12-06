@@ -71,7 +71,7 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 ├── release/                  # Release packages, not in git
 ├── playwright.config.ts      # End-to-end test settings: server, browser
 ├── redocly.yaml              # Linter settings for backend/openapi.yaml (npx @redocly/cli lint)
-├── package.json              # Root scripts: dev, build, start, package, test, test:e2e
+├── package.json              # Root scripts: dev, dev:lan, build, start, package, test, test:e2e
 └── README.md                 # Root documentation
 ```
 
@@ -96,6 +96,10 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
    npm install
    npm run dev
    ```
+
+   To open the dev app from the other computers of the network too, run `npm run dev:lan` from the root instead of
+   `npm run dev`: it starts the backend and the frontend, and Vite shows the address to open (`Network: http://…:5173`).
+   The firewall must let ports 5173 (frontend) and 3001 (backend, for the WebSocket) in.
 
 ---
 
