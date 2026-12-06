@@ -238,10 +238,16 @@ function linesUsing(device: DeviceForm): string[] {
 // ---------------------------------------------------------------------------
 
 
-/** The recent reports of the connected interfaces of a device, oldest first, and why they cannot be read. */
+/**
+ * The recent reports of the connected interfaces of a device, oldest first, and why they cannot be read.
+ * When the app listens to one of them for the device's rule, only that one counts: the others (e.g. the keyboard
+ * interface of a receiver, that Windows does not let the app read) are not the ones its lines use.
+ */
 function deviceReports(device: DeviceForm): { reports: { path: string; report: RecentReport }[]; failure: string | null; found: boolean } {
   const status = hardwareStatus.value;
-  const interfaces = deviceInterfaces(device, status);
+  const all = deviceInterfaces(device, status);
+  const ruled = all.filter((item) => status?.devices.some((d) => d.path === item.path));
+  const interfaces = ruled.length > 0 ? ruled : all;
   const reports: { path: string; report: RecentReport }[] = [];
   let failure: string | null = null;
   for (const item of interfaces) {
