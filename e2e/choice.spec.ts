@@ -64,7 +64,7 @@ test('switches between the race and live pages, on the list and on an event', as
   await page.getByRole('button', { name: /^UNICON22 / }).click();
   await page.getByRole('region', { name: 'UNICON22' }).getByRole('button', { name: 'Slalom' }).click();
   await expect(page).toHaveURL(/\/UNICON22\/Slalom\/live$/);
-  await expect(page.getByRole('heading', { name: 'Ranking' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Provisional ranking' })).toBeVisible();
 
   // The switch keeps the competition and event
   await pageSwitch.getByRole('link', { name: 'Race' }).click();

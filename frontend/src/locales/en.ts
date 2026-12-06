@@ -138,9 +138,29 @@ export default {
     displayNameHint: 'Title of the pages of the event, instead of the competition and event (also in full screen). Empty: those.',
     virtualRanking: 'Virtual rank in the ranking during a run',
     virtualRankingHint: 'During a run, while their time is better than their best (or for their first time), the ranking of the live page also shows the participant at their virtual rank (the rank of their time if they stopped now), with the clock in colour. Otherwise, they stay at their rank, the clock smaller before their best. The ranks of the others do not change.',
+    rankingColumns: {
+      label: 'Ranking columns',
+      liveHint: 'As the columns of the UDA export: a title and a value, templates (see the syntax). The value {\'{\'}liveBest{\'}\'} alone shows the best result as usual: during a run, the running clock in colour; after a run, its result smaller before the best. An empty title takes the usual title of the variable of the value (rank, bib, name, best result…), in the language of the page.',
+      resultsHint: 'As the columns of the UDA export: a title and a value, templates (see the syntax). A click on the cell of the name (or of the first column) opens the details of the participant. An empty title takes the usual title of the variable of the value (rank, bib, name, best result…), in the language of the page.',
+      reset: 'Back to the usual columns',
+      titleOf: '{page}, column {n}: title',
+      valueOf: '{page}, column {n}: value',
+      moveEarlier: '{page}, column {n}: move up',
+      moveLater: '{page}, column {n}: move down',
+      removeColumn: '{page}, column {n}: remove',
+      vars: {
+        best: 'Best result, as the page shows it (12.35, 3.45 m), empty without one',
+        liveBest: 'Alone in the value: the cell of the best result of the live page (running clock in colour during a run, last run smaller). Otherwise, the best result, or during a run the time so far',
+        lang: 'Language of the page (fr, en or de), to write a title or a value in each language',
+      },
+    },
     paragraphs: {
       measure: 'Measurement',
       display: 'Display',
+      allPages: 'All pages',
+      racePage: 'Race page',
+      livePage: 'Live page',
+      resultsPage: 'Results page',
       focusAlert: 'Page out of focus during a run',
     },
     focusAlert: {
@@ -230,6 +250,7 @@ export default {
       variables: 'Variables',
       syntax: {
         variable: 'The value of a variable (see the list below).',
+        lang: 'A title in the language of the page.',
         formula: 'A formula on whole numbers: + - * and parentheses.',
         division: 'Whole division: 345 / 100 gives 3.',
         remainder: 'Remainder of the whole division: 345 % 100 gives 45.',
@@ -542,6 +563,8 @@ export default {
     ready: 'Ready',
     waiting: 'Waiting',
     ranking: 'Ranking',
+    provisionalRanking: 'Provisional ranking',
+    provisionalNote: 'For information only: this ranking is not official.',
     noResult: 'No result yet.',
     othersLeftOut: 'Other participants not shown',
     bib: 'Bib',
@@ -555,6 +578,7 @@ export default {
   },
 
   results: {
+    notOfficial: 'For information only: these results are not official.',
     choose: 'Choose the competition and event to show the results of.',
     search: 'Search for a participant in the ranking',
     searchPlaceholder: 'Bib or name',

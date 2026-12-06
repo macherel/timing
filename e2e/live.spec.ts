@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { resetServer, cross, getReady, participantInput, pickParticipant, chooseLine, resetWorkDir, writeFiles } from './helpers';
+import { resetServer, cross, getReady, participantInput, pickParticipant, chooseLine, readFile, resetWorkDir, writeFiles } from './helpers';
 
 const RESULTS_HEADER = 'bib;name;start;finish;status;updated';
 
@@ -120,8 +120,50 @@ test('ranks by best valid time, invalid runs left out and disqualified runs with
   expect(await cells(0)).toEqual(['1', '12', 'Léa Martin', '10.25', '1']);
   expect(await cells(1)).toEqual(['2', '7', 'Hugo Guérin', '11.50', '2']);
   expect(await cells(2)).toEqual(['–', '21', 'Jean-Luc Martin', '—', '1']);
-  // No participant has a category: no category column
-  await expect(live.getByRole('columnheader', { name: 'Open category' })).toHaveCount(0);
+  await expect(live.getByTestId('provisional-note')).toHaveText('For information only: this ranking is not official.');
+});
+
+test('shows the columns of the ranking set in the settings, the usual ones without the category', async ({ page }) => {
+  writeFiles({
+    'CFM26/100m/women.csv': 'bib;name;Category;Club\n12;Léa Martin;Junior F;CNM\n',
+    'CFM26/100m/CFM26-100m-results.csv': [RESULTS_HEADER, '12;Léa Martin;2026-11-05T10:01:00Z;2026-11-05T10:01:10.250Z;OK;2026-11-05T10:01:10Z'].join('\n'),
+  });
+  const { race, live } = await openPages(page);
+  const headers = live.locator('.ranking thead th');
+  await expect(headers).toHaveText(['#', 'Bib', 'Name', 'Best time', 'Number of runs']);
+  await expect(live.locator('.ranking tbody tr').first().locator('td')).toHaveText(['1', '12', 'Léa Martin', '10.25', '1']);
+
+  // The bib and the runs removed, the name with the club and moved first, the rank last
+  await race.goto('/CFM26/100m/config/advanced');
+  await race.getByTestId('group-live-page').locator(':scope > summary').click();
+  const editor = race.getByTestId('live-columns');
+  await editor.getByRole('button', { name: 'Live page, column 5: remove' }).click();
+  await editor.getByRole('button', { name: 'Live page, column 2: remove' }).click();
+  await editor.getByRole('button', { name: 'Live page, column 1: move down' }).click();
+  await editor.getByRole('button', { name: 'Live page, column 2: move down' }).click();
+  // The usual columns have no title: the usual one is shown, in the language of the page
+  await expect(editor.getByLabel('Live page, column 1: title')).toHaveValue('');
+  await expect(editor.getByLabel('Live page, column 1: title')).toHaveAttribute('placeholder', 'Name');
+  await editor.getByLabel('Live page, column 1: title').fill('Who');
+  // A template that cannot be read is said, and refused
+  await editor.getByLabel('Live page, column 1: value').fill('{name} ({club})');
+  await expect(editor.getByRole('alert')).toContainText('unknown variable "club"');
+  await race.getByRole('button', { name: 'Save' }).click();
+  await expect(editor.getByLabel('Live page, column 1: value')).toHaveJSProperty('validity.valid', false);
+  await editor.getByLabel('Live page, column 1: value').fill('{name} ({col("Club")})');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await race.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('liveColumns:\n  - title: Who\n    value: \'{name} ({col("Club")})\'\n');
+  await expect(headers).toHaveText(['Who', 'Best time', '#']);
+  await expect(live.locator('.ranking tbody tr').first().locator('td')).toHaveText(['Léa Martin (CNM)', '10.25', '1']);
+
+  // Back to the usual columns: none saved
+  await race.goto('/CFM26/100m/config/advanced');
+  await race.getByTestId('group-live-page').locator(':scope > summary').click();
+  await race.getByTestId('live-reset-columns').click();
+  await race.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('#liveColumns:');
+  await expect(headers).toHaveText(['#', 'Bib', 'Name', 'Best time', 'Number of runs']);
 });
 
 test('shows the first participants of the ranking, and one who just ran below them with their neighbours', async ({ page, request }) => {
@@ -326,22 +368,15 @@ test('keeps a participant who just ran highlighted until the next one finishes o
   await expect(recent).toContainText('Runner 4');
 });
 
-test('shows the category column when a participant has one', async ({ page }) => {
+test('does not show the category, even when a participant has one', async ({ page }) => {
   writeFiles({
     'CFM26/100m/men.csv': 'Dossard;Nom;Age Group\n7;Hugo Guérin;Sénior M\n',
-    'CFM26/100m/CFM26-100m-results.csv': [
-      RESULTS_HEADER,
-      '7;Hugo Guérin;2026-11-05T10:00:00Z;2026-11-05T10:00:12.000Z;OK;2026-11-05T10:00:12Z',
-      '12;Léa Martin;2026-11-05T10:01:00Z;2026-11-05T10:01:10.250Z;OK;2026-11-05T10:01:10Z',
-    ].join('\n'),
+    'CFM26/100m/CFM26-100m-results.csv': [RESULTS_HEADER, '7;Hugo Guérin;2026-11-05T10:00:00Z;2026-11-05T10:00:12.000Z;OK;2026-11-05T10:00:12Z'].join('\n'),
   });
   const { live } = await openPages(page);
-  const rows = live.locator('.ranking tbody tr');
-  await expect(rows).toHaveCount(2);
-  await expect(live.locator('.ranking th').nth(3)).toHaveText('Open category');
-  // A participant without category gets an empty cell
-  await expect(rows.nth(0).locator('td').nth(3)).toHaveText('');
-  await expect(rows.nth(1).locator('td').nth(3)).toHaveText('Sénior M');
+  await expect(live.locator('.ranking tbody tr')).toHaveCount(1);
+  await expect(live.locator('.ranking thead th')).toHaveText(['#', 'Bib', 'Name', 'Best time', 'Number of runs']);
+  await expect(live.locator('.ranking')).not.toContainText('Sénior M');
 });
 
 test('updates the ranking at each finish, also for a participant who runs again', async ({ page, request }) => {

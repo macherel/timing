@@ -134,9 +134,29 @@ const fr: Messages = {
     displayNameHint: 'Titre des pages de l’épreuve, à la place de la compétition et de l’épreuve (aussi en plein écran). Vide : celles-ci.',
     virtualRanking: 'Rang virtuel dans le classement pendant un passage',
     virtualRankingHint: 'Pendant un passage, tant que son temps est meilleur que son meilleur temps (ou pour son premier temps), le classement de la page Direct montre aussi le participant à son rang virtuel (le rang de son temps s’il s’arrêtait maintenant), avec le chrono en couleur. Sinon, il reste à son rang, le chrono en petit devant son meilleur temps. Les rangs des autres ne changent pas.',
+    rankingColumns: {
+      label: 'Colonnes du classement',
+      liveHint: 'Comme les colonnes de l’export UDA : un titre et une valeur, des modèles (voir la syntaxe). La valeur {\'{\'}liveBest{\'}\'} seule montre la meilleure performance comme d’habitude : pendant un passage, le chrono en couleur ; après un passage, son résultat en petit devant la meilleure. Un titre vide prend le titre habituel de la variable de la valeur (rang, dossard, nom, meilleure performance…), dans la langue de la page.',
+      resultsHint: 'Comme les colonnes de l’export UDA : un titre et une valeur, des modèles (voir la syntaxe). Un clic sur la cellule du nom (ou de la première colonne) ouvre le détail du participant. Un titre vide prend le titre habituel de la variable de la valeur (rang, dossard, nom, meilleure performance…), dans la langue de la page.',
+      reset: 'Revenir aux colonnes habituelles',
+      titleOf: '{page}, colonne {n} : titre',
+      valueOf: '{page}, colonne {n} : valeur',
+      moveEarlier: '{page}, colonne {n} : monter',
+      moveLater: '{page}, colonne {n} : descendre',
+      removeColumn: '{page}, colonne {n} : supprimer',
+      vars: {
+        best: 'Meilleure performance, comme la page l’affiche (12.35, 3,45 m), vide sans performance',
+        liveBest: 'Seule dans la valeur : la cellule de la meilleure performance de la page Direct (chrono en couleur pendant un passage, dernier passage en petit). Sinon, la meilleure performance, ou pendant un passage le temps écoulé',
+        lang: 'Langue de la page (fr, en ou de), pour écrire un titre ou une valeur dans chaque langue',
+      },
+    },
     paragraphs: {
       measure: 'Mesure',
       display: 'Affichage',
+      allPages: 'Toutes les pages',
+      racePage: 'Page de course',
+      livePage: 'Page Direct',
+      resultsPage: 'Page Résultats',
       focusAlert: 'Page sans le focus pendant un passage',
     },
     focusAlert: {
@@ -226,6 +246,7 @@ const fr: Messages = {
       variables: 'Variables',
       syntax: {
         variable: 'La valeur d’une variable (voir la liste ci-dessous).',
+        lang: 'Un titre dans la langue de la page.',
         formula: 'Une formule sur des nombres entiers : + - * et parenthèses.',
         division: 'Division entière : 345 / 100 donne 3.',
         remainder: 'Reste de la division entière : 345 % 100 donne 45.',
@@ -534,6 +555,8 @@ const fr: Messages = {
     ready: 'Prêt',
     waiting: 'En attente',
     ranking: 'Classement',
+    provisionalRanking: 'Classement provisoire',
+    provisionalNote: 'Donné à titre indicatif : ce classement ne fait pas foi.',
     noResult: 'Aucun résultat pour l’instant.',
     othersLeftOut: 'Autres participants non affichés',
     bib: 'Dossard',
@@ -547,6 +570,7 @@ const fr: Messages = {
   },
 
   results: {
+    notOfficial: 'Donné à titre indicatif : ces résultats ne font pas foi.',
     choose: 'Choisissez la compétition et l’épreuve dont afficher les résultats.',
     search: 'Rechercher un participant dans le classement',
     searchPlaceholder: 'Dossard ou nom',

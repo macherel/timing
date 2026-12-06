@@ -527,6 +527,49 @@ paths:
                     examples: [['column 3, bib 7: division by 0 (character 6)']]
         '404': { $ref: '#/components/responses/UnknownEvent' }
 
+  /competitions/{competition}/{event}/standings:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    get:
+      tags: [Competitions]
+      summary: Variables of the columns of the rankings
+      description: |
+        For each participant of the event (and any other bib with runs), the variables of the templates of the columns
+        of the rankings of the live and results pages (liveColumns, resultsColumns): those of the lines of the UDA
+        export, as it computes them, and the cells of their row in their participant file by column name, for
+        col("…"). common holds the variables of the titles.
+      operationId: eventStandings
+      responses:
+        '200':
+          description: The variables, by participant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [common, lines]
+                properties:
+                  common:
+                    type: object
+                    additionalProperties: { type: [string, integer, boolean] }
+                    examples: [{ competition: CFM26, event: 100m, measure: time, count: 2 }]
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      required: [bib, vars, columns]
+                      properties:
+                        bib: { type: string }
+                        vars:
+                          type: object
+                          additionalProperties: { type: [string, integer, boolean] }
+                          examples: [{ bib: '7', name: Hugo Guérin, status: OK, rank: 1, minutes: 0, seconds: 10, fraction: 25 }]
+                        columns:
+                          type: object
+                          additionalProperties: { type: string }
+                          examples: [{ Bib: '7', Name: Hugo Guérin, Club: CNM }]
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+
   /competitions/{competition}/{event}/files:
     parameters:
       - $ref: '#/components/parameters/Competition'
@@ -2297,7 +2340,7 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition, and its display name
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
@@ -2313,6 +2356,8 @@ components:
         highlightSeconds: { $ref: '#/components/schemas/EventSettings/properties/highlightSeconds' }
         highlightUntilNext: { $ref: '#/components/schemas/EventSettings/properties/highlightUntilNext' }
         virtualRanking: { $ref: '#/components/schemas/EventSettings/properties/virtualRanking' }
+        liveColumns: { $ref: '#/components/schemas/EventSettings/properties/liveColumns' }
+        resultsColumns: { $ref: '#/components/schemas/EventSettings/properties/resultsColumns' }
         trigger: { $ref: '#/components/schemas/EventSettings/properties/trigger' }
         triggerKey: { $ref: '#/components/schemas/EventSettings/properties/triggerKey' }
         focusFlash: { $ref: '#/components/schemas/EventSettings/properties/focusFlash' }
@@ -2334,7 +2379,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         attempts:
@@ -2416,6 +2461,24 @@ components:
           description: |
             Whether, during a run, the ranking of the live page shows the participant running at the rank of their time
             so far (their virtual rank), with the clock, instead of at the rank of their best
+        liveColumns:
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/UdaColumn' }
+          description: |
+            The columns of the ranking of the live page, as those of the UDA export: the template of their title
+            (header variables) and of their value, with the variables of a line of the UDA export, best (the best result
+            as the page shows it) and liveBest (alone in a value: the best result, or during a run the running clock,
+            shown as the page does). null for the usual columns (rank, bib, name, best result, number of runs)
+        resultsColumns:
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/UdaColumn' }
+          description: |
+            The columns of the ranking of the results page, as liveColumns but without liveBest. null for the usual
+            columns
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }
         focusFlash:
@@ -2523,7 +2586,7 @@ components:
     EventSettingsInput:
       type: object
       description: |
-        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, 5 for rankingRows, 15 for highlightSeconds, false for highlightUntilNext, false for virtualRanking, empty for displayName, gates for trigger, Space for triggerKey, true for focusFlash and focusSound, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
+        Every field is optional (time for measure, null, auto for access, shortest for best, hundredth for precision, up for rounding, 3 for recentRuns, 5 for resultRows, 5 for rankingRows, 15 for highlightSeconds, false for highlightUntilNext, false for virtualRanking, null for liveColumns and resultsColumns, empty for displayName, gates for trigger, Space for triggerKey, true for focusFlash and focusSound, false for udaHeader, null for udaColumns, a comma for udaSeparator, bib for udaSort). start and end accept any ISO 8601 date-time with an offset;
         without an offset they are read in the server's time zone, and a date alone means the start of that day (start)
         or the next midnight (end). The start must be before the end.
       properties:
@@ -2544,6 +2607,14 @@ components:
         highlightSeconds: { type: integer, minimum: 0 }
         highlightUntilNext: { type: boolean }
         virtualRanking: { type: boolean }
+        liveColumns:
+          type: [array, 'null']
+          items: { $ref: '#/components/schemas/UdaColumn' }
+          description: null for the usual columns
+        resultsColumns:
+          type: [array, 'null']
+          items: { $ref: '#/components/schemas/UdaColumn' }
+          description: null for the usual columns
         displayName: { type: string, maxLength: 100 }
         trigger: { $ref: '#/components/schemas/Trigger' }
         triggerKey: { $ref: '#/components/schemas/TriggerKey' }

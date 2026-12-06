@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { resetServer, resetWorkDir, writeFiles, SAMPLE } from './helpers';
+import { readFile, resetServer, resetWorkDir, writeFiles, SAMPLE } from './helpers';
 
 const RESULTS_HEADER = 'bib;name;start;finish;status;updated';
 
@@ -27,6 +27,7 @@ test('shows the whole ranking, then the participants who did not run yet', async
   expect(await cells(1)).toEqual(['2', '7', 'Hugo Guérin', '11.50', '2']);
   expect(await cells(2)).toEqual(['–', '21', 'Jean-Luc Martin', '—', '1']);
   expect(await cells(3)).toEqual(['–', '30', 'Zoé Petit', '—', '0']);
+  await expect(page.getByTestId('not-official-note')).toHaveText('For information only: these results are not official.');
   // The title bar, the search and the header of the table stay visible while the page scrolls
   await expect(page.locator('nav.nav')).toHaveCSS('position', 'sticky');
   await expect(page.locator('main .head')).toHaveCSS('position', 'sticky');
@@ -56,6 +57,33 @@ test('finds a participant and goes to their row', async ({ page }) => {
   await expect(page.locator('tr.found')).toHaveAttribute('data-bib', '30');
   await search.fill('nobody');
   await expect(page.getByText('No participant found')).toBeVisible();
+});
+
+test('shows the columns of the ranking set in the settings, the details opened from the name', async ({ page }) => {
+  await page.goto('/CFM26/100m/config/advanced');
+  await page.getByTestId('group-results-page').locator(':scope > summary').click();
+  const editor = page.getByTestId('results-columns');
+  await expect(editor.getByTestId('results-column-value')).toHaveCount(5);
+  await editor.getByRole('button', { name: 'Results page, column 5: remove' }).click();
+  await editor.getByRole('button', { name: 'Results page, column 2: remove' }).click();
+  await editor.getByLabel('Results page, column 3: value').fill('{if status == "OK"}{best}{else}{status}{end}');
+  // Its value uses two variables: no usual title
+  await expect(editor.getByLabel('Results page, column 3: title')).toHaveAttribute('placeholder', 'No title');
+  await editor.getByLabel('Results page, column 3: title').fill('Result');
+  await page.getByTestId('results-add-column').click();
+  await editor.getByLabel('Results page, column 4: title').fill('Of {count}');
+  await editor.getByLabel('Results page, column 4: value').fill('{runs}');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('resultsColumns:');
+
+  await page.goto('/CFM26/100m/results');
+  await expect(page.locator('main table thead th')).toHaveText(['#', 'Name', 'Result', 'Of 4']);
+  const rows = page.locator('main table tbody tr');
+  await expect(rows.nth(0).locator('td')).toHaveText(['1', 'Léa Martin', '10.25', '1']);
+  await expect(rows.nth(2).locator('td')).toHaveText(['–', 'Jean-Luc Martin', 'DQ', '2']);
+  await expect(rows.nth(3).locator('td')).toHaveText(['–', 'Zoé Petit', 'DNS', '0']);
+  await page.getByRole('button', { name: 'Jean-Luc Martin' }).click();
+  await expect(page.getByRole('dialog', { name: '21 Jean-Luc Martin' })).toBeVisible();
 });
 
 test('shows the details of a participant, with all their runs', async ({ page }) => {

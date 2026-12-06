@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareValues, defaultColumns, LINE_VARIABLES, parseSort, parseTemplate, renderTemplate, TemplateError, type Value } from '../src/services/udaTemplate.js';
+import { compareValues, defaultColumns, LINE_VARIABLES, LIVE_VARIABLES, parseSort, parseTemplate, renderTemplate, templateVariables, TemplateError, type Value } from '../src/services/udaTemplate.js';
 
 const render = (text: string, vars: Record<string, Value> = {}) => {
     const errors: TemplateError[] = [];
@@ -16,6 +16,14 @@ const problem = (text: string) => {
 };
 
 describe('UDA templates', () => {
+    it('tells the variables a template uses', () => {
+        expect([...templateVariables(parseTemplate('{bib} {if status == "OK"}{pad(fraction, 2)}{elif !rank}{name}{else}{-units}{end}', LINE_VARIABLES))].sort()).toEqual(
+            ['bib', 'fraction', 'name', 'rank', 'status', 'units'],
+        );
+        expect([...templateVariables(parseTemplate('{liveBest}', LIVE_VARIABLES))]).toEqual(['liveBest']);
+        expect(() => parseTemplate('{liveBest}', LINE_VARIABLES)).toThrow(TemplateError);
+    });
+
     it('writes text, braces and variables', () => {
         expect(render('Bib {bib}: {{ok}}', { bib: '7' })).toBe('Bib 7: {ok}');
         expect(render('{ name }', { name: 'Ann' })).toBe('Ann');

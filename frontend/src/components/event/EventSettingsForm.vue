@@ -11,6 +11,8 @@ import { fromLocalInput, toLocalInput } from '../../race/dateTime';
 import { DECIMALS, formatDuration } from '../../format';
 import { canTrigger, keyLabel } from '../../race/keys';
 import UdaExportSettings from './UdaExportSettings.vue';
+import RankingColumnsEditor from './RankingColumnsEditor.vue';
+import { defaultRankingColumns, sameColumns, type RankingPage } from '../../race/rankingColumns';
 import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
 import { loadEventTypes } from '../../eventTypes';
 
@@ -20,8 +22,10 @@ import { loadEventTypes } from '../../eventTypes';
  * - basic: what a run measures (a time or a distance), for a distance the minimum distance, attempts (and for a
  *   distance, per distance), best time and what triggers the runs (gates, or a key
  *   for an event timed by hand), the last two for a time only;
- * - advanced: precision and rounding of the times (a distance is in centimetres), the number of last runs of the
- *   line shown, and how the race page alerts that it lost the focus during a run;
+ * - advanced: in groups folded at first: precision and rounding of the times (a distance is in centimetres); what
+ *   the pages show, a group for each: all of them (the display name), the race page, the live page (the rows of its
+ *   ranking, the participant who just ran or is running, its columns) and the results page (the columns of its
+ *   ranking); and how the race page alerts that it lost the focus during a run;
  * - lock: period and access;
  * - export: the columns of the UDA export, its separator and the order of its lines, with a preview.
  * Loads the settings itself; the race pages get the saved ones through the SETTINGS_UPDATE message. Tells whether it
@@ -115,6 +119,15 @@ const rankingRowsInput = ref<string | number>(5);
 const highlightSecondsInput = ref<string | number>(15);
 const highlightUntilNextInput = ref(false);
 const virtualRankingInput = ref(false);
+// The columns of the ranking of the live page and of the results page (the usual ones until changed)
+const liveColumnsInput = ref<UdaColumn[]>([]);
+const resultsColumnsInput = ref<UdaColumn[]>([]);
+const defaultColumnsOf = (page: RankingPage) => defaultRankingColumns(page);
+// Columns as saved: none when they are the usual ones
+const savedColumns = (page: RankingPage) => {
+  const columns = page === 'live' ? liveColumnsInput.value : resultsColumnsInput.value;
+  return sameColumns(columns, defaultColumnsOf(page)) ? null : columns;
+};
 // The title of the pages of the event in full screen, empty: the competition and event (not kept by a type)
 const displayNameInput = ref('');
 const triggerInput = ref<EventSettings['trigger']>('gates');
@@ -253,6 +266,8 @@ const fields = () =>
     String(highlightSecondsInput.value ?? '').trim(),
     highlightUntilNextInput.value,
     virtualRankingInput.value,
+    savedColumns('live'),
+    savedColumns('results'),
     displayNameInput.value.trim(),
     triggerInput.value,
     triggerKeyInput.value,
@@ -269,13 +284,29 @@ const dirty = computed(() => loaded.value && fields() !== savedFields.value);
 defineExpose({ dirty });
 
 // The browser refuses to send the form while a field is invalid, and says why beside it: a field of a hidden section
-// is shown first. Only the first invalid field of a submission counts: the browser checks them all
+// is shown first, and its folded groups unfolded. Only the first invalid field of a submission counts: the browser
+// checks them all, one after the other
 let showingInvalid = false;
+let submissionChecked = false;
 async function onInvalid(event: Event): Promise<void> {
+  if (showingInvalid || submissionChecked) return;
+  submissionChecked = true;
+  setTimeout(() => (submissionChecked = false));
   const field = event.target as HTMLInputElement;
   const section = field.closest<HTMLElement>('[data-section]')?.dataset.section as SettingsSection | undefined;
-  if (showingInvalid || !section || section === props.section) return;
+  const folded: HTMLDetailsElement[] = [];
+  for (let group = field.closest('details'); group; group = group.parentElement?.closest('details') ?? null) {
+    if (!group.open) folded.push(group);
+  }
+  if (!section || (section === props.section && folded.length === 0)) return;
   showingInvalid = true;
+  for (const group of folded) group.open = true;
+  if (section === props.section) {
+    await nextTick();
+    field.reportValidity();
+    showingInvalid = false;
+    return;
+  }
   emit('showSection', section);
   // The tab follows the URL, so it changes a little later: the field can only show why once its section is shown
   await new Promise<void>((resolve) => {
@@ -332,6 +363,9 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   highlightSecondsInput.value = settings.highlightSeconds ?? 15;
   highlightUntilNextInput.value = settings.highlightUntilNext ?? false;
   virtualRankingInput.value = settings.virtualRanking ?? false;
+  // Missing from a server of an older version: the usual ones
+  liveColumnsInput.value = settings.liveColumns ?? defaultColumnsOf('live');
+  resultsColumnsInput.value = settings.resultsColumns ?? defaultColumnsOf('results');
   // Missing from a server of an older version: the gates, as without the setting
   triggerInput.value = settings.trigger ?? 'gates';
   triggerKeyInput.value = settings.triggerKey ?? 'Space';
@@ -483,6 +517,8 @@ async function save(): Promise<void> {
           highlightSeconds,
           highlightUntilNext: highlightUntilNextInput.value,
           virtualRanking: virtualRankingInput.value,
+          liveColumns: savedColumns('live'),
+          resultsColumns: savedColumns('results'),
           ...(props.forType ? {} : { displayName: displayNameInput.value.trim() }),
           trigger: triggerInput.value,
           triggerKey: triggerKeyInput.value,
@@ -595,105 +631,138 @@ async function save(): Promise<void> {
       </div>
 
       <div v-show="section === 'advanced'" data-section="advanced">
-        <!-- In paragraphs: how the results are measured, what the pages show, the alerts of the race page -->
-        <h4 class="paragraph">{{ $t('settings.paragraphs.measure') }}</h4>
-        <fieldset v-if="measureInput === 'time'" class="choice">
-          <legend>{{ $t('settings.precision.legend') }}</legend>
-          <div class="segmented" role="radiogroup">
-            <label v-for="option in PRECISION_OPTIONS" :key="option.value" :class="{ checked: precisionInput === option.value }">
-              <input v-model="precisionInput" type="radio" name="precision" :value="option.value" />
-              {{ option.label }}
+        <!-- In groups folded at first: how the results are measured, what each page shows, the alerts of the race page -->
+        <details class="group" data-testid="group-measure">
+          <summary>
+            <h4>{{ $t('settings.paragraphs.measure') }}</h4>
+          </summary>
+          <fieldset v-if="measureInput === 'time'" class="choice">
+            <legend>{{ $t('settings.precision.legend') }}</legend>
+            <div class="segmented" role="radiogroup">
+              <label v-for="option in PRECISION_OPTIONS" :key="option.value" :class="{ checked: precisionInput === option.value }">
+                <input v-model="precisionInput" type="radio" name="precision" :value="option.value" />
+                {{ option.label }}
+              </label>
+            </div>
+          </fieldset>
+          <fieldset v-if="measureInput === 'time'" class="choice">
+            <legend>{{ $t('settings.rounding.legend') }}</legend>
+            <div class="segmented" role="radiogroup">
+              <label v-for="option in ROUNDING_OPTIONS" :key="option.value" :class="{ checked: roundingInput === option.value }" :title="option.hint">
+                <input v-model="roundingInput" type="radio" name="rounding" :value="option.value" />
+                {{ option.label }}
+              </label>
+            </div>
+            <p class="muted small">
+              {{ ROUNDING_OPTIONS.find((option) => option.value === roundingInput)?.hint }}. {{ timeExample }}
+            </p>
+          </fieldset>
+          <template v-if="measureInput === 'distance'">
+            <label class="check">
+              <input v-model="allowDistanceChangeInput" type="checkbox" data-testid="allow-distance-change" />
+              {{ $t('settings.allowDistanceChange') }}
             </label>
-          </div>
-        </fieldset>
-        <fieldset v-if="measureInput === 'time'" class="choice">
-          <legend>{{ $t('settings.rounding.legend') }}</legend>
-          <div class="segmented" role="radiogroup">
-            <label v-for="option in ROUNDING_OPTIONS" :key="option.value" :class="{ checked: roundingInput === option.value }" :title="option.hint">
-              <input v-model="roundingInput" type="radio" name="rounding" :value="option.value" />
-              {{ option.label }}
+            <p class="muted small">{{ $t('settings.allowDistanceChangeHint') }}</p>
+          </template>
+        </details>
+        <details v-if="!forType" class="group" data-testid="group-display">
+          <summary>
+            <h4>{{ $t('settings.paragraphs.display') }} · {{ $t('settings.paragraphs.allPages') }}</h4>
+          </summary>
+          <template v-if="!forType">
+            <label class="field">
+              {{ $t('settings.displayName') }}
+              <input
+                v-model="displayNameInput"
+                type="text"
+                maxlength="100"
+                class="name"
+                :placeholder="`${competition} · ${event}`"
+                data-testid="display-name-input"
+              />
             </label>
-          </div>
-          <p class="muted small">
-            {{ ROUNDING_OPTIONS.find((option) => option.value === roundingInput)?.hint }}. {{ timeExample }}
-          </p>
-        </fieldset>
-        <template v-if="measureInput === 'distance'">
-          <label class="check">
-            <input v-model="allowDistanceChangeInput" type="checkbox" data-testid="allow-distance-change" />
-            {{ $t('settings.allowDistanceChange') }}
-          </label>
-          <p class="muted small">{{ $t('settings.allowDistanceChangeHint') }}</p>
-        </template>
-        <h4 class="paragraph">{{ $t('settings.paragraphs.display') }}</h4>
-        <template v-if="!forType">
+            <p class="muted small">{{ $t('settings.displayNameHint') }}</p>
+          </template>
+        </details>
+        <details class="group" data-testid="group-race-page">
+          <summary>
+            <h4>{{ $t('settings.paragraphs.display') }} · {{ $t('settings.paragraphs.racePage') }}</h4>
+          </summary>
           <label class="field">
-            {{ $t('settings.displayName') }}
-            <input
-              v-model="displayNameInput"
-              type="text"
-              maxlength="100"
-              class="name"
-              :placeholder="`${competition} · ${event}`"
-              data-testid="display-name-input"
-            />
+            {{ $t('settings.resultRows') }}
+            <input v-model="resultRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="result-rows-input" />
           </label>
-          <p class="muted small">{{ $t('settings.displayNameHint') }}</p>
-        </template>
-        <label class="field">
-          {{ $t('settings.resultRows') }}
-          <input v-model="resultRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="result-rows-input" />
-        </label>
-        <p class="muted small">{{ $t('settings.resultRowsHint') }}</p>
-        <label class="field">
-          {{ $t('settings.recentRuns') }}
-          <input v-model="recentRunsInput" type="number" min="0" step="1" placeholder="3" class="attempts" data-testid="recent-runs-input" />
-        </label>
-        <p class="muted small">{{ $t('settings.recentRunsHint') }}</p>
-        <label class="field">
-          {{ $t('settings.rankingRows') }}
-          <input v-model="rankingRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="ranking-rows-input" />
-        </label>
-        <p class="muted small">{{ $t('settings.rankingRowsHint') }}</p>
-        <label class="field">
-          {{ $t('settings.highlightSeconds') }}
-          <span class="with-unit">
-            <input
-              v-model="highlightSecondsInput"
-              type="number"
-              min="0"
-              step="1"
-              placeholder="15"
-              class="attempts"
-              :disabled="highlightUntilNextInput"
-              data-testid="highlight-seconds-input"
-            />
-            s
-          </span>
-        </label>
-        <label class="check option">
-          <input v-model="highlightUntilNextInput" type="checkbox" data-testid="highlight-until-next" />
-          {{ $t('settings.highlightUntilNext') }}
-        </label>
-        <p class="muted small">{{ $t('settings.highlightSecondsHint') }}</p>
-        <label class="check option">
-          <input v-model="virtualRankingInput" type="checkbox" data-testid="virtual-ranking" />
-          {{ $t('settings.virtualRanking') }}
-        </label>
-        <p class="muted small">{{ $t('settings.virtualRankingHint') }}</p>
-        <h4 class="paragraph">{{ $t('settings.paragraphs.focusAlert') }}</h4>
-        <fieldset class="choice">
-          <legend class="visually-hidden">{{ $t('settings.paragraphs.focusAlert') }}</legend>
-          <label class="check">
-            <input v-model="focusFlashInput" type="checkbox" data-testid="focus-flash" />
-            {{ $t('settings.focusAlert.flash') }}
+          <p class="muted small">{{ $t('settings.resultRowsHint') }}</p>
+          <label class="field">
+            {{ $t('settings.recentRuns') }}
+            <input v-model="recentRunsInput" type="number" min="0" step="1" placeholder="3" class="attempts" data-testid="recent-runs-input" />
           </label>
-          <label class="check">
-            <input v-model="focusSoundInput" type="checkbox" data-testid="focus-sound" />
-            {{ $t('settings.focusAlert.sound') }}
+          <p class="muted small">{{ $t('settings.recentRunsHint') }}</p>
+        </details>
+        <details class="group" data-testid="group-live-page">
+          <summary>
+            <h4>{{ $t('settings.paragraphs.display') }} · {{ $t('settings.paragraphs.livePage') }}</h4>
+          </summary>
+          <label class="field">
+            {{ $t('settings.rankingRows') }}
+            <input v-model="rankingRowsInput" type="number" min="1" step="1" placeholder="5" class="attempts" data-testid="ranking-rows-input" />
           </label>
-          <p class="muted small">{{ $t('settings.focusAlert.hint') }}</p>
-        </fieldset>
+          <p class="muted small">{{ $t('settings.rankingRowsHint') }}</p>
+          <label class="field">
+            {{ $t('settings.highlightSeconds') }}
+            <span class="with-unit">
+              <input
+                v-model="highlightSecondsInput"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="15"
+                class="attempts"
+                :disabled="highlightUntilNextInput"
+                data-testid="highlight-seconds-input"
+              />
+              s
+            </span>
+          </label>
+          <label class="check option">
+            <input v-model="highlightUntilNextInput" type="checkbox" data-testid="highlight-until-next" />
+            {{ $t('settings.highlightUntilNext') }}
+          </label>
+          <p class="muted small">{{ $t('settings.highlightSecondsHint') }}</p>
+          <label class="check option">
+            <input v-model="virtualRankingInput" type="checkbox" data-testid="virtual-ranking" />
+            {{ $t('settings.virtualRanking') }}
+          </label>
+          <p class="muted small">{{ $t('settings.virtualRankingHint') }}</p>
+          <h6 class="columns-title">{{ $t('settings.rankingColumns.label') }}</h6>
+          <p class="muted small">{{ $t('settings.rankingColumns.liveHint') }}</p>
+          <RankingColumnsEditor v-model="liveColumnsInput" page="live" :measure="measureInput" :defaults="defaultColumnsOf('live')" />
+        </details>
+        <details class="group" data-testid="group-results-page">
+          <summary>
+            <h4>{{ $t('settings.paragraphs.display') }} · {{ $t('settings.paragraphs.resultsPage') }}</h4>
+          </summary>
+          <h6 class="columns-title">{{ $t('settings.rankingColumns.label') }}</h6>
+          <p class="muted small">{{ $t('settings.rankingColumns.resultsHint') }}</p>
+          <RankingColumnsEditor v-model="resultsColumnsInput" page="results" :measure="measureInput" :defaults="defaultColumnsOf('results')" />
+        </details>
+        <details class="group" data-testid="group-focus-alert">
+          <summary>
+            <h4>{{ $t('settings.paragraphs.focusAlert') }}</h4>
+          </summary>
+          <fieldset class="choice">
+            <legend class="visually-hidden">{{ $t('settings.paragraphs.focusAlert') }}</legend>
+            <label class="check">
+              <input v-model="focusFlashInput" type="checkbox" data-testid="focus-flash" />
+              {{ $t('settings.focusAlert.flash') }}
+            </label>
+            <label class="check">
+              <input v-model="focusSoundInput" type="checkbox" data-testid="focus-sound" />
+              {{ $t('settings.focusAlert.sound') }}
+            </label>
+            <p class="muted small">{{ $t('settings.focusAlert.hint') }}</p>
+          </fieldset>
+        </details>
       </div>
 
       <div v-if="!forType" v-show="section === 'lock'" data-section="lock">
@@ -746,16 +815,34 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
-/* The paragraphs of a tab, separated by a line but the first */
-.paragraph {
-  margin: 24px 0 4px;
-  padding-top: 12px;
+/* The groups of a tab, folded at first, separated by a line but the first */
+.group {
+  padding: 12px 0;
   border-top: 1px solid var(--border);
 }
-.paragraph:first-child {
-  margin-top: 0;
+.group:first-child {
   padding-top: 0;
   border-top: none;
+}
+.group:last-of-type {
+  margin-bottom: 12px;
+}
+.group summary {
+  cursor: pointer;
+}
+.group summary h4 {
+  display: inline;
+  margin: 0;
+}
+.group[open] summary {
+  margin-bottom: 4px;
+}
+/* The title of the columns of a ranking */
+.columns-title {
+  margin: 16px 0 0;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 .visually-hidden {
   position: absolute;

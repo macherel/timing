@@ -135,9 +135,29 @@ const de: Messages = {
     displayNameHint: 'Titel der Seiten der Disziplin, anstelle von Wettkampf und Disziplin (auch im Vollbild). Leer: diese.',
     virtualRanking: 'Virtueller Platz in der Rangliste während eines Laufs',
     virtualRankingHint: 'Während eines Laufs zeigt die Rangliste der Live-Seite den Teilnehmer, solange seine Zeit besser als seine Bestzeit ist (oder bei seiner ersten Zeit), zusätzlich auf seinem virtuellen Platz (dem Platz seiner Zeit, wenn er jetzt anhielte), mit der Uhr in Farbe. Sonst bleibt er auf seinem Platz, die Uhr klein vor seiner Bestzeit. Die Plätze der anderen ändern sich nicht.',
+    rankingColumns: {
+      label: 'Spalten der Rangliste',
+      liveHint: 'Wie die Spalten des UDA-Exports: ein Titel und ein Wert, Vorlagen (siehe Syntax). Der Wert {\'{\'}liveBest{\'}\'} allein zeigt die beste Leistung wie gewohnt: während eines Laufs die Uhr in Farbe, nach einem Lauf sein Ergebnis klein vor der besten. Ein leerer Titel nimmt den üblichen Titel der Variablen des Werts (Platz, Startnummer, Name, beste Leistung…), in der Sprache der Seite.',
+      resultsHint: 'Wie die Spalten des UDA-Exports: ein Titel und ein Wert, Vorlagen (siehe Syntax). Ein Klick auf die Zelle des Namens (oder der ersten Spalte) öffnet die Details des Teilnehmers. Ein leerer Titel nimmt den üblichen Titel der Variablen des Werts (Platz, Startnummer, Name, beste Leistung…), in der Sprache der Seite.',
+      reset: 'Zurück zu den üblichen Spalten',
+      titleOf: '{page}, Spalte {n}: Titel',
+      valueOf: '{page}, Spalte {n}: Wert',
+      moveEarlier: '{page}, Spalte {n}: nach oben',
+      moveLater: '{page}, Spalte {n}: nach unten',
+      removeColumn: '{page}, Spalte {n}: entfernen',
+      vars: {
+        best: 'Beste Leistung, wie die Seite sie zeigt (12.35, 3,45 m), leer ohne Leistung',
+        liveBest: 'Allein im Wert: die Zelle der besten Leistung der Live-Seite (Uhr in Farbe während eines Laufs, letzter Lauf klein). Sonst die beste Leistung, oder während eines Laufs die bisherige Zeit',
+        lang: 'Sprache der Seite (fr, en oder de), um einen Titel oder einen Wert in jeder Sprache zu schreiben',
+      },
+    },
     paragraphs: {
       measure: 'Messung',
       display: 'Anzeige',
+      allPages: 'Alle Seiten',
+      racePage: 'Rennseite',
+      livePage: 'Live-Seite',
+      resultsPage: 'Ergebnisseite',
       focusAlert: 'Seite ohne Fokus während eines Laufs',
     },
     focusAlert: {
@@ -227,6 +247,7 @@ const de: Messages = {
       variables: 'Variablen',
       syntax: {
         variable: 'Der Wert einer Variablen (siehe die Liste unten).',
+        lang: 'Ein Titel in der Sprache der Seite.',
         formula: 'Eine Formel mit ganzen Zahlen: + - * und Klammern.',
         division: 'Ganzzahlige Division: 345 / 100 ergibt 3.',
         remainder: 'Rest der ganzzahligen Division: 345 % 100 ergibt 45.',
@@ -538,6 +559,8 @@ const de: Messages = {
     ready: 'Bereit',
     waiting: 'Wartet',
     ranking: 'Rangliste',
+    provisionalRanking: 'Vorläufige Rangliste',
+    provisionalNote: 'Nur zur Information: diese Rangliste ist nicht verbindlich.',
     noResult: 'Noch kein Ergebnis.',
     othersLeftOut: 'Weitere Teilnehmer nicht angezeigt',
     bib: 'Startnr.',
@@ -551,6 +574,7 @@ const de: Messages = {
   },
 
   results: {
+    notOfficial: 'Nur zur Information: diese Ergebnisse sind nicht verbindlich.',
     choose: 'Wähle den Wettkampf und die Disziplin, deren Ergebnisse angezeigt werden.',
     search: 'Teilnehmer in der Rangliste suchen',
     searchPlaceholder: 'Startnummer oder Name',

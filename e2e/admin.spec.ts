@@ -230,7 +230,7 @@ test.describe('language', () => {
     const page = await context.newPage();
     await page.goto('/CFM26/100m/live');
     await expect(page).toHaveTitle('Direct · Timing');
-    await expect(page.getByRole('heading', { name: 'Classement' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Classement provisoire' })).toBeVisible();
     await context.close();
   });
 });

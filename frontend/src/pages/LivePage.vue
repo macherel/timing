@@ -8,12 +8,14 @@ import type {
   LastResult,
   LineRun,
   LiveInstance,
-  Participant,
   ParticipantsResponse,
   ResultsResponse,
   RunResult,
   ServerMessage,
+  StandingsResponse,
+  UdaColumn,
 } from '../types';
+import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { formatDuration, formatValue, parseInstant } from '../format';
 import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf } from '../race/results';
@@ -21,20 +23,19 @@ import { event, eventExists, competitionName, competitionsLoaded, loadCompetitio
 
 /**
  * Public display of the selected competition and event: what every line of the synced computers showing it on a race
- * page is doing (participant selected or ready, running clock, last time), and the ranking by best time. In a
- * event that measures a distance: the distance waiting to be validated, the last distance, and the ranking by
- * longest distance.
+ * page is doing (participant selected or ready, running clock, last time), and the provisional ranking by best time,
+ * in the columns of the settings, with a note that it is not official. In an event that measures a distance: the
+ * distance waiting to be validated, the last distance, and the ranking by longest distance.
  */
 
 // Refresh rate of the running clocks, and otherwise of the "just finished" highlight
 const CLOCK_INTERVAL_MS = 100;
 const IDLE_INTERVAL_MS = 1000;
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const instances = ref<LiveInstance[]>([]);
 const results = ref<RunResult[]>([]);
-const participants = ref<Participant[]>([]);
 // Runs allowed per participant in the event, null: unlimited
 const attempts = ref<number | null>(null);
 // For a distance, runs allowed at one same distance, null: unlimited
@@ -55,6 +56,10 @@ const highlightSecondsSetting = ref(15);
 const highlightUntilNext = ref(false);
 // Whether, during a run, the ranking shows the participant running at their virtual rank, with the clock
 const virtualRanking = ref(false);
+// The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
+const liveColumns = ref<UdaColumn[] | null>(null);
+const standings = shallowRef(emptyStandings());
+const columns = computed(() => rankingColumns(liveColumns.value, 'live', standings.value.common, locale.value, t, measure.value));
 const showValue = (value: number) => formatValue(value, measure.value, precision.value);
 const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const error = ref<string | null>(null);
@@ -135,10 +140,6 @@ watch(
 onUnmounted(() => clearInterval(clockTimer));
 const elapsed = (instance: LiveInstance, startedAt: string) => now.value + instance.clockOffsetMs - parseInstant(startedAt);
 
-// Ranking: best valid time of each participant, then the participants with runs but no valid time
-const categoryOf = computed(() => new Map(participants.value.map((p) => [p.bib, p.category])));
-// The category column is shown only when a participant has one
-const hasCategories = computed(() => participants.value.some((p) => p.category !== ''));
 // The last run ended on each line of each computer, kept until another one ends on that line: the computers forget it
 // as soon as the next participant is ready (their line card then shows that participant), but the ranking highlights
 // it until the next participant finishes
@@ -241,7 +242,6 @@ const rankingShown = computed(() =>
     ),
   ),
 );
-const rankingColumns = computed(() => (hasCategories.value ? 6 : 5));
 // A key for each row of the table: the row of a run in progress at its virtual rank apart from the participant's own
 const rowKey = (row: BoardRow) => (row.virtual && !row.virtual.blocked ? `run\n${row.bib}` : row.bib);
 // Rank of a row of the table: a run in progress at its virtual rank, the others their real rank
@@ -249,6 +249,21 @@ function boardRank(index: number): number | null {
   const row = board.value[index];
   if (row.virtual && !row.virtual.blocked) return virtualRun(row.bib, row.virtual.elapsedMs).rank;
   return rankOf(ranking.value.findIndex((entry) => entry.bib === row.bib));
+}
+
+// How the cells of a kind of column are shown
+const CELL_CLASSES: Record<CellKind, string> = { rank: 'rank', name: 'name', time: 'time mono', runs: 'runs muted', bib: 'mono', text: '' };
+
+/**
+ * The text of a cell of a row of the table: the value of its column for the participant, with their rank in the table
+ * (a run in progress at its virtual rank: that rank), their best result as shown, and liveBest: the time so far of a
+ * run at its virtual rank, else their best result.
+ */
+function boardCell(column: RankingColumn, index: number): string {
+  const row = board.value[index];
+  const best = row.best === null ? '' : showValue(row.best);
+  const running = row.virtual && !row.virtual.blocked ? formatDuration(row.virtual.elapsedMs, 1) : null;
+  return cellText(column, standings.value, row, { rank: boardRank(index) ?? '', best, liveBest: running ?? best, lang: locale.value });
 }
 
 /** The best time so far of a participant on track, e.g. "Best: 2.378 (3rd)". */
@@ -298,7 +313,6 @@ async function loadResults(): Promise<void> {
   const request = ++resultsRequest;
   if (!eventExists.value) {
     results.value = [];
-    participants.value = [];
     attempts.value = null;
     attemptsPerDistance.value = null;
     measure.value = 'time';
@@ -308,16 +322,19 @@ async function loadResults(): Promise<void> {
     highlightSecondsSetting.value = 15;
     highlightUntilNext.value = false;
     virtualRanking.value = false;
+    liveColumns.value = null;
+    standings.value = emptyStandings();
     return;
   }
   try {
-    const [resultsBody, participantsBody] = await Promise.all([
+    const [resultsBody, participantsBody, standingsBody] = await Promise.all([
       fetch(`${eventPath()}/results`).then((r) => r.json() as Promise<ResultsResponse>),
       fetch(`${eventPath()}/participants`).then((r) => r.json() as Promise<ParticipantsResponse>),
+      fetch(`${eventPath()}/standings`).then((r) => r.json() as Promise<StandingsResponse>),
     ]);
     if (request !== resultsRequest) return;
     results.value = resultsBody.results ?? [];
-    participants.value = participantsBody.participants ?? [];
+    standings.value = toStandings(standingsBody);
     attempts.value = participantsBody.settings?.attempts ?? null;
     attemptsPerDistance.value = participantsBody.settings?.attemptsPerDistance ?? null;
     measure.value = participantsBody.settings?.measure ?? 'time';
@@ -327,6 +344,7 @@ async function loadResults(): Promise<void> {
     highlightSecondsSetting.value = participantsBody.settings?.highlightSeconds ?? 15;
     highlightUntilNext.value = participantsBody.settings?.highlightUntilNext ?? false;
     virtualRanking.value = participantsBody.settings?.virtualRanking ?? false;
+    liveColumns.value = participantsBody.settings?.liveColumns ?? null;
     error.value = null;
   } catch (e) {
     if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: e instanceof Error ? e.message : String(e) });
@@ -346,6 +364,7 @@ function onMessage(message: ServerMessage): void {
     highlightSecondsSetting.value = message.settings.highlightSeconds ?? 15;
     highlightUntilNext.value = message.settings.highlightUntilNext ?? false;
     virtualRanking.value = message.settings.virtualRanking ?? false;
+    liveColumns.value = message.settings.liveColumns ?? null;
     // The times depend on the precision and rounding
     loadResults();
   } else if (
@@ -418,24 +437,19 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
         </article>
       </section>
 
-      <section class="ranking" :aria-label="$t('live.ranking')">
-        <h2>{{ $t('live.ranking') }}</h2>
+      <section class="ranking" :aria-label="$t('live.provisionalRanking')">
+        <h2>{{ $t('live.provisionalRanking') }}</h2>
         <p v-if="board.length === 0" class="muted">{{ $t('live.noResult') }}</p>
         <table v-else>
           <thead>
             <tr>
-              <th class="rank">#</th>
-              <th>{{ $t('live.bib') }}</th>
-              <th>{{ $t('live.name') }}</th>
-              <th v-if="hasCategories">{{ $t('live.category') }}</th>
-              <th class="time">{{ $t(isDistance ? 'live.bestDistance' : 'live.bestTime') }}</th>
-              <th class="runs">{{ $t('live.runs') }}</th>
+              <th v-for="column in columns" :key="column.key" :class="CELL_CLASSES[column.kind]">{{ column.title }}</th>
             </tr>
           </thead>
           <tbody>
             <template v-for="(index, row) in rankingShown" :key="index === null ? `gap-${row}` : rowKey(board[index])">
               <tr v-if="index === null" class="gap" :aria-label="$t('live.othersLeftOut')">
-                <td :colspan="rankingColumns">…</td>
+                <td :colspan="columns.length">…</td>
               </tr>
               <tr
                 v-else
@@ -445,37 +459,37 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
                   'no-time': !board[index].virtual && board[index].best === null,
                 }"
               >
-                <td class="rank">{{ boardRank(index) ?? '–' }}</td>
-                <td class="mono">{{ board[index].bib }}</td>
-                <td class="name">{{ board[index].name }}</td>
-                <td v-if="hasCategories" class="muted">{{ categoryOf.get(board[index].bib) ?? '' }}</td>
-                <!-- Blocked at their real rank: their best stays the main time, with the time so far smaller before it, as
-                     once the run ended. Otherwise, at their virtual rank, the time so far (their best is on their own row) -->
-                <td v-if="board[index].virtual?.blocked" class="time mono">
-                  <span class="current-run running-time" :class="board[index].virtual!.trend" data-testid="virtual-time">{{
-                    formatDuration(board[index].virtual!.elapsedMs, 1)
-                  }}</span>
-                  {{ showValue(board[index].best!) }}
-                </td>
-                <td v-else-if="board[index].virtual" class="time mono">
-                  <span class="running-time" :class="board[index].virtual!.trend" data-testid="virtual-time">{{
-                    formatDuration(board[index].virtual!.elapsedMs, 1)
-                  }}</span>
-                </td>
-                <td v-else class="time mono">
-                  <span
-                    v-if="currentRunText(board[index].bib, board[index].best) !== null"
-                    class="current-run"
-                    :title="$t('live.currentRun')"
-                    data-testid="current-run"
-                  >{{ currentRunText(board[index].bib, board[index].best) }}</span>
-                  {{ board[index].best === null ? '—' : showValue(board[index].best!) }}
-                </td>
-                <td class="runs muted">{{ board[index].runs }}</td>
+                <template v-for="column in columns" :key="column.key">
+                  <!-- {liveBest} alone: blocked at their real rank, their best stays the main time, with the time so far
+                       smaller before it, as once the run ended. At their virtual rank, the time so far (their best is on
+                       their own row). Otherwise their best, with the run that just ended smaller before it -->
+                  <td v-if="column.liveBest && board[index].virtual?.blocked" class="time mono">
+                    <span class="current-run running-time" :class="board[index].virtual!.trend" data-testid="virtual-time">{{
+                      formatDuration(board[index].virtual!.elapsedMs, 1)
+                    }}</span>
+                    {{ showValue(board[index].best!) }}
+                  </td>
+                  <td v-else-if="column.liveBest && board[index].virtual" class="time mono">
+                    <span class="running-time" :class="board[index].virtual!.trend" data-testid="virtual-time">{{
+                      formatDuration(board[index].virtual!.elapsedMs, 1)
+                    }}</span>
+                  </td>
+                  <td v-else-if="column.liveBest" class="time mono">
+                    <span
+                      v-if="currentRunText(board[index].bib, board[index].best) !== null"
+                      class="current-run"
+                      :title="$t('live.currentRun')"
+                      data-testid="current-run"
+                    >{{ currentRunText(board[index].bib, board[index].best) }}</span>
+                    {{ board[index].best === null ? '—' : showValue(board[index].best!) }}
+                  </td>
+                  <td v-else :class="CELL_CLASSES[column.kind]">{{ boardCell(column, index) }}</td>
+                </template>
               </tr>
             </template>
           </tbody>
         </table>
+        <p class="muted provisional" data-testid="provisional-note">{{ $t('live.provisionalNote') }}</p>
       </section>
     </template>
   </main>
@@ -576,6 +590,10 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
   font-size: 1.4em;
   font-weight: 600;
   color: var(--text-muted);
+}
+.provisional {
+  margin: 8px 0 0;
+  font-size: 0.8em;
 }
 .ranking table {
   font-size: 1.05em;

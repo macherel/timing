@@ -11,6 +11,8 @@ export default defineConfig({
     __INTLIFY_PROD_DEVTOOLS__: false,
   },
   server: {
+    // The templates of the columns come from the backend (src/templates.ts)
+    fs: { allow: ['..'] },
     // In dev mode the backend runs separately; same-origin /api calls are forwarded to it
     proxy: {
       '/api': 'http://localhost:3001',

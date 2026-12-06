@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { EventSettings, Participant, ParticipantsResponse, ResultsResponse, RunResult, ServerMessage } from '../types';
+import type { EventSettings, Participant, ParticipantsResponse, ResultsResponse, RunResult, ServerMessage, StandingsResponse, UdaColumn } from '../types';
+import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { formatTime, formatValue, parseInstant } from '../format';
 import { rankAt, rankParticipants, type RankingEntry } from '../race/ranking';
@@ -11,8 +12,9 @@ import { event, eventExists, competitionName, competitionsLoaded, loadCompetitio
 
 /**
  * The complete ranking of the selected competition and event, kept up to date: every participant who ran, by best
- * result, then those who did not run yet. A search finds a participant and goes to their row; a click on a participant
- * opens their details, with all their runs.
+ * result, then those who did not run yet, in the columns of the settings (templates, as those of the UDA export), with
+ * a note that it is not official. A search finds a participant and goes to their row; a click on a participant (the
+ * cell of their name, or of the first column) opens their details, with all their runs.
  */
 
 // Matches of the search offered at once
@@ -20,7 +22,7 @@ const MATCHES = 8;
 // How long the row of a participant found stays highlighted
 const FOUND_MS = 4000;
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const results = ref<RunResult[]>([]);
 const participants = ref<Participant[]>([]);
@@ -38,7 +40,17 @@ const isHere = (item: { competition: string; event: string }) => item.competitio
 
 const ranking = computed(() => rankParticipants(results.value, { attempts: attempts.value, measure: measure.value, best: best.value }));
 const categoryOf = computed(() => new Map(participants.value.map((p) => [p.bib, p.category])));
-const hasCategories = computed(() => participants.value.some((p) => p.category !== ''));
+// The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
+const resultsColumns = ref<UdaColumn[] | null>(null);
+const standings = shallowRef(emptyStandings());
+const columns = computed(() => rankingColumns(resultsColumns.value, 'results', standings.value.common, locale.value, t, measure.value));
+// The column whose cell opens the details of the participant: the first one with their name, else the first one
+const detailsColumn = computed(() => columns.value.find((column) => column.usesName) ?? columns.value[0]);
+// How the cells of a kind of column are shown
+const CELL_CLASSES: Record<CellKind, string> = { rank: 'rank', name: 'name', time: 'time mono', runs: 'runs muted', bib: 'mono', text: '' };
+/** The text of a cell of a row: the value of its column for the participant, with their rank and best result as shown. */
+const rowCell = (column: RankingColumn, row: Row) =>
+  cellText(column, standings.value, row, { rank: row.rank ?? '', best: row.best === null ? '' : showValue(row.best), lang: locale.value });
 
 // A row of the table: a participant of the ranking with their rank, then the participants without a run yet
 interface Row extends RankingEntry {
@@ -143,14 +155,19 @@ async function loadResults(): Promise<void> {
   if (!eventExists.value) {
     results.value = [];
     participants.value = [];
+    resultsColumns.value = null;
+    standings.value = emptyStandings();
     return;
   }
   try {
-    const [resultsBody, participantsBody] = await Promise.all([
+    const [resultsBody, participantsBody, standingsBody] = await Promise.all([
       fetch(`${eventPath()}/results`).then((r) => r.json() as Promise<ResultsResponse>),
       fetch(`${eventPath()}/participants`).then((r) => r.json() as Promise<ParticipantsResponse>),
+      fetch(`${eventPath()}/standings`).then((r) => r.json() as Promise<StandingsResponse>),
     ]);
     if (request !== resultsRequest) return;
+    standings.value = toStandings(standingsBody);
+    resultsColumns.value = participantsBody.settings?.resultsColumns ?? null;
     results.value = resultsBody.results ?? [];
     participants.value = participantsBody.participants ?? [];
     attempts.value = participantsBody.settings?.attempts ?? null;
@@ -222,12 +239,7 @@ watch([competitionName, event, eventExists], () => {
       <table v-else ref="table" class="ranking-table" :style="{ '--head-height': `${headHeight}px` }">
         <thead>
           <tr>
-            <th class="rank">#</th>
-            <th>{{ $t('live.bib') }}</th>
-            <th>{{ $t('live.name') }}</th>
-            <th v-if="hasCategories">{{ $t('live.category') }}</th>
-            <th class="time">{{ $t(isDistance ? 'live.bestDistance' : 'live.bestTime') }}</th>
-            <th class="runs">{{ $t('live.runs') }}</th>
+            <th v-for="column in columns" :key="column.key" :class="CELL_CLASSES[column.kind]">{{ column.title }}</th>
           </tr>
         </thead>
         <tbody>
@@ -237,17 +249,16 @@ watch([competitionName, event, eventExists], () => {
             :data-bib="row.bib"
             :class="{ found: found === row.bib, 'no-time': row.best === null }"
           >
-            <td class="rank">{{ row.rank ?? '–' }}</td>
-            <td class="mono">{{ row.bib }}</td>
-            <td class="name">
-              <button type="button" class="who" :title="$t('results.details')" @click="showDetails(row.bib)">{{ row.name }}</button>
+            <td v-for="column in columns" :key="column.key" :class="CELL_CLASSES[column.kind]">
+              <button v-if="column === detailsColumn" type="button" class="who" :title="$t('results.details')" @click="showDetails(row.bib)">
+                {{ rowCell(column, row) }}
+              </button>
+              <template v-else>{{ rowCell(column, row) }}</template>
             </td>
-            <td v-if="hasCategories" class="muted">{{ row.category }}</td>
-            <td class="time mono">{{ row.best === null ? '—' : showValue(row.best) }}</td>
-            <td class="runs muted">{{ row.runs }}</td>
           </tr>
         </tbody>
       </table>
+      <p class="muted not-official" data-testid="not-official-note">{{ $t('results.notOfficial') }}</p>
     </template>
 
     <dialog ref="dialog" class="details" :aria-label="shown ? `${shown.bib} ${shown.name}` : undefined" @click="onDialogClick" @close="shownBib = null">
@@ -323,6 +334,10 @@ watch([competitionName, event, eventExists], () => {
 }
 .head h2 {
   margin: 0;
+}
+.not-official {
+  margin: 8px 0 0;
+  font-size: 0.8em;
 }
 .search {
   position: relative;

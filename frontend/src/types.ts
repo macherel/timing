@@ -479,6 +479,10 @@ export interface EventSettings {
   // Whether, during a run, that ranking shows the participant running at their virtual rank (missing from an older
   // server: no)
   virtualRanking?: boolean;
+  // The columns of that ranking, and of the ranking of the results page, as those of the UDA export (templates of their
+  // title and value); null: the usual columns (missing from an older server: those)
+  liveColumns?: UdaColumn[] | null;
+  resultsColumns?: UdaColumn[] | null;
   // The title of the pages of the event (also in full screen), '': the competition and event (missing from an older
   // server: none)
   displayName?: string;
@@ -554,6 +558,13 @@ export interface ParticipantsResponse {
   settings: EventSettings;
   // Ignored settings and skipped CSV rows, and why
   problems: string[];
+}
+
+/** GET /api/competitions/:competition/:event/standings: the variables of the columns of the rankings, by participant */
+export interface StandingsResponse {
+  // The variables of the titles
+  common: Record<string, number | string | boolean>;
+  lines: { bib: string; vars: Record<string, number | string | boolean>; columns: Record<string, string> }[];
 }
 
 /** GET /api/competitions/:competition/:event/results */

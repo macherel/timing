@@ -4,7 +4,7 @@ import yaml from 'yaml';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { getWorkDir } from '../utils/workDir.js';
 import { MANUAL_LINE } from './lines.js';
-import { DEFAULT_SEPARATOR, DEFAULT_SORT, isSeparator, parseSort, TemplateError, udaColumnsProblems, type UdaColumn } from './udaTemplate.js';
+import { columnsProblems, DEFAULT_SEPARATOR, DEFAULT_SORT, DISPLAY_VARIABLES, isSeparator, LIVE_VARIABLES, parseSort, TemplateError, udaColumnsProblems, type UdaColumn } from './udaTemplate.js';
 
 /**
  * Competitions, events and participants, read from the working directory:
@@ -184,6 +184,11 @@ export interface EventSettings {
     // Whether, during a run, that ranking shows the participant running at the rank of their time so far (their
     // virtual rank), with the clock, instead of their best
     virtualRanking: boolean;
+    // The columns of that ranking, and of the ranking of the results page, as those of the UDA export: each with the
+    // template of its title and of its value (see udaTemplate.ts, with the variables LIVE_VARIABLES and
+    // DISPLAY_VARIABLES). null: the usual columns of the page (rank, bib, name, best result, number of runs)
+    liveColumns: UdaColumn[] | null;
+    resultsColumns: UdaColumn[] | null;
     // What starts and finishes the runs: the gates of the lines of config.yaml, or the space bar of the race page
     // (keyboard: timed by hand, on the manual line of each computer)
     trigger: Trigger;
@@ -240,6 +245,8 @@ export const DEFAULT_SETTINGS: EventSettings = {
     highlightSeconds: 15,
     highlightUntilNext: false,
     virtualRanking: false,
+    liveColumns: null,
+    resultsColumns: null,
     displayName: '',
     trigger: 'gates',
     triggerKey: 'Space',
@@ -767,6 +774,10 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'virtualRanking') {
             if (typeof value === 'boolean') settings.virtualRanking = value;
             else if (value !== null) problems.push(`${source}: virtualRanking must be true or false (the ranking shows the best of each participant only)`);
+        } else if (key === 'liveColumns' || key === 'resultsColumns') {
+            const columnProblems = value === null ? [] : columnsProblems(value, key === 'liveColumns' ? LIVE_VARIABLES : DISPLAY_VARIABLES);
+            if (columnProblems.length > 0) problems.push(`${source}: ${key} ${columnProblems.join('; ')} (the usual columns are shown)`);
+            else if (value !== null) settings[key] = (value as UdaColumn[]).map(({ title, value }) => ({ title, value }));
         } else if (key === 'udaHeader') {
             if (typeof value === 'boolean') settings.udaHeader = value;
             else if (value !== null) problems.push(`${source}: udaHeader must be true or false (no header line is written)`);
@@ -888,6 +899,8 @@ export function validateEventSettings(settings: any): string[] {
         highlightSeconds = DEFAULT_SETTINGS.highlightSeconds,
         highlightUntilNext = DEFAULT_SETTINGS.highlightUntilNext,
         virtualRanking = DEFAULT_SETTINGS.virtualRanking,
+        liveColumns = null,
+        resultsColumns = null,
         displayName = DEFAULT_SETTINGS.displayName,
         trigger = DEFAULT_SETTINGS.trigger,
         triggerKey = DEFAULT_SETTINGS.triggerKey,
@@ -926,6 +939,8 @@ export function validateEventSettings(settings: any): string[] {
     if (!(Number.isInteger(highlightSeconds) && highlightSeconds >= 0)) problems.push('highlightSeconds must be a whole number from 0');
     if (typeof highlightUntilNext !== 'boolean') problems.push('highlightUntilNext must be true or false');
     if (typeof virtualRanking !== 'boolean') problems.push('virtualRanking must be true or false');
+    if (liveColumns !== null) problems.push(...columnsProblems(liveColumns, LIVE_VARIABLES).map((problem) => `liveColumns ${problem}`));
+    if (resultsColumns !== null) problems.push(...columnsProblems(resultsColumns, DISPLAY_VARIABLES).map((problem) => `resultsColumns ${problem}`));
     const nameProblem = displayNameProblem(displayName);
     if (nameProblem) problems.push(`displayName ${nameProblem}`);
     if (!TRIGGER_VALUES.includes(trigger)) problems.push('trigger must be gates or keyboard');
@@ -945,7 +960,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         attempts,
@@ -964,6 +979,8 @@ export function normalizeEventSettings(input: any): EventSettings {
         highlightSeconds: highlightSeconds ?? DEFAULT_SETTINGS.highlightSeconds,
         highlightUntilNext: highlightUntilNext ?? DEFAULT_SETTINGS.highlightUntilNext,
         virtualRanking: virtualRanking ?? DEFAULT_SETTINGS.virtualRanking,
+        liveColumns: liveColumns && liveColumns.map(({ title, value }: UdaColumn) => ({ title, value })),
+        resultsColumns: resultsColumns && resultsColumns.map(({ title, value }: UdaColumn) => ({ title, value })),
         displayName: (displayName ?? DEFAULT_SETTINGS.displayName).trim(),
         trigger: trigger ?? DEFAULT_SETTINGS.trigger,
         triggerKey: triggerKey ?? DEFAULT_SETTINGS.triggerKey,
@@ -986,7 +1003,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -1049,6 +1066,16 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# Whether, during a run, that ranking shows the participant running at the rank of their time so far (their',
         '# virtual rank), with the clock. false when not set.',
         `virtualRanking: ${settings.virtualRanking}`,
+        '# The columns of that ranking (liveColumns) and of the ranking of the results page (resultsColumns), as those of',
+        '# the UDA export below: a title and a value, templates, with the variables of the UDA export and {best}, the best',
+        '# result as the page shows it; for the live page also {liveBest}: alone in a value, the best result, or during a',
+        '# run the running clock. The usual columns of the page (rank, bib, name, best result, number of runs) when not set.',
+        ...(settings.liveColumns === null
+            ? ['#liveColumns:', '#  - title: "#"', '#    value: "{rank}"', '#  - title: Name', '#    value: "{name}"', '#  - title: Time', '#    value: "{liveBest}"']
+            : yaml.stringify({ liveColumns: settings.liveColumns }).trimEnd().split('\n')),
+        ...(settings.resultsColumns === null
+            ? ['#resultsColumns:', '#  - title: "#"', '#    value: "{rank}"', '#  - title: Name', '#    value: "{name}"', '#  - title: Time', '#    value: "{best}"']
+            : yaml.stringify({ resultsColumns: settings.resultsColumns }).trimEnd().split('\n')),
         '',
         '# What starts and finishes the runs: gates (the start and finish gates of a line) or keyboard (timed by hand,',
         `# with the space bar of the race page, on a manual line "${MANUAL_LINE}", "${MANUAL_LINE} 2"…, one per tab)`,

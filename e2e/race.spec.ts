@@ -198,6 +198,7 @@ test('shows the times with the precision and rounding of the event settings', as
 
   await openSettings(page);
   await page.getByRole('tab', { name: 'Advanced settings' }).click();
+  await page.getByTestId('group-measure').locator(':scope > summary').click();
   await page.getByText('Thousandth', { exact: true }).click();
   await page.getByText('Truncate', { exact: true }).click();
   await expect(page.getByText('A measured time of 12.3456 s gives 12.345.')).toBeVisible();
@@ -401,6 +402,7 @@ test('closes the event settings with the gear, asking first when changes are not
   // A change not saved: asks, and stays when the answer is no
   await openSettings(page);
   await page.getByRole('tab', { name: 'Advanced settings' }).click();
+  await page.getByTestId('group-measure').locator(':scope > summary').click();
   await page.getByText('Thousandth', { exact: true }).click();
   const answers: string[] = [];
   page.on('dialog', (dialog) => {
@@ -437,6 +439,20 @@ test('refuses invalid event settings', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page).toHaveURL(/\/CFM26\/100m\/config\/lock$/);
   await expect(page.getByLabel('End')).toBeVisible();
+
+  // An invalid field of a folded group: its tab is shown, and the group unfolded
+  await page.getByLabel('End').fill('');
+  await page.getByRole('tab', { name: 'Advanced settings' }).click();
+  const livePage = page.getByTestId('group-live-page');
+  await livePage.locator(':scope > summary').click();
+  await page.getByTestId('ranking-rows-input').fill('0');
+  await livePage.locator(':scope > summary').click();
+  await expect(page.getByTestId('ranking-rows-input')).toBeHidden();
+  await page.getByRole('tab', { name: 'Basic settings' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/\/CFM26\/100m\/config\/advanced$/);
+  await expect(page.getByTestId('ranking-rows-input')).toBeVisible();
+  await expect(page.getByTestId('ranking-rows-input')).toHaveJSProperty('validity.valid', false);
   expect(readFile('CFM26/100m/config.yaml')).toBeNull();
 });
 

@@ -3,6 +3,7 @@ import { formatDistance, formatDuration, formatTime, formatValue, hexByte, parse
 import { fromLocalInput, showDateTime, toLocalInput } from '../src/race/dateTime';
 import { normalize, searchParticipants } from '../src/race/participantSearch';
 import { rankingRows } from '../src/race/rankingRows';
+import { cellText, defaultRankingColumns, rankingColumns, sameColumns, templateProblem, toStandings, usualTitle, variablesOf } from '../src/race/rankingColumns';
 import { rankAt, rankParticipants } from '../src/race/ranking';
 import { countsAsAttempt, eliminatedAt, failedAt, openDistance, recentRunsOf, sameRun } from '../src/race/results';
 import type { Participant, RunResult } from '../src/types';
@@ -247,5 +248,78 @@ describe('rankParticipants', () => {
     });
     expect(ranking.map((entry) => entry.bib)).toEqual(['1', '2', '3']);
     expect(ranking.map((_, index) => rankAt(ranking, index))).toEqual([1, 1, 3]);
+  });
+});
+
+describe('rankingColumns', () => {
+  const t = (key: string) =>
+    ({ 'live.bib': 'Bib', 'live.name': 'Name', 'live.bestTime': 'Best time', 'live.bestDistance': 'Best distance', 'live.runs': 'Runs', 'live.category': 'Category' })[key] ?? key;
+  const standings = toStandings({
+    common: { competition: 'CFM26', event: '100m', measure: 'time', count: 2 },
+    lines: [
+      { bib: '7', vars: { bib: '7', name: 'Hugo Guérin', status: 'OK', rank: 1, attempts: 2, minutes: 0, seconds: 10, fraction: 25 }, columns: { 'Club sportif': 'CNM' } },
+      { bib: '12', vars: { bib: '12', name: 'Léa Martin', status: 'DNS', rank: '', attempts: 0 }, columns: {} },
+    ],
+  });
+
+  it('shows the usual columns without settings, titled in the language of the page', () => {
+    const columns = rankingColumns(null, 'results', standings.common, 'en', t, 'time');
+    expect(columns.map((column) => column.title)).toEqual(['#', 'Bib', 'Name', 'Best time', 'Runs']);
+    expect(columns.map((column) => column.kind)).toEqual(['rank', 'bib', 'name', 'time', 'runs']);
+    const hugo = { bib: '7', name: 'Hugo Guérin' };
+    expect(columns.map((column) => cellText(column, standings, hugo, { rank: 1, best: '10.25' }))).toEqual(['1', '7', 'Hugo Guérin', '10.25', '2']);
+    const lea = { bib: '12', name: 'Léa Martin' };
+    expect(columns.map((column) => cellText(column, standings, lea, { rank: '', best: '' }))).toEqual(['–', '12', 'Léa Martin', '—', '0']);
+    // The usual columns have no title: the same in every language and for every measure
+    expect(defaultRankingColumns('live').map((column) => column.title)).toEqual(['', '', '', '', '']);
+    expect(defaultRankingColumns('live')[3].value).toBe('{liveBest}');
+    expect(rankingColumns(null, 'live', {}, 'en', t, 'distance')[3].title).toBe('Best distance');
+  });
+
+  it('gives an empty title the usual title of the variable of its value', () => {
+    expect(usualTitle('{upper(name)}', 'results', t, 'time')).toBe('Name');
+    expect(usualTitle('{if lang == "fr"}{category}{end}', 'results', t, 'time')).toBe('Category');
+    expect(usualTitle('{bib} {name}', 'results', t, 'time')).toBe('');
+    expect(usualTitle('{liveBest}', 'results', t, 'time')).toBe('');
+    expect(usualTitle('{if best}{best}{else}—{end}', 'results', t, 'distance')).toBe('Best distance');
+  });
+
+  it('writes columns of the settings with the variables of the server and of the page', () => {
+    const columns = rankingColumns(
+      [
+        { title: '{event}', value: '{upper(name)} ({col("club sportif")})' },
+        { title: 'Time', value: '{liveBest}' },
+        { title: '{{x}}', value: '{minutes}:{pad(seconds, 2)}.{pad(fraction, 2)}' },
+      ],
+      'live',
+      standings.common,
+      'en',
+      t,
+      'time',
+    );
+    expect(columns.map((column) => column.title)).toEqual(['100m', 'Time', '{x}']);
+    // A title and a value in the language of the page
+    const lang = '{if lang == "fr"}Rang{elif lang == "de"}Platz{else}Rank{end}';
+    const titled = (code: string) => rankingColumns([{ title: lang, value: '{rank}' }], 'live', {}, code, t, 'time')[0].title;
+    expect([titled('fr'), titled('de'), titled('en')]).toEqual(['Rang', 'Platz', 'Rank']);
+    const valued = rankingColumns([{ title: '', value: lang }], 'results', {}, 'fr', t, 'time')[0];
+    expect(cellText(valued, standings, { bib: '7', name: 'Hugo Guérin' }, { lang: 'de' })).toBe('Platz');
+    expect(columns.map((column) => [column.kind, column.liveBest, column.usesName])).toEqual([
+      ['name', false, true],
+      ['time', true, false],
+      ['time', false, false],
+    ]);
+    expect(columns.map((column) => cellText(column, standings, { bib: '7', name: 'Hugo Guérin' }, { liveBest: '10.25' }))).toEqual(['HUGO GUÉRIN (CNM)', '10.25', '0:10.25']);
+    // A participant the server does not know yet: their bib and name
+    expect(cellText(columns[0], standings, { bib: '99', name: 'New' }, {})).toBe('NEW ()');
+  });
+
+  it('falls back on the usual columns when one cannot be read, and tells the problems of a template', () => {
+    expect(rankingColumns([{ title: '', value: '{liveBest}' }], 'results', {}, 'en', t, 'time').map((column) => column.title)).toEqual(['#', 'Bib', 'Name', 'Best time', 'Runs']);
+    expect(templateProblem('{liveBest}', variablesOf('results'))).toMatch(/unknown variable "liveBest"/);
+    expect(templateProblem('{liveBest}', variablesOf('live'))).toBeNull();
+    expect(templateProblem('{lang}', variablesOf('results'))).toBeNull();
+    expect(sameColumns(defaultRankingColumns('results'), defaultRankingColumns('results'))).toBe(true);
+    expect(sameColumns(defaultRankingColumns('results'), defaultRankingColumns('live'))).toBe(false);
   });
 });

@@ -184,6 +184,7 @@ test('downloads the results of an event, and keeps the settings changed in anoth
   // A change of the settings stays while another tab is shown
   await page.getByRole('tab', { name: 'Advanced settings' }).click();
   await expect(page).toHaveURL(/\/CFM26\/100m\/config\/advanced$/);
+  await page.getByTestId('group-measure').locator(':scope > summary').click();
   await page.getByText('Thousandth', { exact: true }).click();
   await page.getByRole('tab', { name: 'Data' }).click();
   await page.getByRole('tab', { name: 'Basic settings' }).click();
@@ -194,6 +195,9 @@ test('downloads the results of an event, and keeps the settings changed in anoth
 
 test('saves how the race page alerts that it lost the focus during a run', async ({ page }) => {
   await page.goto('/CFM26/100m/config/advanced');
+  // The groups are folded at first
+  await expect(page.getByTestId('focus-flash')).toBeHidden();
+  await page.getByTestId('group-focus-alert').locator(':scope > summary').click();
   await expect(page.getByTestId('focus-flash')).toBeChecked();
   await page.getByTestId('focus-sound').uncheck();
   await page.getByRole('button', { name: 'Save' }).click();
@@ -202,6 +206,7 @@ test('saves how the race page alerts that it lost the focus during a run', async
 
 test('saves the name of the event in full screen', async ({ page }) => {
   await page.goto('/CFM26/100m/config/advanced');
+  await page.getByTestId('group-display').locator(':scope > summary').click();
   await expect(page.getByTestId('display-name-input')).toHaveAttribute('placeholder', 'CFM26 · 100m');
   await page.getByTestId('display-name-input').fill('  100 m Men: "Final"  ');
   await page.getByRole('button', { name: 'Save' }).click();

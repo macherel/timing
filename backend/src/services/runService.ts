@@ -547,6 +547,22 @@ async function udaExportOf(dir: string, rows: Row[], settings?: EventSettings, p
 }
 
 /**
+ * The variables of the templates of the columns of the rankings of the live and results pages (see participantLines),
+ * for each participant of an event, with the cells of their row in their participant file, by the name of its column
+ * (for col("…")); null for an unknown event.
+ */
+export async function eventStandings(
+    competition: string,
+    event: string
+): Promise<{ common: Record<string, Value>; lines: { bib: string; vars: Record<string, Value>; columns: Record<string, string> }[] } | null> {
+    const dir = await eventDir(competition, event);
+    if (!dir) return null;
+    const read = await readExportParticipants(dir);
+    const { common, lines } = participantLines(await readRows(resultsFile(dir)), read.participants, read.settings, { competition, event });
+    return { common, lines: lines.map(({ bib, vars, participant }) => ({ bib, vars, columns: participant.columns })) };
+}
+
+/**
  * The UDA export of an event with settings not saved yet (the settings page shows it while they are edited): its
  * text, and the problems of the settings and of the lines (null for an unknown event).
  */
@@ -610,6 +626,70 @@ export function udaResults(
     names: { competition: string; event: string } = { competition: '', event: '' },
     problems: string[] = []
 ): string {
+    const { measure } = settings;
+    const { common, lines } = participantLines(rows, participants, settings, names);
+    const separator = settings.udaSeparator ?? DEFAULT_SEPARATOR;
+
+    const sort = templateOr(() => parseSort(settings.udaSort ?? DEFAULT_SORT), () => parseSort(DEFAULT_SORT), 'udaSort', problems);
+    lines.sort(
+        (a, b) =>
+            sort.reduce((order, key) => order || compareValues(a.vars[key.name], b.vars[key.name], key.descending), 0) ||
+            Number(a.bib) - Number(b.bib) ||
+            a.bib.localeCompare(b.bib)
+    );
+
+    const columns = templateOr(
+        () => {
+            const wrong = settings.udaColumns ? udaColumnsProblems(settings.udaColumns) : [];
+            if (wrong.length > 0) throw new TemplateError(wrong.join('; '));
+            return parseColumns(settings.udaColumns ?? defaultColumns(measure));
+        },
+        () => parseColumns(defaultColumns(measure)),
+        'udaColumns',
+        problems
+    );
+    // A line of cells, each quoted when needed
+    const join = (cells: string[]) => cells.map((cell) => csvCell(cell, separator)).join(separator);
+    const text: string[] = [];
+    if (settings.udaHeader) {
+        text.push(
+            join(
+                columns.map((column, index) => {
+                    const errors: TemplateError[] = [];
+                    const cell = renderTemplate(column.title, { vars: common }, errors);
+                    problems.push(...errors.map((error) => `column ${index + 1} title: ${error.message}`));
+                    return cell;
+                })
+            )
+        );
+    }
+    for (const { bib, vars, participant } of lines) {
+        const cells = new Map(Object.entries(participant.columns).map(([title, value]) => [headerKey(title), value]));
+        const scope = { vars, column: (name: string) => cells.get(headerKey(name)) ?? '' };
+        text.push(
+            join(
+                columns.map((column, index) => {
+                    const errors: TemplateError[] = [];
+                    const cell = renderTemplate(column.value, scope, errors);
+                    problems.push(...errors.map((error) => `column ${index + 1}, bib ${bib}: ${error.message}`));
+                    return cell;
+                })
+            )
+        );
+    }
+    return text.map((line) => `${line}\r\n`).join('');
+}
+
+/**
+ * The variables of the templates of the UDA export (see udaResults) for each participant of the list, and any other
+ * bib with runs, by bib: also those of the header (common).
+ */
+export function participantLines(
+    rows: Row[],
+    participants: (string | ExportParticipant)[],
+    settings: Pick<EventSettings, 'measure' | 'best' | 'precision' | 'rounding'> & Partial<Pick<EventSettings, 'attempts'>>,
+    names: { competition: string; event: string }
+): { common: Record<string, Value>; lines: { bib: string; vars: Record<string, Value>; participant: ExportParticipant }[] } {
     const { measure, precision, rounding } = settings;
     const best = measure === 'distance' ? 'longest' : settings.best;
     const listed = participants.map((p) => (typeof p === 'string' ? exportParticipant(p, '') : p));
@@ -662,8 +742,6 @@ export function udaResults(
     const better = (a: Ranked, b: Ranked) =>
         a.value === b.value ? a.attempt < b.attempt : best === 'longest' ? a.value > b.value : a.value < b.value;
     const rankOf = (entry: Ranked, among: Ranked[]) => 1 + among.filter((other) => better(other, entry)).length;
-
-    const separator = settings.udaSeparator ?? DEFAULT_SEPARATOR;
     const common = { competition: names.competition, event: names.event, measure, count: bestOf.size };
     const lines = [...bestOf].map(([bib, result]) => {
         const participant = byBib.get(bib)!;
@@ -690,55 +768,7 @@ export function udaResults(
         };
         return { bib, vars, participant };
     });
-
-    const sort = templateOr(() => parseSort(settings.udaSort ?? DEFAULT_SORT), () => parseSort(DEFAULT_SORT), 'udaSort', problems);
-    lines.sort(
-        (a, b) =>
-            sort.reduce((order, key) => order || compareValues(a.vars[key.name], b.vars[key.name], key.descending), 0) ||
-            Number(a.bib) - Number(b.bib) ||
-            a.bib.localeCompare(b.bib)
-    );
-
-    const columns = templateOr(
-        () => {
-            const wrong = settings.udaColumns ? udaColumnsProblems(settings.udaColumns) : [];
-            if (wrong.length > 0) throw new TemplateError(wrong.join('; '));
-            return parseColumns(settings.udaColumns ?? defaultColumns(measure));
-        },
-        () => parseColumns(defaultColumns(measure)),
-        'udaColumns',
-        problems
-    );
-    // A line of cells, each quoted when needed
-    const join = (cells: string[]) => cells.map((cell) => csvCell(cell, separator)).join(separator);
-    const text: string[] = [];
-    if (settings.udaHeader) {
-        text.push(
-            join(
-                columns.map((column, index) => {
-                    const errors: TemplateError[] = [];
-                    const cell = renderTemplate(column.title, { vars: common }, errors);
-                    problems.push(...errors.map((error) => `column ${index + 1} title: ${error.message}`));
-                    return cell;
-                })
-            )
-        );
-    }
-    for (const { bib, vars, participant } of lines) {
-        const cells = new Map(Object.entries(participant.columns).map(([title, value]) => [headerKey(title), value]));
-        const scope = { vars, column: (name: string) => cells.get(headerKey(name)) ?? '' };
-        text.push(
-            join(
-                columns.map((column, index) => {
-                    const errors: TemplateError[] = [];
-                    const cell = renderTemplate(column.value, scope, errors);
-                    problems.push(...errors.map((error) => `column ${index + 1}, bib ${bib}: ${error.message}`));
-                    return cell;
-                })
-            )
-        );
-    }
-    return text.map((line) => `${line}\r\n`).join('');
+    return { common, lines };
 }
 
 /** The templates of columns, parsed (they were checked). */

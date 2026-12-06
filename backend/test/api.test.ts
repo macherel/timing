@@ -59,7 +59,7 @@ describe('competitions and participants', () => {
         const { status, body } = await call('GET', '/competitions/CFM26/100m/participants');
         expect(status).toBe(200);
         expect(body.participants.map((p: any) => p.bib)).toEqual(['7', '12']);
-        expect(body.settings).toEqual({ measure: 'time', attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
+        expect(body.settings).toEqual({ measure: 'time', attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
         expect((await call('GET', '/competitions/CFM26/nope/participants')).status).toBe(404);
     });
 });
@@ -166,6 +166,8 @@ describe('event types', () => {
                 highlightSeconds: 15,
                 highlightUntilNext: false,
                 virtualRanking: false,
+                liveColumns: null,
+                resultsColumns: null,
                 trigger: 'gates',
                 triggerKey: 'Space',
                 focusFlash: true,
@@ -476,6 +478,8 @@ describe('event settings', () => {
             highlightSeconds: 15,
             highlightUntilNext: false,
             virtualRanking: false,
+            liveColumns: null,
+            resultsColumns: null,
             displayName: '',
             trigger: 'gates',
             triggerKey: 'Space',
@@ -547,6 +551,36 @@ describe('event settings', () => {
         expect(readFile('CFM26/100m/CFM26-100m-uda-results.csv')).toBe('Bib;Time\r\n12;DNS\r\n7;70.25\r\n');
         expect(readFile('CFM26/100m/config.yaml')).not.toContain('extra');
         expect((await call('POST', '/competitions/CFM26/nope/uda-preview', { settings: {} })).status).toBe(404);
+    });
+
+    it('gives the variables of the columns of the rankings, by participant', async () => {
+        writeFiles({
+            'CFM26/100m/men.csv': 'Bib;Name;Club\n7;Hugo Guérin;CNM\n',
+            'CFM26/100m/women.csv': 'bib;name\n12;Léa Martin\n',
+            'CFM26/100m/CFM26-100m-results.csv': ['bib;name;start;finish;status;updated', '7;Hugo;2026-11-05T10:00:00Z;2026-11-05T10:01:10.25Z;OK;'].join('\n'),
+        });
+        const { status, body } = await call('GET', '/competitions/CFM26/100m/standings');
+        expect(status).toBe(200);
+        expect(body.common).toEqual({ competition: 'CFM26', event: '100m', measure: 'time', count: 2 });
+        const hugo = body.lines.find((line: any) => line.bib === '7');
+        expect(hugo.vars).toMatchObject({ bib: '7', name: 'Hugo Guérin', status: 'OK', rank: 1, runs: 1, minutes: 1, seconds: 10, fraction: 25 });
+        expect(hugo.columns).toEqual({ Bib: '7', Name: 'Hugo Guérin', Club: 'CNM' });
+        expect(body.lines.find((line: any) => line.bib === '12').vars).toMatchObject({ status: 'DNS', rank: '' });
+        expect((await call('GET', '/competitions/CFM26/nope/standings')).status).toBe(404);
+    });
+
+    it('saves the columns of the rankings of the live and results pages, and refuses wrong ones', async () => {
+        const columns = { liveColumns: [{ title: '#', value: '{rank}' }, { title: 'Time', value: '{liveBest}' }], resultsColumns: [{ title: '{if lang == "fr"}Club{else}Team{end}', value: '{col("Club")}' }] };
+        const { status, body } = await call('PUT', '/competitions/CFM26/100m/settings', { settings: columns });
+        expect(status).toBe(200);
+        expect(body.settings).toMatchObject(columns);
+        expect((await call('GET', '/competitions/CFM26/100m/settings')).body.settings).toMatchObject(columns);
+        const wrong = await call('PUT', '/competitions/CFM26/100m/settings', { settings: { resultsColumns: [{ title: '', value: '{liveBest}' }] } });
+        expect(wrong.status).toBe(422);
+        expect(wrong.body.problems).toEqual(['resultsColumns column 1 value: unknown variable "liveBest" (character 2)']);
+        // lang is a variable of the titles of the rankings only
+        const uda = await call('PUT', '/competitions/CFM26/100m/settings', { settings: { udaColumns: [{ title: '{lang}', value: '{bib}' }] } });
+        expect(uda.body.problems).toEqual(['udaColumns column 1 title: unknown variable "lang" (character 2)']);
     });
 
     it('refuses invalid settings with 422', async () => {

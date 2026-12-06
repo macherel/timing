@@ -17,17 +17,19 @@
  *   left(x, n), right(x, n), min(a, b…), max(a, b…), abs(x), col("column") (the cell of that column of the
  *   participant file, its name compared without case, accents nor spaces).
  * No code is run: the template is parsed and evaluated here only.
+ *
+ * The same templates give the columns of the ranking of the live page and of the results page: this file is imported by
+ * the frontend too, so it imports nothing.
  */
 
 export type Value = number | string | boolean;
 
 /** A mistake in a template, at a position (0-based, in the template text). */
 export class TemplateError extends Error {
-    constructor(
-        message: string,
-        readonly position: number | null = null
-    ) {
+    readonly position: number | null;
+    constructor(message: string, position: number | null = null) {
         super(position === null ? message : `${message} (character ${position + 1})`);
+        this.position = position;
     }
 }
 
@@ -381,6 +383,34 @@ function evaluate(expr: Expr, scope: Scope): Value {
     }
 }
 
+/** The variables a template uses, in its expressions and conditions. */
+export function templateVariables(template: Template): Set<string> {
+    const found = new Set<string>();
+    const visit = (expr: Expr): void => {
+        if (expr.kind === 'var') found.add(expr.name);
+        else if (expr.kind === 'call') expr.args.forEach(visit);
+        else if (expr.kind === 'unary') visit(expr.operand);
+        else if (expr.kind === 'binary') {
+            visit(expr.left);
+            visit(expr.right);
+        }
+    };
+    const walk = (nodes: Node[]): void => {
+        for (const node of nodes) {
+            if (node.kind === 'expr') visit(node.expr);
+            else if (node.kind === 'if') {
+                for (const branch of node.branches) {
+                    visit(branch.condition);
+                    walk(branch.body);
+                }
+                walk(node.otherwise);
+            }
+        }
+    };
+    walk(template.nodes);
+    return found;
+}
+
 /** A cell of a line: quoted, as in CSV, when it holds the separator, a quote or a line break. */
 export function csvCell(text: string, separator: string): string {
     const special = text.includes(separator) || /["\r\n]/.test(text);
@@ -435,6 +465,16 @@ export const LINE_VARIABLES: ReadonlySet<string> = new Set([
     'distance',
 ]);
 
+// Variables of a row of the ranking of the results page: those of the UDA export, the best result as the page shows
+// it (e.g. 12.35, or 3.45 m), and lang, the language of the page (en, fr or de); and of the live page: also liveBest, the best result, or during a run the time so far
+// (alone in the value of its column, shown as the live page shows it: the running clock in colour, the run that just
+// ended smaller before the best)
+export const DISPLAY_VARIABLES: ReadonlySet<string> = new Set([...LINE_VARIABLES, 'best', 'lang']);
+// Variables of the titles of the columns of those rankings: those of the header of the UDA export, and lang, the language
+// of the page (en, fr or de), to write a title in each language
+export const RANKING_HEADER_VARIABLES: ReadonlySet<string> = new Set([...HEADER_VARIABLES, 'lang']);
+export const LIVE_VARIABLES: ReadonlySet<string> = new Set([...DISPLAY_VARIABLES, 'liveBest']);
+
 /** A column of the UDA export: its title in the header line (a header template), its value in each line. */
 export interface UdaColumn {
     title: string;
@@ -457,6 +497,15 @@ export function defaultColumns(measure: 'time' | 'distance'): UdaColumn[] {
  * to MAX_UDA_COLUMNS, each with a title and a value.
  */
 export function udaColumnsProblems(value: unknown): string[] {
+    return columnsProblems(value, LINE_VARIABLES, HEADER_VARIABLES);
+}
+
+/**
+ * The problems of columns of a ranking (lineVariables: DISPLAY_VARIABLES for the results page, LIVE_VARIABLES for the
+ * live page), as for the UDA export: 1 to MAX_UDA_COLUMNS, each with a title (a template with headerVariables, by
+ * default those of a ranking) and a value.
+ */
+export function columnsProblems(value: unknown, lineVariables: ReadonlySet<string>, headerVariables = RANKING_HEADER_VARIABLES): string[] {
     if (!Array.isArray(value) || value.length === 0 || value.length > MAX_UDA_COLUMNS) return [`must be a list of 1 to ${MAX_UDA_COLUMNS} columns`];
     return value.flatMap((column, index) => {
         if (!column || typeof column !== 'object' || typeof column.title !== 'string' || typeof column.value !== 'string') {
@@ -464,7 +513,7 @@ export function udaColumnsProblems(value: unknown): string[] {
         }
         return (['title', 'value'] as const).flatMap((part) => {
             try {
-                parseTemplate(column[part], part === 'title' ? HEADER_VARIABLES : LINE_VARIABLES);
+                parseTemplate(column[part], part === 'title' ? headerVariables : lineVariables);
                 return [];
             } catch (error) {
                 if (!(error instanceof TemplateError)) throw error;
