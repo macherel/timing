@@ -211,7 +211,7 @@ watch([competitionName, event, eventExists], () => {
 
     <template v-else-if="eventExists">
       <div ref="head" class="head">
-        <h2>{{ $t('live.ranking') }}</h2>
+        <h2>{{ $t('live.provisionalRanking') }}</h2>
         <div class="search">
           <input
             v-model="query"
