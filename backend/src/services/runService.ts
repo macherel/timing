@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import type { Gate, LastResult, LineRun, RunResult, RunState, RunStatus } from '../types/messages.js';
+import type { Finalist, Gate, LastResult, LineRun, RunResult, RunState, RunStatus } from '../types/messages.js';
 import { getLines, isLine, isLineEnabled, isLineReady, isManualLine, MANUAL_LINE, onLinesChange } from './lines.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
 import { createLogger } from '../utils/logger.js';
@@ -8,6 +8,8 @@ import { isUsbScanInProgress, waitForUsbScan } from './hardware/usbHid.js';
 import { notifyActivityChange, notifyLocalChange } from '../utils/localChanges.js';
 import { computerName } from '../utils/computerName.js';
 import { listEventFiles } from './eventFiles.js';
+import { getLive } from './syncService.js';
+import { exportEvent, chooseRunDuel, finalsOfEvent, finalsRunDuels, recordFinalists } from './finals.js';
 import {
     closedReason,
     DEFAULT_SETTINGS,
@@ -17,7 +19,6 @@ import {
     BACKUP_DIR,
     backupFileName,
     withEventPrefix,
-    readExportParticipants,
     headerKey,
     resultsFile,
     resultsResetAt,
@@ -70,6 +71,21 @@ interface LineState {
     timeRule: MeasureRule;
     // When the participant got ready: the start of a distance run, as there is no start crossing
     readyAt: string | null;
+    // In finals, the finalists when the participant got ready: written with the first run (see recordFinalists)
+    finalists: Finalist[] | null;
+    // In finals that measure a time, the opponents the participant ready can meet (two at first in a round robin): the
+    // one of their duel is that of run.duel. null otherwise
+    opponents: Opponents | null;
+}
+
+interface Opponents {
+    // Whether the opponent must be ready too before the run can start (the setting waitForOpponent)
+    required: boolean;
+    duels: { duel: string; bib: string; name: string }[];
+    // The computer and line where the opponent was last seen ready or running in the duel
+    lane: { instance: string; line: string } | null;
+    // Whether they had their run in the duel: nobody to wait for any more
+    finished: boolean;
 }
 
 const lineStates = new Map<string, LineState>();
@@ -77,7 +93,7 @@ const lineStates = new Map<string, LineState>();
 function stateOf(line: string): LineState {
     let state = lineStates.get(line);
     if (!state) {
-        state = { run: { status: 'idle' }, lastResult: null, timeRule: DEFAULT_SETTINGS, readyAt: null };
+        state = { run: { status: 'idle' }, lastResult: null, timeRule: DEFAULT_SETTINGS, readyAt: null, finalists: null, opponents: null };
         lineStates.set(line, state);
     }
     return state;
@@ -100,19 +116,22 @@ onLinesChange(() => {
 
 /**
  * The lines listed: those of config.yaml, then the manual lines, "Manuel" and the others that have a run or a last
- * result (a tab of the race page uses a manual line before it is listed).
+ * result (a tab of the race page uses a manual line before it is listed), or are among `open`.
  */
-function listedLines(): string[] {
-    const used = [...lineStates]
-        .filter(([line, state]) => line !== MANUAL_LINE && isManualLine(line) && (state.run.status !== 'idle' || state.lastResult !== null))
-        .map(([line]) => line)
+function listedLines(open: string[] = []): string[] {
+    const used = [...lineStates].filter(([, state]) => state.run.status !== 'idle' || state.lastResult !== null).map(([line]) => line);
+    const manual = [...new Set([...used, ...open])]
+        .filter((line) => line !== MANUAL_LINE && isManualLine(line))
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    return [...getLines(), ...used];
+    return [...getLines(), ...manual];
 }
 
-/** Every line with its run and last result, in the order of config.yaml, then the manual lines. */
-export function getLineRuns(): LineRun[] {
-    return listedLines().map((line) => {
+/**
+ * Every line with its run and last result, in the order of config.yaml, then the manual lines: those used, and those of
+ * `open` (the lines the race pages show, for the live pages).
+ */
+export function getLineRuns(open: string[] = []): LineRun[] {
+    return listedLines(open).map((line) => {
         const { run, lastResult } = stateOf(line);
         return { line, enabled: isLineEnabled(line), ready: isLineReady(line), manual: isManualLine(line), run, lastResult };
     });
@@ -137,6 +156,72 @@ function setRun(line: string, next: RunState): void {
     if (listed !== listedLines().includes(line)) broadcastToUI({ type: 'LINES_UPDATE', lines: getLineRuns() });
     broadcastToUI({ type: 'RUN_UPDATE', line, run: next });
     notifyActivityChange();
+    refreshDuelStarts();
+}
+
+/**
+ * In finals, whether the participants ready here can start, worked out each time a line of this computer or of a synced
+ * one changes: their opponent is ready or running too, or had their run meanwhile. An opponent who is no longer ready, or
+ * whose run was cancelled or invalid, is waited for again.
+ * In a round robin, whose duels are run in any order, a participant ready without opponent joins the duel with the other
+ * finalist once that one is ready.
+ */
+export function refreshDuelStarts(): void {
+    for (const [line, { run, opponents }] of lineStates) {
+        const current = run.status === 'ready' ? opponents?.duels.find(({ duel }) => duel === run.duel) : undefined;
+        if (run.status !== 'ready' || !opponents || !current) continue;
+        const lanes = getLive().flatMap((instance) => instance.lines.map((lane) => ({ instance: instance.id, ...lane })));
+        const laneOf = (bib: string) =>
+            lanes.find(
+                ({ run: other }) =>
+                    other.status !== 'idle' && other.competition === run.competition && other.event === run.event && other.participant.bib === bib
+            );
+        // In this duel, or still waiting for anyone: they will join it
+        const meets = ({ duel, bib }: { duel: string; bib: string }) => {
+            const other = laneOf(bib)?.run;
+            return other !== undefined && other.status !== 'idle' && (other.duel === duel || (other.status === 'ready' && other.waitingFor?.or !== undefined));
+        };
+        const { waitingFor, ...free } = run;
+
+        if (!opponents.finished && !opponents.lane && !meets(current)) {
+            const next = opponents.duels.find((other) => other !== current && meets(other));
+            if (next) {
+                // Its change of run works this out again, for the new duel
+                setRun(line, { ...free, duel: next.duel, ...(opponents.required ? { waitingFor: { bib: next.bib, name: next.name, or: { bib: current.bib, name: current.name } } } : {}) });
+                return;
+            }
+        }
+
+        const lane = laneOf(current.bib);
+        const active = lane && lane.run.status !== 'idle' && lane.run.duel === current.duel ? lane : null;
+        if (active) {
+            opponents.lane = { instance: active.instance, line: active.line };
+        } else if (opponents.lane) {
+            // The last result of a line is dropped when a participant gets ready on it: this one is of the run just ended
+            const { instance, line: at } = opponents.lane;
+            const last = lanes.find((other) => other.instance === instance && other.line === at)?.lastResult?.result;
+            opponents.finished = last?.bib === current.bib && last.duel === current.duel && countsAsAttempt(last);
+            opponents.lane = null;
+        }
+        const waits = opponents.required && !active && !opponents.finished;
+        if (waits === (waitingFor !== undefined)) continue;
+        const or = opponents.duels.find((other) => other !== current);
+        setRun(line, waits ? { ...free, waitingFor: { bib: current.bib, name: current.name, ...(or ? { or: { bib: or.bib, name: or.name } } : {}) } } : free);
+        return;
+    }
+}
+
+/** Lets the participants ready in an event start without their opponent, when its settings do not ask for it any more. */
+export async function releaseDuelStarts(competition: string, event: string): Promise<void> {
+    const dir = await eventDir(competition, event);
+    if (!dir || (await loadEventSettings(dir)).settings.waitForOpponent) return;
+    for (const [line, state] of lineStates) {
+        const { run } = state;
+        if (run.status !== 'ready' || run.competition !== competition || run.event !== event) continue;
+        if (state.opponents) state.opponents.required = false;
+        const { waitingFor, ...free } = run;
+        if (waitingFor) setRun(line, free);
+    }
 }
 
 const unknownLine = (line: string) => `Unknown line "${line}".`;
@@ -145,7 +230,8 @@ const unknownLine = (line: string) => `Unknown line "${line}".`;
  * Announces that a participant is ready on a line: its next start crossing starts their run. In an event that
  * measures a distance, `distance` is the distance typed by the operator, in centimetres: the run then waits for the
  * operator to say whether it is valid (see validateRun and voidRun). `unlock` lets the participant change distance,
- * exceptionally, without validating the one they started.
+ * exceptionally, without validating the one they started. `duel` is the duel of the run in a round robin, when the
+ * participant has two to run (see chooseRunDuel).
  */
 export async function prepareRun(
     line: string,
@@ -153,7 +239,8 @@ export async function prepareRun(
     event: string,
     participant: Participant,
     distance?: unknown,
-    unlock = false
+    unlock = false,
+    duel?: unknown
 ): Promise<string | null> {
     if (!isLine(line)) return unknownLine(line);
     if (stateOf(line).run.status === 'running') return `A run is in progress on ${line}. Cancel it first.`;
@@ -182,16 +269,40 @@ export async function prepareRun(
         }
         distanceCm = typed;
     }
-    const { attempts } = settings;
-    const perDistance = settings.measure === 'distance' ? settings.attemptsPerDistance : null;
+    // A run just ended counts in the duels once it is written
+    if (settings.format === 'finals') await writesDone();
+    // In finals, only a participant of the current round can run, and the attempts are those of their duel
+    const finals = settings.format === 'finals' ? await finalsOfEvent(dir, settings) : null;
+    const duels = finals ? finalsRunDuels(finals, participant.bib) : [];
+    const onLine = new Set(
+        getLive().flatMap(({ lines }) => lines.flatMap(({ run }) => (run.status !== 'idle' && run.competition === competition && run.event === event ? [run.participant.bib] : [])))
+    );
+    const finalsRun = chooseRunDuel(duels, duel, (bib) => onLine.has(bib));
+    if (finals && duels.length > 0 && !finalsRun) return `${participant.bib} ${participant.name} has no run left in the duel ${duel}.`;
+    if (finals && !finalsRun) return `${participant.bib} ${participant.name} has no run left in the current round of the finals.`;
+    const attempts = finalsRun ? finalsRun.allowed : settings.attempts;
+    // A run that decides a tie is apart from the others: at any distance
+    const perDistance = settings.measure === 'distance' && !finalsRun?.tieBreak ? settings.attemptsPerDistance : null;
+    let opponents: Opponents | null = null;
     if (attempts !== null || settings.measure === 'distance') {
-        const used = ((await loadResults(competition, event)) ?? []).filter(
-            (result) => result.bib === participant.bib && countsAsAttempt(result)
+        const results = (await loadResults(competition, event)) ?? [];
+        const used = results.filter(
+            (result) => result.bib === participant.bib && countsAsAttempt(result) && (!finalsRun || result.duel === finalsRun.duel)
         );
         if (attempts !== null && used.length >= attempts) return `${participant.bib} ${participant.name} has used all ${attempts} attempt(s).`;
+        if (finalsRun && settings.measure === 'time') {
+            // An opponent who had this run already (e.g. it is run again after an invalid one) is not waited for
+            const theirs = results.filter((result) => result.bib === finalsRun.opponent.bib && result.duel === finalsRun.duel && countsAsAttempt(result));
+            opponents = {
+                required: settings.waitForOpponent,
+                duels: duels.filter((other) => other === finalsRun || other.opponentRuns).map((other) => ({ duel: other.duel, ...other.opponent })),
+                lane: null,
+                finished: !finalsRun.opponentRuns || theirs.length > used.length,
+            };
+        }
         const at = perDistance === null ? null : eliminatedAt(used, perDistance);
         if (at !== null) return `${participant.bib} ${participant.name} is eliminated: ${perDistance} attempt(s) at ${at} cm.`;
-        const open = openDistance(used);
+        const open = finalsRun?.tieBreak ? null : openDistance(used);
         if (settings.measure === 'distance' && !settings.allowDistanceChange && !unlock && open !== null && distanceCm !== open) {
             return `${participant.bib} ${participant.name} must validate ${open} cm before changing distance.`;
         }
@@ -217,11 +328,14 @@ export async function prepareRun(
     const state = stateOf(line);
     state.timeRule = settings;
     state.readyAt = Temporal.Now.instant().toString();
+    state.finalists = finals?.finalists ?? null;
+    state.opponents = opponents;
+    const ofDuel = finalsRun ? { duel: finalsRun.duel } : {};
     if (distanceCm === undefined) {
-        setRun(line, { status: 'ready', competition, event, participant });
+        setRun(line, { status: 'ready', competition, event, participant, ...ofDuel });
         log.info(`${participant.bib} ${participant.name} is ready on ${line} (${competition} / ${event}).`);
     } else {
-        setRun(line, { status: 'ready', competition, event, participant, distanceCm });
+        setRun(line, { status: 'ready', competition, event, participant, distanceCm, ...ofDuel });
         log.info(`${participant.bib} ${participant.name} is ready on ${line} (${competition} / ${event}) with ${distanceCm} cm.`);
     }
     return null;
@@ -346,6 +460,10 @@ export function onCrossing(line: string, gate: Gate, deviceName: string, instant
     // A distance is typed by the operator: no crossing starts or ends its run
     if (run.status !== 'idle' && timeRule.measure === 'distance') return;
     if (run.status === 'ready' && gate === 'start') {
+        if (run.waitingFor) {
+            log.warn(`Start ignored on ${line}: ${run.waitingFor.bib} ${run.waitingFor.name}, the opponent of ${run.participant.bib} ${run.participant.name}, is not ready.`);
+            return;
+        }
         log.info(`Start of ${run.participant.bib} ${run.participant.name} on ${line} ("${deviceName}").`);
         setRun(line, { ...run, status: 'running', startedAt: instant.toString() });
     } else if (run.status === 'running' && gate === 'finish') {
@@ -406,11 +524,12 @@ function endRun(line: string, outcome: Pick<RunResult, 'finish' | 'timeMs' | 'di
         ...outcome,
         computer: computerName(),
         line,
+        ...(run.duel ? { duel: run.duel } : {}),
     };
     state.lastResult = { competition, event, result, endedAt: new Date().toISOString() };
     setRun(line, { status: 'idle' });
     // Announced once saved: the pages that reload the results on this message (the live page) then get it
-    saveResult(competition, event, result).finally(() => broadcastToUI({ type: 'RUN_RESULT', line, competition, event, result }));
+    saveResult(competition, event, result, state.finalists).finally(() => broadcastToUI({ type: 'RUN_RESULT', line, competition, event, result }));
 }
 
 /** Seconds with millisecond precision, e.g. "12.345". */
@@ -422,12 +541,12 @@ function formatSeconds(timeMs: number): string {
 // operator in centimetres, in an event that measures a distance (empty otherwise). `status` is OK, INVALID or DQ. `computer`
 // and `line` are the computer and the timing line of the run (empty for runs saved before these columns). `updated` is
 // when the line was last changed (UTC), so the sync keeps the latest change of a line edited on two computers.
+// `duel` is the duel of the run in finals (see finalsBracket.ts): the column is written only when a run has one.
 // Columns are found by their header name, so files with older layouts (with a time column, without distance, status,
 // computer, line or updated) are read too, and are rewritten in this layout on their next write.
-const COLUMNS = ['bib', 'name', 'start', 'finish', 'distance', 'status', 'computer', 'line', 'updated'] as const;
+const COLUMNS = ['bib', 'name', 'start', 'finish', 'distance', 'status', 'computer', 'line', 'updated', 'duel'] as const;
 export type ResultRow = Record<(typeof COLUMNS)[number], string>;
 type Row = ResultRow;
-const RESULTS_HEADER = COLUMNS.join(';');
 
 const STATUS_TEXT: Record<RunStatus, string> = { ok: 'OK', invalid: 'INVALID', dq: 'DQ' };
 export const RUN_STATUSES = Object.keys(STATUS_TEXT) as RunStatus[];
@@ -495,6 +614,7 @@ function parseRows(text: string): Row[] {
                 computer: cell('computer').trim(),
                 line: cell('line').trim(),
                 updated: cell('updated').trim(),
+                duel: cell('duel').trim(),
             };
         });
 }
@@ -527,8 +647,9 @@ async function writeRows(file: string, rows: Row[]): Promise<void> {
 /** Rows in the layout of the results file. */
 function resultsText(rows: Row[]): string {
     const csvCell = (value: string) => (/[;"\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
-    const lines = rows.map((row) => COLUMNS.map((column) => csvCell(row[column])).join(';'));
-    return `${[RESULTS_HEADER, ...lines].join('\n')}\n`;
+    const columns = rows.some((row) => row.duel !== '') ? COLUMNS : COLUMNS.filter((column) => column !== 'duel');
+    const lines = rows.map((row) => columns.map((column) => csvCell(row[column])).join(';'));
+    return `${[columns.join(';'), ...lines].join('\n')}\n`;
 }
 
 async function writeUdaFile(dir: string, rows: Row[]): Promise<void> {
@@ -537,10 +658,10 @@ async function writeUdaFile(dir: string, rows: Row[]): Promise<void> {
 
 /** The UDA export of rows of the results file of an event folder, for its participants of the moment. */
 async function udaExportOf(dir: string, rows: Row[], settings?: EventSettings, problems?: string[]): Promise<string> {
-    const read = await readExportParticipants(dir);
+    const read = await exportEvent(dir, rows, settings);
     const names = { competition: path.basename(path.dirname(dir)), event: path.basename(dir) };
     const errors: string[] = [];
-    const text = udaResults(rows, read.participants, settings ?? read.settings, names, errors);
+    const text = udaResults(rows, read.participants, read.settings, names, errors, read.ranks);
     if (problems) problems.push(...errors);
     else if (errors.length > 0) log.warn(`UDA export of ${names.competition}/${names.event}: ${errors.slice(0, 5).join('; ')}`);
     return text;
@@ -557,8 +678,9 @@ export async function eventStandings(
 ): Promise<{ common: Record<string, Value>; lines: { bib: string; vars: Record<string, Value>; columns: Record<string, string> }[] } | null> {
     const dir = await eventDir(competition, event);
     if (!dir) return null;
-    const read = await readExportParticipants(dir);
-    const { common, lines } = participantLines(await readRows(resultsFile(dir)), read.participants, read.settings, { competition, event });
+    const rows = await readRows(resultsFile(dir));
+    const read = await exportEvent(dir, rows);
+    const { common, lines } = participantLines(rows, read.participants, read.settings, { competition, event }, read.ranks);
     return { common, lines: lines.map(({ bib, vars, participant }) => ({ bib, vars, columns: participant.columns })) };
 }
 
@@ -624,10 +746,11 @@ export function udaResults(
     settings: Pick<EventSettings, 'measure' | 'best' | 'precision' | 'rounding'> &
         Partial<Pick<EventSettings, 'attempts' | 'udaHeader' | 'udaColumns' | 'udaSeparator' | 'udaSort'>> = DEFAULT_SETTINGS,
     names: { competition: string; event: string } = { competition: '', event: '' },
-    problems: string[] = []
+    problems: string[] = [],
+    ranks: Map<string, number> | null = null
 ): string {
     const { measure } = settings;
-    const { common, lines } = participantLines(rows, participants, settings, names);
+    const { common, lines } = participantLines(rows, participants, settings, names, ranks);
     const separator = settings.udaSeparator ?? DEFAULT_SEPARATOR;
 
     const sort = templateOr(() => parseSort(settings.udaSort ?? DEFAULT_SORT), () => parseSort(DEFAULT_SORT), 'udaSort', problems);
@@ -682,13 +805,15 @@ export function udaResults(
 
 /**
  * The variables of the templates of the UDA export (see udaResults) for each participant of the list, and any other
- * bib with runs, by bib: also those of the header (common).
+ * bib with runs, by bib: also those of the header (common). In finals, `ranks` are the places known so far, by bib: the
+ * rank is then the place, not that of the best result.
  */
 export function participantLines(
     rows: Row[],
     participants: (string | ExportParticipant)[],
     settings: Pick<EventSettings, 'measure' | 'best' | 'precision' | 'rounding'> & Partial<Pick<EventSettings, 'attempts'>>,
-    names: { competition: string; event: string }
+    names: { competition: string; event: string },
+    ranks: Map<string, number> | null = null
 ): { common: Record<string, Value>; lines: { bib: string; vars: Record<string, Value>; participant: ExportParticipant }[] } {
     const { measure, precision, rounding } = settings;
     const best = measure === 'distance' ? 'longest' : settings.best;
@@ -742,6 +867,13 @@ export function participantLines(
     const better = (a: Ranked, b: Ranked) =>
         a.value === b.value ? a.attempt < b.attempt : best === 'longest' ? a.value > b.value : a.value < b.value;
     const rankOf = (entry: Ranked, among: Ranked[]) => 1 + among.filter((other) => better(other, entry)).length;
+    // In finals: the place, and how many of the category are placed before
+    const finalsRank = (bib: string): Value => ranks?.get(bib) ?? '';
+    const finalsCategoryRank = (bib: string, category: string): Value => {
+        const place = ranks?.get(bib);
+        if (ranks === null || place === undefined) return '';
+        return 1 + [...ranks].filter(([other, rank]) => rank < place && byBib.get(other)?.category === category).length;
+    };
     const common = { competition: names.competition, event: names.event, measure, count: bestOf.size };
     const lines = [...bestOf].map(([bib, result]) => {
         const participant = byBib.get(bib)!;
@@ -757,8 +889,8 @@ export function participantLines(
             category: participant.category,
             status,
             ...runNumbers(runsOf.get(bib) ?? [], ok ? rowOf.get(ok)! : null),
-            rank: ok ? rankOf(okResults.find((other) => other.bib === bib)!, okResults) : '',
-            categoryRank: ok ? rankOf(okResults.find((other) => other.bib === bib)!, okResults.filter((other) => other.category === participant.category)) : '',
+            rank: ranks ? finalsRank(bib) : ok ? rankOf(okResults.find((other) => other.bib === bib)!, okResults) : '',
+            categoryRank: ranks ? finalsCategoryRank(bib, participant.category) : ok ? rankOf(okResults.find((other) => other.bib === bib)!, okResults.filter((other) => other.category === participant.category)) : '',
             timeMs: ok && measure === 'time' ? Math.round((units * 1000) / perSecond) : 0,
             units,
             minutes: Math.floor(units / (60 * perSecond)),
@@ -845,6 +977,7 @@ function toRow(result: RunResult): Row {
         computer: result.computer ?? '',
         line: result.line ?? '',
         updated: nowText(),
+        duel: result.duel ?? '',
     };
 }
 
@@ -864,18 +997,18 @@ function updatedAt(row: Row): Temporal.Instant {
  * A row of the results file as a result, measured with the rule: its time, or its distance in centimetres.
  * null for a valid run without a time (finish missing or unreadable), or without a distance.
  */
-function toResult(row: Row, rule: MeasureRule): RunResult | null {
+export function toResult(row: Row, rule: MeasureRule): RunResult | null {
     const status = RUN_STATUSES.find((s) => STATUS_TEXT[s] === row.status.toUpperCase()) ?? 'ok';
     const finish = row.finish || null;
     const distance = rule.measure === 'distance';
     const timeMs = distance ? null : runTimeMs(row.start, finish, rule);
     const distanceCm = distance ? distanceCmOf(row.distance) : null;
     if (status === 'ok' && (distance ? distanceCm : timeMs) === null) return null;
-    return { bib: row.bib, name: row.name, start: row.start, finish, timeMs, distanceCm, status, computer: row.computer || null, line: row.line || null };
+    return { bib: row.bib, name: row.name, start: row.start, finish, timeMs, distanceCm, status, computer: row.computer || null, line: row.line || null, ...(row.duel ? { duel: row.duel } : {}) };
 }
 
 /** Rows of the results file, empty when it does not exist yet. Runs started before the last reset are left out. */
-async function readRows(file: string): Promise<Row[]> {
+export async function readRows(file: string): Promise<Row[]> {
     const reset = await resultsResetAt(path.dirname(file));
     const rows = await readAllRows(file);
     return reset ? rows.filter((row) => !startedBefore(row, reset)) : rows;
@@ -964,8 +1097,8 @@ async function backupResults(file: string, rows: Row[], reset: Temporal.Instant)
  * synced computer (see RESULTS_RESET_FILE), after a backup of them. The results file and its UDA export are removed
  * when no run is left (they come back with the next run).
  */
-export function resetResults(competition: string, event: string): Promise<void> {
-    return enqueueWrite(async () => {
+export async function resetResults(competition: string, event: string): Promise<void> {
+    await enqueueWrite(async () => {
         const dir = await eventDir(competition, event);
         if (!dir) return;
         await writeResultsReset(dir, Temporal.Now.instant());
@@ -973,14 +1106,39 @@ export function resetResults(competition: string, event: string): Promise<void> 
         if (fs.existsSync(file)) await writeRows(file, await readRows(file));
         log.info(`Results of ${competition} / ${event} reset.`);
     });
+    await forgetMissingResults(competition, event);
+}
+
+/**
+ * Forgets the last results of the lines that are not in the results file of their event any more (dropped by a reset, or
+ * the file was removed or changed by hand): the live pages would still show them.
+ */
+export async function forgetMissingResults(competition: string, event: string): Promise<void> {
+    // Those of this moment: their run is written, or about to be, before the file is read here
+    const shown = [...lineStates.values()].flatMap((state) => {
+        const last = state.lastResult;
+        return last && last.competition === competition && last.event === event ? [{ state, last }] : [];
+    });
+    if (shown.length === 0) return;
+    await enqueueWrite(async () => {
+        const dir = await eventDir(competition, event);
+        const rows = dir ? await readRows(resultsFile(dir)) : [];
+        const missing = shown.filter(
+            ({ state, last }) => state.lastResult === last && !rows.some((row) => row.bib === last.result.bib && row.start === last.result.start)
+        );
+        if (missing.length === 0) return;
+        for (const { state } of missing) state.lastResult = null;
+        broadcastToUI({ type: 'LINES_UPDATE', lines: getLineRuns() });
+        notifyActivityChange();
+    });
 }
 
 /**
  * Drops from the results file the runs started before its last reset, after a copy in its backup folder (when the
  * reset comes from another computer). Returns whether the file changed.
  */
-export function applyResultsReset(competition: string, event: string): Promise<boolean> {
-    return enqueueWrite(async () => {
+export async function applyResultsReset(competition: string, event: string): Promise<boolean> {
+    const changed = await enqueueWrite(async () => {
         const dir = await eventDir(competition, event);
         if (!dir) return false;
         const file = resultsFile(dir);
@@ -990,9 +1148,11 @@ export function applyResultsReset(competition: string, event: string): Promise<b
         await writeRows(file, rows);
         return true;
     });
+    await forgetMissingResults(competition, event);
+    return changed;
 }
 
-function saveResult(competition: string, event: string, result: RunResult): Promise<void> {
+function saveResult(competition: string, event: string, result: RunResult, finalists: Finalist[] | null): Promise<void> {
     return enqueueWrite(async () => {
         const dir = await eventDir(competition, event);
         if (!dir) {
@@ -1000,6 +1160,8 @@ function saveResult(competition: string, event: string, result: RunResult): Prom
             return;
         }
         const file = resultsFile(dir);
+        // From its first run, the finals keep their finalists
+        if (result.duel && finalists) await recordFinalists(dir, finalists);
         await writeRows(file, [...(await readRows(file)), toRow(result)]);
         log.info(`Result saved to ${file}`);
         notifyLocalChange(competition, event);

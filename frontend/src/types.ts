@@ -15,6 +15,13 @@ export interface RaceUpdateMessage {
   timestamp: string; // ISO 8601, nanosecond precision
 }
 
+/** In finals, the opponent who must be ready too before a run can start; `or`, the other one they can meet (round robin). */
+export interface WaitingFor {
+  bib: string;
+  name: string;
+  or?: { bib: string; name: string };
+}
+
 /**
  * The timed run of a line: idle, ready (waiting for a start crossing) or running (waiting for a finish crossing). In a
  * event that measures a distance, the participant is ready with the distance typed by the operator (in
@@ -22,8 +29,8 @@ export interface RaceUpdateMessage {
  */
 export type RunState =
   | { status: 'idle' }
-  | { status: 'ready'; competition: string; event: string; participant: Participant; distanceCm?: number }
-  | { status: 'running'; competition: string; event: string; participant: Participant; startedAt: string };
+  | { status: 'ready'; competition: string; event: string; participant: Participant; distanceCm?: number; duel?: string; waitingFor?: WaitingFor }
+  | { status: 'running'; competition: string; event: string; participant: Participant; startedAt: string; duel?: string };
 
 /** Only ok runs count. invalid: not the participant's fault (e.g. timing problem); dq: disqualified */
 export type RunStatus = 'ok' | 'invalid' | 'dq';
@@ -43,6 +50,77 @@ export interface RunResult {
   // The computer and its line that timed the run, null for a run saved before they were recorded
   computer: string | null;
   line: string | null;
+  // In finals, the duel of the run (see Duel)
+  duel?: string;
+}
+
+/** A participant of the finals of an event, with their rank in the event that qualified them (1 for the best). */
+export interface Finalist {
+  seed: number;
+  bib: string;
+  name: string;
+  category: string;
+  forfeit: boolean; // Set aside once the finals started: they lose their duels not decided yet
+}
+
+/** A side of a duel: a finalist, not known yet (pending), or nobody (empty: the other one is exempt). */
+export interface DuelSide {
+  kind: 'finalist' | 'pending' | 'empty';
+  seed: number | null;
+  bib: string | null;
+  name: string;
+  forfeit: boolean;
+  // Their result in the duel (ms or centimetres; dq: no valid one), then that of each run that decides a tie
+  results: { value: number | null; dq: boolean }[];
+  // Whether they have a run left in this duel, and it is in the current round
+  canRun: boolean;
+  // How many runs they are allowed in the duel so far, those that decide a tie included (null: not limited, or decided)
+  allowed: number | null;
+}
+
+/** Two finalists, the best result wins. */
+export interface Duel {
+  id: string; // e.g. quarterfinal-2, small-final, final, round-robin-1: written with its runs in the results file
+  sides: [DuelSide, DuelSide];
+  decided: boolean;
+  winner: string | null; // Their bib. null until decided, or without winner (both forfeit; no valid result in a round robin)
+  tieBreak: boolean; // Waiting for a run that decides a tie
+}
+
+/** A round of the finals: `of` participants (2 for the final, 4 for the semifinals…), or a duel of a round robin. */
+export interface FinalsRound {
+  kind: 'knockout' | 'smallFinal' | 'roundRobin';
+  of: number;
+  duels: Duel[];
+}
+
+/** A finalist in the ranking of the finals: no rank until it is known. For a round robin, what it is made from. */
+export interface FinalsRanking {
+  bib: string;
+  name: string;
+  rank: number | null;
+  wins?: number;
+  valid?: number;
+  average?: number | null;
+}
+
+/** The finals of an event, as the pages show them. */
+export interface Finals {
+  source: string | null; // The event whose ranking gives the finalists
+  // Why there is no bracket: no event chosen, it does not exist or is finals itself, or fewer than two finalists
+  problem: 'noSource' | 'unknownSource' | 'sourceIsFinals' | 'notEnough' | null;
+  // The finals have a run: the finalists no longer follow the ranking of the source
+  started: boolean;
+  roundRobin: boolean;
+  finalists: Finalist[];
+  rounds: FinalsRound[]; // In the order they are run
+  current: number | null; // Index of the round being run, null when the finals are over (or without bracket)
+  ranking: FinalsRanking[];
+}
+
+/** GET /api/competitions/:competition/:event/finals: null for an event won by its ranking */
+export interface FinalsResponse {
+  finals: Finals | null;
 }
 
 /** The last run a line ended, until the next participant is ready on it */
@@ -442,6 +520,17 @@ export interface EventSettings {
   // in centimetres, the longest is the best; best, precision, rounding and trigger are then ignored). Missing from a
   // server of an older version
   measure?: Measure;
+  // How the event is won: by the best result of each participant, or finals: duels whose winners go on, between the first
+  // participants (finalists: how many) of the ranking of another event of the competition (finalsSource), without those
+  // set aside (finalsExcluded, bibs; once the finals started, they forfeit), with or without a small final. Missing from
+  // a server of an older version: a ranking
+  format?: 'ranking' | 'finals';
+  finalsSource?: string | null;
+  finalists?: number;
+  finalsExcluded?: string[];
+  smallFinal?: boolean;
+  // For finals that measure a time: a finalist can only start once their opponent is ready too
+  waitForOpponent?: boolean;
   // Runs allowed per participant (invalid runs do not count). null: unlimited
   attempts: number | null;
   // For a distance: runs allowed at one same distance (invalid runs do not count); a participant who used them all at a
@@ -506,7 +595,7 @@ export interface EventSettings {
 export type Measure = 'time' | 'distance';
 
 /** The settings of a type of event: those of an event but its period and access, which belong to each competition. */
-export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName'>;
+export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName' | 'finalsSource' | 'finalsExcluded'>;
 
 /** GET /api/event-types: named settings to give an event (a copy). */
 export interface EventType {

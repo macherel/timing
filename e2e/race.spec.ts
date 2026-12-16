@@ -260,6 +260,9 @@ test('opens a disabled line to see its results, but starts no run on it', async 
   await page.getByRole('button', { name: 'Back to the choice of a line' }).click();
   await chooseLine(page, 'North');
   await expect(page.getByTestId('start-blocked')).toHaveCount(0);
+  // The participant selected on the line left is not on this one
+  await expect(participantInput(page)).toHaveValue('');
+  await pickParticipant(page, 'hug', '7 Hugo Guérin');
   await expect(page.getByRole('button', { name: 'Ready to start' })).toBeEnabled();
   await page.context().close();
 });

@@ -13,6 +13,8 @@ const props = defineProps<{
   // The participants already taken on another race page (selected, ready or running), with where: listed, but they
   // cannot be chosen
   taken?: Map<string, string>;
+  // The participants expected here, highlighted, with why: in finals, the opponents of those on the other lines
+  awaited?: Map<string, string>;
   disabled?: boolean;
 }>();
 const selected = defineModel<Participant | null>({ required: true });
@@ -39,6 +41,22 @@ watch(
   { immediate: true },
 );
 
+// The whole list opens on the first participant expected, so Enter chooses them. Only when it opens: the line under the
+// mouse or the arrows does not change afterwards
+watch(showList, async (shown) => {
+  if (!shown || query.value.trim() !== '') return;
+  const index = suggestions.value.findIndex(({ bib }) => props.awaited?.has(bib));
+  if (index === -1) return;
+  activeIndex.value = index;
+  await scrollToActive();
+  // After the text of the participant just cleared is gone: it would look like a search
+}, { flush: 'post' });
+
+async function scrollToActive(): Promise<void> {
+  await nextTick();
+  list.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+
 function onInput(): void {
   // Typing again starts a new search
   if (selected.value) selected.value = null;
@@ -60,8 +78,7 @@ async function move(step: number): Promise<void> {
   const count = suggestions.value.length;
   if (count === 0) return;
   activeIndex.value = (activeIndex.value + step + count) % count;
-  await nextTick();
-  list.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  await scrollToActive();
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -112,7 +129,7 @@ defineExpose({ focus: () => input.value?.focus() });
         :id="`${listId}-${index}`"
         :key="participant.bib"
         role="option"
-        :class="{ finished: finished?.has(participant.bib), taken: taken?.has(participant.bib) }"
+        :class="{ finished: finished?.has(participant.bib), taken: taken?.has(participant.bib), awaited: awaited?.has(participant.bib) }"
         :aria-selected="index === activeIndex"
         :aria-disabled="taken?.has(participant.bib) || undefined"
         @mousedown.prevent="choose(participant)"
@@ -122,6 +139,7 @@ defineExpose({ focus: () => input.value?.focus() });
         <span class="name">{{ participant.name }}</span>
         <span v-if="participant.category" class="category muted">{{ participant.category }}</span>
         <span v-if="taken?.has(participant.bib)" class="badge taken" data-testid="taken">{{ taken.get(participant.bib) }}</span>
+        <span v-if="awaited?.has(participant.bib)" class="badge awaited" data-testid="awaited">{{ awaited.get(participant.bib) }}</span>
         <span v-if="finished?.has(participant.bib)" class="badge done" :title="$t('picker.allUsed')">{{ $t('picker.done') }}</span>
       </li>
       <li v-if="suggestions.length === 0" class="empty muted">{{ $t('picker.noMatch', { query: query.trim() }) }}</li>
@@ -169,6 +187,13 @@ defineExpose({ focus: () => input.value?.focus() });
   border-radius: 6px;
   cursor: pointer;
 }
+.suggestions li.awaited {
+  background: var(--warn-bg);
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+.suggestions li.awaited .name {
+  font-weight: 700;
+}
 .suggestions li[aria-selected='true'] {
   background: var(--accent-bg);
 }
@@ -201,6 +226,10 @@ defineExpose({ focus: () => input.value?.focus() });
 }
 .badge.taken {
   font-size: 0.75em;
+}
+.badge.awaited {
+  font-size: 0.75em;
+  color: var(--warn);
 }
 .badge.done {
   font-size: 0.75em;

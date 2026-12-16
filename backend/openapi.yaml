@@ -368,6 +368,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SettingsResponse' }
         '404': { $ref: '#/components/responses/UnknownEvent' }
+        '409':
+          description: |
+            For finals: their source is not another event of the competition won by its ranking, or it (or the number of
+            finalists) changed while the finals have started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
         '422': { $ref: '#/components/responses/Invalid' }
 
   /uda-formats:
@@ -569,6 +576,49 @@ paths:
                           additionalProperties: { type: string }
                           examples: [{ Bib: '7', Name: Hugo Guérin, Club: CNM }]
         '404': { $ref: '#/components/responses/UnknownEvent' }
+
+  /competitions/{competition}/{event}/finals:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    get:
+      tags: [Competitions]
+      summary: The finals of an event
+      description: |
+        The finalists, the duels and the places known so far of an event whose format is finals, worked out from its
+        results. null for an event won by its ranking.
+      operationId: eventFinals
+      responses:
+        '200':
+          description: The finals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinalsResponse' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+
+  /competitions/{competition}/{event}/finals/restart:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    post:
+      tags: [Competitions]
+      summary: Starts finals over
+      description: |
+        Drops the runs of the finals on every synced computer, after a backup of them, and takes the finalists from the
+        ranking of their source again. Pages get a `SYNC_UPDATE` message.
+      operationId: restartFinals
+      responses:
+        '200':
+          description: The finals, without run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinalsResponse' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+        '409':
+          description: A participant is ready or running in these finals, on this computer or a synced one
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
 
   /competitions/{competition}/{event}/files:
     parameters:
@@ -1362,6 +1412,11 @@ paths:
                   description: |
                     Exceptionally lets the participant change distance without validating the one they started
                     (a distance event without allowDistanceChange)
+                duel:
+                  type: string
+                  description: |
+                    In a round robin, the duel of the run (e.g. round-robin-2), when the finalist has two to run. By
+                    default the one whose opponent had their run, else whose opponent is on a line, else the first one
             example: { competition: CFM26, event: 100m, bib: '7' }
       responses:
         '200':
@@ -2340,9 +2395,13 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition, and its display name
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalists, smallFinal, waitForOpponent, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
+        format: { $ref: '#/components/schemas/EventSettings/properties/format' }
+        finalists: { $ref: '#/components/schemas/EventSettings/properties/finalists' }
+        smallFinal: { $ref: '#/components/schemas/EventSettings/properties/smallFinal' }
+        waitForOpponent: { $ref: '#/components/schemas/EventSettings/properties/waitForOpponent' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
         attemptsPerDistance: { $ref: '#/components/schemas/EventSettings/properties/attemptsPerDistance' }
         minDistance: { $ref: '#/components/schemas/EventSettings/properties/minDistance' }
@@ -2379,9 +2438,27 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalsSource, finalists, finalsExcluded, smallFinal, waitForOpponent, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
+        format:
+          type: string
+          enum: [ranking, finals]
+          description: |
+            How the event is won: by the best result of each participant, or in duels whose winners go on (a round robin
+            with three finalists). The participants of finals are the finalists, and attempts are those of each duel (one
+            when null)
+        finalsSource:
+          type: [string, 'null']
+          description: The event of the same competition whose ranking gives the finalists. null when not chosen yet
+        finalists: { type: integer, minimum: 2, maximum: 64, description: How many of its first participants are finalists }
+        finalsExcluded:
+          type: array
+          items: { type: string }
+          description: |
+            Bibs set aside: the next participants of the ranking take their places; once the finals started, they forfeit
+        smallFinal: { type: boolean, description: 'Whether the losers of the semifinals meet, before the final' }
+        waitForOpponent: { type: boolean, description: 'In finals that measure a time, whether a finalist can only start once their opponent is ready too' }
         attempts:
           type: [integer, 'null']
           minimum: 1
@@ -2591,6 +2668,12 @@ components:
         or the next midnight (end). The start must be before the end.
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
+        format: { type: string, enum: [ranking, finals], description: ranking by default }
+        finalsSource: { type: [string, 'null'] }
+        finalists: { type: integer, minimum: 2, maximum: 64, description: 8 by default }
+        finalsExcluded: { type: array, items: { type: string } }
+        smallFinal: { type: boolean }
+        waitForOpponent: { type: boolean, description: true by default }
         attempts: { type: [integer, 'null'], minimum: 1 }
         attemptsPerDistance: { type: [integer, 'null'], minimum: 1 }
         minDistance: { type: [integer, 'null'], minimum: 1, maximum: 99999 }
@@ -2635,6 +2718,96 @@ components:
         settings: { $ref: '#/components/schemas/EventSettings' }
         problems: { type: array, items: { type: string } }
 
+    FinalsResponse:
+      type: object
+      required: [finals]
+      properties:
+        finals:
+          oneOf:
+            - $ref: '#/components/schemas/Finals'
+            - type: 'null'
+
+    Finals:
+      type: object
+      required: [source, problem, started, roundRobin, finalists, rounds, current, ranking]
+      properties:
+        source: { type: [string, 'null'], description: The event whose ranking gives the finalists }
+        problem:
+          enum: [noSource, unknownSource, sourceIsFinals, notEnough, null]
+          description: Why there is no duel (notEnough, fewer than two finalists). null when there are
+        started: { type: boolean, description: They have a run; the finalists no longer follow the ranking of the source }
+        roundRobin: { type: boolean, description: Three finalists, who all meet }
+        finalists:
+          type: array
+          items:
+            type: object
+            required: [seed, bib, name, category, forfeit]
+            properties:
+              seed: { type: integer, description: Their place among the finalists, from the ranking of the source }
+              bib: { type: string }
+              name: { type: string }
+              category: { type: string }
+              forfeit: { type: boolean, description: Set aside once the finals started }
+        rounds:
+          type: array
+          description: In the order they are run; a duel can be run once those of the rounds before are decided
+          items:
+            type: object
+            required: [kind, of, duels]
+            properties:
+              kind: { type: string, enum: [knockout, smallFinal, roundRobin] }
+              of: { type: integer, description: 'Participants of the round: 2 for the final, 4 for the semifinals…' }
+              duels:
+                type: array
+                items: { $ref: '#/components/schemas/Duel' }
+        current: { type: [integer, 'null'], description: Index of the round being run. null when the finals are over }
+        ranking:
+          type: array
+          description: The finalists still running first, then the places known, the best first
+          items:
+            type: object
+            required: [bib, name, rank]
+            properties:
+              bib: { type: string }
+              name: { type: string }
+              rank: { type: [integer, 'null'] }
+              wins: { type: integer, description: Duels won (round robin) }
+              valid: { type: integer, description: Duels finished with a valid result (round robin) }
+              average: { type: [number, 'null'], description: 'Average of these results, in ms or centimetres (round robin)' }
+
+    Duel:
+      type: object
+      required: [id, sides, decided, winner, tieBreak]
+      properties:
+        id: { type: string, examples: [quarterfinal-2, small-final, final, round-robin-1] }
+        sides:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            required: [kind, seed, bib, name, forfeit, results, canRun, allowed]
+            properties:
+              kind: { type: string, enum: [finalist, pending, empty], description: 'pending: not known yet; empty: nobody, the other one is exempt' }
+              seed: { type: [integer, 'null'] }
+              bib: { type: [string, 'null'] }
+              name: { type: string }
+              forfeit: { type: boolean }
+              results:
+                type: array
+                description: The best result in the duel, then that of each run that decides a tie
+                items:
+                  type: object
+                  required: [value, dq]
+                  properties:
+                    value: { type: [integer, 'null'], description: In ms or centimetres }
+                    dq: { type: boolean, description: No valid result }
+              canRun: { type: boolean, description: Has a run left in this duel of the current round }
+              allowed: { type: [integer, 'null'], description: Runs allowed in the duel so far. null when not limited or decided }
+        decided: { type: boolean }
+        winner: { type: [string, 'null'], description: Bib of the winner }
+        tieBreak: { type: boolean, description: Waiting for a run that decides a tie }
+
     RunStatus:
       type: string
       enum: [ok, invalid, dq]
@@ -2672,6 +2845,7 @@ components:
           type: [string, 'null']
           description: The line of that computer that timed the run. null for a run saved before it was recorded
           examples: [Line 1]
+        duel: { type: string, description: 'In finals, the duel of the run (e.g. semifinal-1). Missing otherwise' }
 
     RunState:
       description: The run of a line, told apart by `status`
@@ -2707,6 +2881,23 @@ components:
         distanceCm:
           type: integer
           description: The distance to validate in centimetres, only in an event that measures a distance
+        duel: { type: string, description: 'In finals, the duel of the run (e.g. semifinal-1). Missing otherwise' }
+        waitingFor:
+          type: object
+          description: |
+            In finals, the opponent, while the run cannot start because they are not ready too (see waitForOpponent):
+            the start crossings are ignored. Missing otherwise
+          required: [bib, name]
+          properties:
+            bib: { type: string }
+            name: { type: string }
+            or:
+              type: object
+              description: In a round robin, the other finalist they can meet instead
+              required: [bib, name]
+              properties:
+                bib: { type: string }
+                name: { type: string }
 
     RunRunning:
       type: object
@@ -2718,6 +2909,7 @@ components:
         event: { type: string }
         participant: { $ref: '#/components/schemas/Participant' }
         startedAt: { type: string, format: date-time, description: Instant of the start crossing }
+        duel: { type: string, description: 'In finals, the duel of the run (e.g. semifinal-1). Missing otherwise' }
 
     LineRun:
       type: object
@@ -3033,7 +3225,7 @@ components:
       type: object
       required: [protocol, serverTime, files, results]
       properties:
-        protocol: { type: string, const: timing-sync/4 }
+        protocol: { type: string, const: timing-sync/8 }
         serverTime: { type: string, format: date-time }
         files:
           type: array
@@ -3067,3 +3259,4 @@ components:
         computer: { type: string, description: The computer that timed the run, empty for older runs }
         line: { type: string, description: The line of that computer that timed the run, empty for older runs }
         updated: { type: string, description: When the line was last changed (UTC); the latest change wins }
+        duel: { type: string, description: 'In finals, the duel of the run; empty otherwise' }

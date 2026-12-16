@@ -7,10 +7,12 @@ import { useRaceSocket } from '../composables/useRaceSocket';
 import EventSettingsForm, { type SettingsSection } from '../components/event/EventSettingsForm.vue';
 import ParticipantFiles from '../components/event/ParticipantFiles.vue';
 import ParticipantEditor from '../components/event/ParticipantEditor.vue';
+import FinalsExport from '../components/race/FinalsExport.vue';
 import ResultFiles from '../components/event/ResultFiles.vue';
 import BackupFiles from '../components/event/BackupFiles.vue';
 import PageTabs from '../components/PageTabs.vue';
 import SponsorEditor from '../components/SponsorEditor.vue';
+import { useFinals } from '../composables/useFinals';
 import { event, eventExists, competitionName, competitionsLoaded, leaveSettings, loadCompetitions } from '../selection';
 
 /**
@@ -36,8 +38,11 @@ const route = useRoute();
 const router = useRouter();
 const tab = computed<Tab>(() => TABS.find((name) => name !== 'settings' && name === route.params.tab) ?? 'settings');
 const section = computed(() => SECTIONS[tab.value] ?? null);
+// The participants of finals come from another event: no participant file
+const { finals, onFinalsMessage } = useFinals();
 const tabs = computed(() =>
-  TABS.map((name) => ({
+  // No UDA export for finals: theirs is the PDF of the data tab
+  TABS.filter((name) => name !== 'export' || tab.value === 'export' || !finals.value).map((name) => ({
     key: name,
     label: t(`eventConfig.tabs.${name}`),
     to: tabRoute(name),
@@ -117,6 +122,7 @@ watch(
 // New results, or files copied by the sync or uploaded from another page
 useRaceSocket({
   onMessage: (message) => {
+    onFinalsMessage(message);
     const here = 'competition' in message && message.competition === competitionName.value && 'event' in message && message.event === event.value;
     if (here && (message.type === 'SYNC_UPDATE' || message.type === 'RUN_RESULT' || message.type === 'RESULT_UPDATE')) loadFiles();
   },
@@ -165,11 +171,11 @@ if (!competitionsLoaded.value) loadCompetitions();
       </section>
       <section v-else-if="!section" :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="card">
         <p v-if="filesError" class="alert error">{{ filesError }}</p>
-        <section aria-labelledby="data-participants">
+        <section v-if="!finals" aria-labelledby="data-participants">
           <h3 id="data-participants">{{ $t('files.sections.participants') }}</h3>
           <ParticipantFiles :competition="competitionName" :event="event" :files="files" :count="count" :problems="problems" @changed="loadFiles" />
         </section>
-        <section aria-labelledby="data-participant-list">
+        <section v-if="!finals" aria-labelledby="data-participant-list">
           <!-- Folded at first: the list can be long -->
           <details class="participant-list">
             <summary>
@@ -180,7 +186,12 @@ if (!competitionsLoaded.value) loadCompetitions();
         </section>
         <section aria-labelledby="data-results">
           <h3 id="data-results">{{ $t('files.sections.results') }}</h3>
-          <ResultFiles :competition="competitionName" :event="event" :files="files" />
+          <!-- The export of finals is their bracket, not the UDA export -->
+          <div v-if="finals" class="finals-export">
+            <FinalsExport :competition="competitionName" :event="event" :finals="finals" />
+            <p class="muted small">{{ $t('finals.exportHint') }}</p>
+          </div>
+          <ResultFiles :competition="competitionName" :event="event" :files="finals ? files.filter((file) => file.kind !== 'uda') : files" />
         </section>
         <section aria-labelledby="data-backups">
           <h3 id="data-backups">{{ $t('files.sections.backups') }}</h3>
@@ -192,6 +203,9 @@ if (!competitionsLoaded.value) loadCompetitions();
 </template>
 
 <style scoped>
+.finals-export {
+  margin-bottom: 12px;
+}
 .participant-list summary {
   cursor: pointer;
 }

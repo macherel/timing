@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { EventSettings, Measure, Participant, RunResult, RunState, RunStatus } from '../../types';
+import { waitedFor } from '../../race/finals';
 import { formatDuration, formatTime, formatValue, parseInstant } from '../../format';
 import { bestRule, countsAsAttempt, eliminatedAt, failedAt, isBetterTime, openDistance, sameRun, valueOf, withinAttempts } from '../../race/results';
 
@@ -272,8 +273,8 @@ const elapsed = computed(() => (props.run.status === 'running' ? now.value - par
         </button>
       </template>
       <template v-else-if="isThisRun && run.status === 'ready'">
-        <span class="state">{{ $t('run.waitingStart') }}</span>
-        <i18n-t v-if="keyLabel" keypath="run.pressToStart" tag="span" class="key-hint" data-testid="key-hint">
+        <span class="state">{{ run.waitingFor ? $t('finals.waitingFor', { who: waitedFor(run.waitingFor) }) : $t('run.waitingStart') }}</span>
+        <i18n-t v-if="keyLabel && !run.waitingFor" keypath="run.pressToStart" tag="span" class="key-hint" data-testid="key-hint">
           <template #key><kbd>{{ keyLabel }}</kbd></template>
         </i18n-t>
         <button type="button" class="secondary" :disabled="busy" @click="$emit('cancel')">{{ $t('common.cancel') }}</button>

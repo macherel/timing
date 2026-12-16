@@ -59,7 +59,7 @@ describe('competitions and participants', () => {
         const { status, body } = await call('GET', '/competitions/CFM26/100m/participants');
         expect(status).toBe(200);
         expect(body.participants.map((p: any) => p.bib)).toEqual(['7', '12']);
-        expect(body.settings).toEqual({ measure: 'time', attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
+        expect(body.settings).toEqual({ measure: 'time', format: 'ranking', finalsSource: null, finalists: 8, finalsExcluded: [], smallFinal: false, waitForOpponent: true, attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
         expect((await call('GET', '/competitions/CFM26/nope/participants')).status).toBe(404);
     });
 });
@@ -153,6 +153,10 @@ describe('event types', () => {
             name: 'Long jump',
             settings: {
                 measure: 'distance',
+                format: 'ranking',
+                finalists: 8,
+                smallFinal: false,
+                waitForOpponent: true,
                 attempts: 12,
                 attemptsPerDistance: 3,
                 minDistance: 100,
@@ -462,6 +466,12 @@ describe('event settings', () => {
         // Stored in UTC
         expect(body.settings).toEqual({
             measure: 'time',
+            format: 'ranking',
+            finalsSource: null,
+            finalists: 8,
+            finalsExcluded: [],
+            smallFinal: false,
+            waitForOpponent: true,
             attempts: 3,
             attemptsPerDistance: null,
             minDistance: null,
@@ -1098,5 +1108,198 @@ describe('sponsors', () => {
         });
         expect((await call('POST', '/competitions', { name: 'Sponsors' })).status).toBe(422);
         expect((await call('POST', '/competitions/CFM26/events', { name: 'sponsors' })).status).toBe(422);
+    });
+});
+
+describe('finals', () => {
+    const start = '2026-11-05T10:00:00Z';
+    const finish = (seconds: number) => `2026-11-05T10:00:${seconds}Z`;
+    const settings = { format: 'finals', finalsSource: '100m', finalists: 4, smallFinal: true, waitForOpponent: false };
+    const finals = async () => (await call('GET', '/competitions/CFM26/Finals/finals')).body.finals;
+    const save = (changes: object) => call('PUT', '/competitions/CFM26/Finals/settings', { settings: { ...settings, ...changes } });
+    const bibs = (state: any) => state.finalists.map((p: any) => p.bib);
+
+    /** Runs a finalist from ready to their result. */
+    async function time(bib: string, status?: 'dq') {
+        expect((await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: 'Finals', bib })).status).toBe(200);
+        const count = (await call('GET', '/competitions/CFM26/Finals/results')).body.results.length;
+        await cross('start');
+        if (status) await call('POST', '/lines/Line%201/disqualify');
+        else await cross('finish');
+        await vi.waitFor(async () => expect((await call('GET', '/competitions/CFM26/Finals/results')).body.results).toHaveLength(count + 1));
+    }
+
+    beforeEach(async () => {
+        // Ranked 5, 4, 3, 2, 1; 6 did not run
+        writeFiles({
+            'CFM26/100m/men.csv': 'bib;name;Club\n1;P1;A\n2;P2;A\n3;P3;A\n4;P4;A\n5;P5;B\n6;P6;B\n',
+            'CFM26/100m/CFM26-100m-results.csv': ['bib;name;start;finish;status', ...[1, 2, 3, 4, 5].map((bib) => `${bib};P${bib};${start};${finish(20 - bib)};OK`)].join('\n'),
+            'CFM26/Finals/config.yaml': '',
+        });
+        expect((await save({})).status).toBe(200);
+    });
+
+    it('takes the first ones of the ranking, without those set aside', async () => {
+        expect(bibs(await finals())).toEqual(['5', '4', '3', '2']);
+        expect((await call('GET', '/competitions/CFM26/Finals/participants')).body.participants.map((p: any) => p.bib)).toEqual(['2', '3', '4', '5']);
+        await save({ finalsExcluded: ['4'] });
+        expect(bibs(await finals())).toEqual(['5', '3', '2', '1']);
+        await save({ finalists: 10 });
+        expect(bibs(await finals())).toEqual(['5', '4', '3', '2', '1']);
+        expect((await call('GET', '/competitions/CFM26/100m/finals')).body).toEqual({ finals: null });
+        expect((await call('GET', '/competitions/CFM26/nope/finals')).status).toBe(404);
+    });
+
+    it('refuses a source that is unknown, or finals', async () => {
+        expect((await save({ finalsSource: 'nope' })).status).toBe(409);
+        expect((await save({ finalsSource: 'Finals' })).status).toBe(409);
+        await save({ finalsSource: null });
+        expect((await finals()).problem).toBe('noSource');
+    });
+
+    it('only lets the finalists of the current round run, writes their duel, and gives the places', async () => {
+        await time('5');
+        expect(readFile('CFM26/Finals/CFM26-Finals-results.csv')).toMatch(/updated;duel\n5;.*;semifinal-1\n/);
+        // Their only run of the duel is done; 6 is not a finalist
+        expect((await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: 'Finals', bib: '5' })).status).toBe(409);
+        expect((await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: 'Finals', bib: '6' })).status).toBe(404);
+        await time('2', 'dq');
+        await time('4');
+        // The other semifinal is not decided: the winner of the first one waits
+        expect((await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: 'Finals', bib: '5' })).status).toBe(409);
+        await time('3', 'dq');
+        // The small final, then the final
+        expect((await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: 'Finals', bib: '5' })).status).toBe(409);
+        await time('3');
+        await time('2', 'dq');
+        await time('5', 'dq');
+        await time('4');
+        const state = await finals();
+        expect(state.current).toBeNull();
+        expect(state.ranking.map((p: any) => [p.bib, p.rank])).toEqual([['4', 1], ['5', 2], ['3', 3], ['2', 4]]);
+        const { lines } = (await call('GET', '/competitions/CFM26/Finals/standings')).body;
+        expect(lines.find((line: any) => line.bib === '3')).toMatchObject({ vars: { rank: 3 }, columns: { Club: 'A' } });
+
+        // A run corrected changes the duels that depend on it
+        const { results } = (await call('GET', '/competitions/CFM26/Finals/results')).body;
+        await call('PATCH', '/competitions/CFM26/Finals/results', { bib: '5', start: results[0].start, status: 'invalid' });
+        expect((await finals()).current).toBe(0);
+    });
+
+    it('only lets a finalist start once their opponent is ready too', async () => {
+        await save({ waitForOpponent: true });
+        const ready = (line: number, bib: string) => call('POST', `/lines/Line%20${line}/ready`, { competition: 'CFM26', event: 'Finals', bib });
+        const run = async (line: number) => (await call('GET', '/lines')).body.lines.find((l: any) => l.line === `Line ${line}`).run;
+        const waiting = { status: 'ready', waitingFor: { bib: '2', name: 'P2' } };
+        const count = async () => (await call('GET', '/competitions/CFM26/Finals/results')).body.results.length;
+        await ready(1, '5');
+        expect(await run(1)).toMatchObject(waiting);
+        await cross('start', 'Line 1');
+        expect(await run(1)).toMatchObject(waiting);
+        // A finalist of another duel changes nothing
+        await ready(2, '4');
+        expect(await run(1)).toMatchObject(waiting);
+
+        // Both ready, then one no longer
+        await ready(2, '2');
+        expect(await run(1)).not.toHaveProperty('waitingFor');
+        expect(await run(2)).not.toHaveProperty('waitingFor');
+        await call('POST', '/lines/Line%202/cancel');
+        expect(await run(1)).toMatchObject(waiting);
+
+        // One starts and finishes before the other starts: it can still start
+        await ready(2, '2');
+        await cross('start', 'Line 2');
+        await cross('finish', 'Line 2');
+        await vi.waitFor(async () => expect(await count()).toBe(1));
+        expect(await run(1)).not.toHaveProperty('waitingFor');
+        await cross('start', 'Line 1');
+        expect(await run(1)).toMatchObject({ status: 'running' });
+        // An invalid run is run again alone: the opponent had theirs
+        await call('POST', '/lines/Line%201/invalidate');
+        await vi.waitFor(async () => expect(await count()).toBe(2));
+        await ready(1, '5');
+        expect(await run(1)).not.toHaveProperty('waitingFor');
+        await call('POST', '/lines/Line%201/cancel');
+    });
+
+    it('runs the duels of three finalists in any order, two who are ready meeting each other', async () => {
+        await save({ finalists: 3, smallFinal: false, waitForOpponent: true });
+        const ready = (line: number, bib: string, duel?: string) => call('POST', `/lines/Line%20${line}/ready`, { competition: 'CFM26', event: 'Finals', bib, duel });
+        const run = async (line: number) => (await call('GET', '/lines')).body.lines.find((l: any) => l.line === `Line ${line}`).run;
+        const count = async () => (await call('GET', '/competitions/CFM26/Finals/results')).body.results.length;
+        const both = async (type: 'start' | 'finish') => {
+            await cross(type, 'Line 1');
+            // Not the same time, which would be run again
+            if (type === 'finish') await new Promise((resolve) => setTimeout(resolve, 60));
+            await cross(type, 'Line 2');
+        };
+        // Duels: 4-3, 5-3, 5-4. 5 waits for either of the others, whoever was chosen
+        await ready(1, '5', 'round-robin-2');
+        expect(await run(1)).toMatchObject({ duel: 'round-robin-2', waitingFor: { bib: '3', or: { bib: '4' } } });
+        expect((await ready(2, '4', 'round-robin-2')).status).toBe(409);
+        await ready(2, '4', 'round-robin-1');
+        for (const line of [1, 2]) {
+            expect(await run(line)).toMatchObject({ status: 'ready', duel: 'round-robin-3' });
+            expect(await run(line)).not.toHaveProperty('waitingFor');
+        }
+        // One no longer ready: the other can meet the third one
+        await call('POST', '/lines/Line%202/cancel');
+        expect(await run(1)).toMatchObject({ waitingFor: { bib: '4', or: { bib: '3' } } });
+        await ready(2, '3');
+        expect(await run(1)).toMatchObject({ duel: 'round-robin-2' });
+        expect(await run(1)).not.toHaveProperty('waitingFor');
+        await both('start');
+        await both('finish');
+        await vi.waitFor(async () => expect(await count()).toBe(2));
+
+        // 5 has one duel left, 4 has two
+        await ready(1, '5');
+        expect((await run(1)).waitingFor).toEqual({ bib: '4', name: 'P4' });
+        await ready(2, '4', 'round-robin-1');
+        expect(await run(2)).toMatchObject({ duel: 'round-robin-3' });
+        expect(await run(1)).not.toHaveProperty('waitingFor');
+        await both('start');
+        await both('finish');
+        await vi.waitFor(async () => expect(await count()).toBe(4));
+        expect((await ready(1, '5')).status).toBe(409);
+        expect((await finals()).rounds.map((round: any) => round.duels[0].decided)).toEqual([false, true, true]);
+    });
+
+    it('waits again for an opponent whose run is invalid, until the option is turned off', async () => {
+        await save({ waitForOpponent: true });
+        const ready = (line: number, bib: string) => call('POST', `/lines/Line%20${line}/ready`, { competition: 'CFM26', event: 'Finals', bib });
+        const run = async () => (await call('GET', '/lines')).body.lines.find((l: any) => l.line === 'Line 1').run;
+        await ready(1, '5');
+        await ready(2, '2');
+        await cross('start', 'Line 2');
+        await call('POST', '/lines/Line%202/invalidate');
+        expect(await run()).toMatchObject({ status: 'ready', waitingFor: { bib: '2' } });
+        await save({ waitForOpponent: false });
+        expect(await run()).not.toHaveProperty('waitingFor');
+        await cross('start', 'Line 1');
+        expect(await run()).toMatchObject({ status: 'running' });
+        await call('POST', '/lines/Line%201/cancel');
+    });
+
+    it('keeps its finalists from the first run, then those set aside forfeit, until it starts over', async () => {
+        await time('5');
+        writeFiles({ 'CFM26/100m/CFM26-100m-results.csv': `bib;name;start;finish;status\n6;P6;${start};${finish(10)};OK\n` });
+        expect(bibs(await finals())).toEqual(['5', '4', '3', '2']);
+        expect((await save({ finalists: 2 })).status).toBe(409);
+        await save({ finalsExcluded: ['2'] });
+        const state = await finals();
+        expect(bibs(state)).toEqual(['5', '4', '3', '2']);
+        expect(state.rounds[0].duels[0]).toMatchObject({ decided: true, winner: '5' });
+
+        writeFiles({ 'CFM26/100m/CFM26-100m-results.csv': `bib;name;start;finish;status\n6;P6;${start};${finish(10)};OK\n1;P1;${start};${finish(11)};OK\n` });
+        await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: 'Finals', bib: '4' });
+        expect((await call('POST', '/competitions/CFM26/Finals/finals/restart')).status).toBe(409);
+        await call('POST', '/lines/Line%201/cancel');
+        const { body } = await call('POST', '/competitions/CFM26/Finals/finals/restart');
+        expect(body.finals).toMatchObject({ started: false });
+        expect(bibs(body.finals)).toEqual(['6', '1']);
+        expect((await call('GET', '/competitions/CFM26/Finals/results')).body.results).toEqual([]);
+        expect((await call('POST', '/competitions/CFM26/100m/finals/restart')).status).toBe(404);
     });
 });

@@ -8,13 +8,17 @@ import { formatTime, formatValue, parseInstant } from '../format';
 import { rankAt, rankParticipants, type RankingEntry } from '../race/ranking';
 import { bestRule, countsAsAttempt, valueOf, withinAttempts } from '../race/results';
 import { searchParticipants } from '../race/participantSearch';
+import FinalsBracket from '../components/race/FinalsBracket.vue';
+import FinalsExport from '../components/race/FinalsExport.vue';
+import { useFinals } from '../composables/useFinals';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
 
 /**
  * The complete ranking of the selected competition and event, kept up to date: every participant who ran, by best
  * result, then those who did not run yet, in the columns of the settings (templates, as those of the UDA export), with
  * a note that it is not official. A search finds a participant and goes to their row; a click on a participant (the
- * cell of their name, or of the first column) opens their details, with all their runs.
+ * cell of their name, or of the first column) opens their details, with all their runs. In finals, the bracket, then the
+ * finalists by place.
  */
 
 // Matches of the search offered at once
@@ -38,6 +42,7 @@ const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 
 const isHere = (item: { competition: string; event: string }) => item.competition === competitionName.value && item.event === event.value;
 
+const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
 const ranking = computed(() => rankParticipants(results.value, { attempts: attempts.value, measure: measure.value, best: best.value }));
 const categoryOf = computed(() => new Map(participants.value.map((p) => [p.bib, p.category])));
 // The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
@@ -59,6 +64,13 @@ interface Row extends RankingEntry {
 }
 const rows = computed<Row[]>(() => {
   const ranked = ranking.value.map((entry, index): Row => ({ ...entry, rank: rankAt(ranking.value, index), category: categoryOf.value.get(entry.bib) ?? '' }));
+  if (finals.value) {
+    const byBib = new Map(ranked.map((row) => [row.bib, row]));
+    return finals.value.ranking.map(({ bib, name, rank }): Row => ({
+      ...(byBib.get(bib) ?? { bib, name, best: null, bestAttempt: 0, runs: 0, category: categoryOf.value.get(bib) ?? '' }),
+      rank,
+    }));
+  }
   const inRanking = new Set(ranked.map((row) => row.bib));
   const notYet = participants.value
     .filter((p) => !inRanking.has(p.bib))
@@ -170,7 +182,8 @@ async function loadResults(): Promise<void> {
     resultsColumns.value = participantsBody.settings?.resultsColumns ?? null;
     results.value = resultsBody.results ?? [];
     participants.value = participantsBody.participants ?? [];
-    attempts.value = participantsBody.settings?.attempts ?? null;
+    // In finals, the attempts are those of each duel
+    attempts.value = participantsBody.settings?.format === 'finals' ? null : (participantsBody.settings?.attempts ?? null);
     measure.value = participantsBody.settings?.measure ?? 'time';
     bestSetting.value = participantsBody.settings?.best ?? 'shortest';
     precision.value = participantsBody.settings?.precision ?? 'hundredth';
@@ -181,6 +194,7 @@ async function loadResults(): Promise<void> {
 }
 
 function onMessage(message: ServerMessage): void {
+  onFinalsMessage(message);
   if (
     (message.type === 'RUN_RESULT' ||
       message.type === 'RESULT_UPDATE' ||
@@ -192,7 +206,13 @@ function onMessage(message: ServerMessage): void {
   }
 }
 
-useRaceSocket({ onMessage, onConnect: loadResults });
+useRaceSocket({
+  onMessage,
+  onConnect: () => {
+    loadFinals();
+    loadResults();
+  },
+});
 if (!competitionsLoaded.value) loadCompetitions();
 watch([competitionName, event, eventExists], () => {
   closeDetails();
@@ -202,7 +222,7 @@ watch([competitionName, event, eventExists], () => {
 
 <template>
   <main class="page results">
-    <p v-if="error" class="alert error">{{ error }}</p>
+    <p v-if="error || finalsError" class="alert error">{{ error ?? finalsError }}</p>
 
     <div v-if="competitionsLoaded && !eventExists" class="alert hint choose">
       <span>{{ $t('results.choose') }}</span>
@@ -210,6 +230,11 @@ watch([competitionName, event, eventExists], () => {
     </div>
 
     <template v-else-if="eventExists">
+      <p v-if="finals?.problem" class="alert hint">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
+      <template v-else-if="finals">
+        <FinalsBracket :finals="finals" :measure="measure" :precision="precision" without-places />
+        <FinalsExport :competition="competitionName" :event="event" :finals="finals" />
+      </template>
       <div ref="head" class="head">
         <h2>{{ $t('live.provisionalRanking') }}</h2>
         <div class="search">

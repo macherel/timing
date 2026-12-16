@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import express, { Router, Request, Response } from 'express';
+import type { RunState } from '../types/messages.js';
 import { getHardwareStatus, reloadDevicesConfig } from '../services/hardwareService.js';
 import { getLines, isLine, isLineEnabled, isLineReady, isManualLine, MANUAL_LINE, SIMULATE_GATES } from '../services/lines.js';
 import {
@@ -20,7 +21,6 @@ import {
     listCompetitions,
     listUdaFormats,
     loadEventSettings,
-    loadParticipants,
     normalizeEventSettings,
     saveEventSettings,
     validateEventSettings,
@@ -41,6 +41,7 @@ import {
     getLineRuns,
     getRunState,
     loadResults,
+    forgetMissingResults,
     resetRuns,
     isAnyRunActive,
     prepareRun,
@@ -51,9 +52,11 @@ import {
     validateRun,
     voidRun,
     writeUdaResults,
+    releaseDuelStarts,
     previewUdaResults,
     eventStandings,
 } from '../services/runService.js';
+import { finalsSettingsProblem, loadEventParticipants, loadFinals } from '../services/finals.js';
 import { getWorkDir } from '../utils/workDir.js';
 import {
     deleteSponsorImage,
@@ -180,9 +183,9 @@ router.post('/competitions/:competition/events', async (req: Request, res: Respo
     }
 });
 
-// Race page: participants of an event, merged from its CSV files. 404 when the competition or event does not exist
+// Race page: participants of an event, merged from its CSV files (for finals, the finalists). 404 when the competition or event does not exist
 router.get('/competitions/:competition/:event/participants', async (req: Request, res: Response) => {
-    const list = await loadParticipants(String(req.params.competition), String(req.params.event));
+    const list = await loadEventParticipants(String(req.params.competition), String(req.params.event));
     if (!list) {
         res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
@@ -283,7 +286,14 @@ router.put('/competitions/:competition/:event/settings', async (req: Request, re
         res.status(422).json({ problems });
         return;
     }
-    await saveEventSettings(dir, normalizeEventSettings(req.body.settings));
+    const settings = normalizeEventSettings(req.body.settings);
+    const finalsProblem = await finalsSettingsProblem(competition, event, dir, settings);
+    if (finalsProblem) {
+        res.status(409).json({ problems: [finalsProblem] });
+        return;
+    }
+    await saveEventSettings(dir, settings);
+    await releaseDuelStarts(competition, event);
     // The best result of each participant and its time may have changed (shortest or longest, precision, rounding)
     await writeUdaResults(competition, event);
     const saved = await loadEventSettings(dir);
@@ -346,6 +356,36 @@ router.get('/competitions/:competition/:event/standings', async (req: Request, r
         return;
     }
     res.json(standings);
+});
+
+// Race, live, results and settings pages of an event: its finals, with their duels. null when it is won by its ranking
+router.get('/competitions/:competition/:event/finals', async (req: Request, res: Response) => {
+    const finals = await loadFinals(String(req.params.competition), String(req.params.event));
+    if (finals === undefined) {
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
+        return;
+    }
+    res.json({ finals });
+});
+
+// Settings page of finals: starts them over. Their runs are saved in a backup, then dropped, and the finalists follow the
+// ranking of their source again. 409 while a participant is ready or running in them
+router.post('/competitions/:competition/:event/finals/restart', async (req: Request, res: Response) => {
+    const competition = String(req.params.competition);
+    const event = String(req.params.event);
+    if (!(await loadFinals(competition, event))) {
+        res.status(404).json({ problems: ['Unknown competition or event, or not finals.'] });
+        return;
+    }
+    const isHere = ({ run }: { run: RunState }) => run.status !== 'idle' && run.competition === competition && run.event === event;
+    if (getLive().some((instance) => instance.lines.some(isHere))) {
+        res.status(409).json({ problems: ['A participant is ready or running in these finals.'] });
+        return;
+    }
+    await resetResults(competition, event);
+    broadcastToUI({ type: 'SYNC_UPDATE', competition, event });
+    notifyLocalChange(competition, event);
+    res.json({ finals: await loadFinals(competition, event) });
 });
 
 // Settings page of an event: its UDA export with the settings being edited (not saved), and their problems
@@ -440,6 +480,8 @@ router.get('/competitions/:competition/:event/results', async (req: Request, res
         res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
+    // A results file removed or changed by hand: the last results of the lines follow it
+    await forgetMissingResults(String(req.params.competition), String(req.params.event));
     res.json({ results });
 });
 
@@ -647,8 +689,8 @@ router.post('/lines/:line/ready', async (req: Request, res: Response) => {
         res.status(409).json({ problems: [`${target.line} is not ready: it is disabled, or the app does not listen to the device of its start or finish.`] });
         return;
     }
-    const { competition, event, bib, distance, unlock } = req.body ?? {};
-    const list = typeof competition === 'string' && typeof event === 'string' ? await loadParticipants(competition, event) : null;
+    const { competition, event, bib, distance, unlock, duel } = req.body ?? {};
+    const list = typeof competition === 'string' && typeof event === 'string' ? await loadEventParticipants(competition, event) : null;
     const participant = list?.participants.find((p) => p.bib === String(bib));
     if (!participant) {
         res.status(404).json({ problems: ['Unknown competition, event or participant.'] });
@@ -661,7 +703,7 @@ router.post('/lines/:line/ready', async (req: Request, res: Response) => {
         });
         return;
     }
-    const problem = await prepareRun(target.line, competition, event, participant, distance, unlock === true);
+    const problem = await prepareRun(target.line, competition, event, participant, distance, unlock === true, duel);
     if (problem) {
         res.status(409).json({ problems: [problem] });
         return;

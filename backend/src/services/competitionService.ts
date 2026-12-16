@@ -67,6 +67,9 @@ export function udaResultsFile(dir: string): string {
 // like config.yaml, so every computer drops them, and none sends them back
 export const RESULTS_RESET_FILE = 'results-reset.yaml';
 
+// The finalists of an event that is finals, written with its first run (see finals.ts). Synced like config.yaml
+export const FINALS_FILE = 'finals.yaml';
+
 // Subfolder of an event holding its results saved before a reset (synced, not listed)
 export const BACKUP_DIR = 'backup';
 
@@ -140,6 +143,18 @@ export interface EventSettings {
     // What a run measures: a time, between the start and finish crossings, or a distance, typed by the operator on the
     // race page (on a manual line, one per tab, the longest distance is the best)
     measure: Measure;
+    // How the event is won: a ranking by the best result of each participant, or finals, in duels whose winners go on
+    // (see finals.ts). For finals: the event of the same competition whose ranking gives the finalists (null: not chosen
+    // yet), how many of its first participants they are, the bibs set aside (the next ones take their places; once the
+    // finals started, they forfeit), whether the losers of the semifinals meet in a small final, before the final, and
+    // whether a finalist can only start once their opponent is ready too (for a time: a distance has no start).
+    // The participants are then the finalists, and attempts are those of each duel (one when null)
+    format: Format;
+    finalsSource: string | null;
+    finalists: number;
+    finalsExcluded: string[];
+    smallFinal: boolean;
+    waitForOpponent: boolean;
     attempts: number | null; // Runs allowed per participant (invalid runs do not count); the best result is among the first ones only. null: unlimited
     // For a distance: runs allowed at one same distance (invalid runs do not count). A participant who used them all at
     // a distance without validating it is eliminated: no more runs. null: unlimited. Ignored for a time
@@ -227,8 +242,26 @@ export const TRIGGER_VALUES: Trigger[] = ['gates', 'keyboard'];
 export type Access = 'auto' | 'open' | 'locked';
 export const ACCESS_VALUES: Access[] = ['auto', 'open', 'locked'];
 
+export type Format = 'ranking' | 'finals';
+export const FORMAT_VALUES: Format[] = ['ranking', 'finals'];
+
+// How many finalists the finals can have
+export const MIN_FINALISTS = 2;
+export const MAX_FINALISTS = 64;
+const isFinalistCount = (value: unknown): value is number =>
+    Number.isInteger(value) && (value as number) >= MIN_FINALISTS && (value as number) <= MAX_FINALISTS;
+
+/** Whether a value is a list of bibs, as finalsExcluded. */
+const isBibList = (value: unknown): value is string[] => Array.isArray(value) && value.every((bib) => typeof bib === 'string' && /^\d+$/.test(bib));
+
 export const DEFAULT_SETTINGS: EventSettings = {
     measure: 'time',
+    format: 'ranking',
+    finalsSource: null,
+    finalists: 8,
+    finalsExcluded: [],
+    smallFinal: false,
+    waitForOpponent: true,
     attempts: null,
     attemptsPerDistance: null,
     minDistance: null,
@@ -716,6 +749,26 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         if (key === 'measure') {
             if (MEASURE_VALUES.includes(value as Measure)) settings.measure = value as Measure;
             else if (value !== null) problems.push(`${source}: measure must be time or distance (the runs are timed)`);
+        } else if (key === 'format') {
+            if (FORMAT_VALUES.includes(value as Format)) settings.format = value as Format;
+            else if (value !== null) problems.push(`${source}: format must be ranking or finals (the event is won by its ranking)`);
+        } else if (key === 'finalsSource') {
+            if (typeof value === 'string' || typeof value === 'number') settings.finalsSource = String(value);
+            else if (value !== null) problems.push(`${source}: finalsSource must be the name of an event (no event gives the finalists)`);
+        } else if (key === 'finalists') {
+            if (isFinalistCount(value)) settings.finalists = value;
+            else if (value !== null) problems.push(`${source}: finalists must be a whole number from ${MIN_FINALISTS} to ${MAX_FINALISTS} (${DEFAULT_SETTINGS.finalists} finalists)`);
+        } else if (key === 'finalsExcluded') {
+            // Bibs written by hand are numbers
+            const bibs = Array.isArray(value) ? value.map((bib) => (typeof bib === 'number' ? String(bib) : bib)) : value;
+            if (isBibList(bibs)) settings.finalsExcluded = bibs;
+            else if (value !== null) problems.push(`${source}: finalsExcluded must be a list of bibs (nobody is set aside)`);
+        } else if (key === 'smallFinal') {
+            if (typeof value === 'boolean') settings.smallFinal = value;
+            else if (value !== null) problems.push(`${source}: smallFinal must be true or false (there is no small final)`);
+        } else if (key === 'waitForOpponent') {
+            if (typeof value === 'boolean') settings.waitForOpponent = value;
+            else if (value !== null) problems.push(`${source}: waitForOpponent must be true or false (a finalist waits for their opponent)`);
         } else if (key === 'attempts') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.attempts = value as number;
             else if (value !== null) problems.push(`${source}: attempts must be a whole number from 1 (attempts are unlimited)`);
@@ -883,6 +936,12 @@ export function validateEventSettings(settings: any): string[] {
     if (!settings || typeof settings !== 'object') return ['settings are missing'];
     const {
         measure = DEFAULT_SETTINGS.measure,
+        format = DEFAULT_SETTINGS.format,
+        finalsSource = null,
+        finalists = DEFAULT_SETTINGS.finalists,
+        finalsExcluded = DEFAULT_SETTINGS.finalsExcluded,
+        smallFinal = DEFAULT_SETTINGS.smallFinal,
+        waitForOpponent = DEFAULT_SETTINGS.waitForOpponent,
         attempts = null,
         attemptsPerDistance = null,
         minDistance = null,
@@ -913,6 +972,12 @@ export function validateEventSettings(settings: any): string[] {
     } = settings;
     const problems: string[] = [];
     if (!MEASURE_VALUES.includes(measure)) problems.push('measure must be time or distance');
+    if (!FORMAT_VALUES.includes(format)) problems.push('format must be ranking or finals');
+    if (finalsSource !== null && (typeof finalsSource !== 'string' || finalsSource === '')) problems.push('finalsSource must be the name of an event, or null');
+    if (!isFinalistCount(finalists)) problems.push(`finalists must be a whole number from ${MIN_FINALISTS} to ${MAX_FINALISTS}`);
+    if (!isBibList(finalsExcluded)) problems.push('finalsExcluded must be a list of bibs');
+    if (typeof smallFinal !== 'boolean') problems.push('smallFinal must be true or false');
+    if (typeof waitForOpponent !== 'boolean') problems.push('waitForOpponent must be true or false');
     if (attempts !== null && !(Number.isInteger(attempts) && attempts >= 1)) {
         problems.push('attempts must be a whole number from 1, or null for unlimited attempts');
     }
@@ -960,9 +1025,15 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, format, finalsSource = null, finalists, finalsExcluded, smallFinal, waitForOpponent, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
+        format: format ?? DEFAULT_SETTINGS.format,
+        finalsSource,
+        finalists: finalists ?? DEFAULT_SETTINGS.finalists,
+        finalsExcluded: [...new Set<string>(finalsExcluded ?? [])],
+        smallFinal: smallFinal ?? DEFAULT_SETTINGS.smallFinal,
+        waitForOpponent: waitForOpponent ?? DEFAULT_SETTINGS.waitForOpponent,
         attempts,
         attemptsPerDistance,
         minDistance,
@@ -1003,7 +1074,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -1016,6 +1087,19 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# What a run measures: time (between the start and finish) or distance (typed on the race page, on a manual',
         `# line "${MANUAL_LINE}", "${MANUAL_LINE} 2"…, one per tab, the longest is the best)`,
         `measure: ${settings.measure}`,
+        '',
+        '# How the event is won: ranking (the best result of each participant) or finals (duels, the winners go on; a',
+        '# round robin with three finalists). For finals: finalsSource, the event of this competition whose ranking',
+        '# gives the finalists; finalists, how many of its first participants; finalsExcluded, the bibs set aside (the',
+        '# next ones take their places; once the finals started, they forfeit); smallFinal, whether the losers of the',
+        '# semifinals meet before the final; waitForOpponent, whether a finalist can only start once their opponent is',
+        '# ready too, on another line. attempts below is then for each duel (1 when not set).',
+        `format: ${settings.format}`,
+        settings.finalsSource === null ? '#finalsSource: Qualification' : `finalsSource: ${JSON.stringify(settings.finalsSource)}`,
+        `finalists: ${settings.finalists}`,
+        `finalsExcluded: ${JSON.stringify(settings.finalsExcluded)}`,
+        `smallFinal: ${settings.smallFinal}`,
+        `waitForOpponent: ${settings.waitForOpponent}`,
         '',
         '# Runs allowed per participant (invalid runs do not count). The best result is among the first ones only (a run',
         '# made valid afterwards beyond them does not count). Unlimited when not set.',

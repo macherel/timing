@@ -1,0 +1,204 @@
+import fs from 'fs';
+import path from 'path';
+import yaml from 'yaml';
+import type { Finalist, Finals, RunResult } from '../types/messages.js';
+import { createLogger, errorMessage } from '../utils/logger.js';
+import {
+    eventDir,
+    FINALS_FILE,
+    loadEventSettings,
+    loadParticipants,
+    readExportParticipants,
+    resultsFile,
+    resultsResetAt,
+    type EventSettings,
+    type ExportParticipant,
+    type ParticipantList,
+} from './competitionService.js';
+import { buildBracket } from './finalsBracket.js';
+import { participantLines, readRows, toResult, type ResultRow } from './runService.js';
+
+/**
+ * Finals: an event (format: finals) whose participants are the first ones of the ranking of another event of its
+ * competition, its source. They meet in duels (see finalsBracket.ts).
+ *
+ * Until the first run, the finalists follow the ranking of the source: those set aside (finalsExcluded) are replaced by
+ * the next ones. The first run writes them to finals.yaml, so a result of the source corrected afterwards does not mix
+ * the duels up: a finalist set aside then forfeits. Starting the finals over resets their results (see resetResults),
+ * which also drops these finalists: those written before the reset are ignored. The file is kept, since a file removed
+ * here would come back from a synced computer.
+ */
+
+const log = createLogger('Finals');
+
+/** The finalists written with the first run of the finals, or null when they have not started. */
+async function readFinalists(dir: string): Promise<Omit<Finalist, 'forfeit'>[] | null> {
+    const file = path.join(dir, FINALS_FILE);
+    try {
+        const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
+        const at = Temporal.Instant.from(String(parsed?.at));
+        const reset = await resultsResetAt(dir);
+        if (reset && Temporal.Instant.compare(at, reset) < 0) return null;
+        const finalists = (parsed.finalists as any[]).map((entry, index) => ({
+            seed: index + 1,
+            bib: String(entry.bib),
+            name: String(entry.name ?? ''),
+            category: String(entry.category ?? ''),
+        }));
+        return finalists.length >= 2 ? finalists : null;
+    } catch (error: any) {
+        if (error.code !== 'ENOENT') log.error(`${file} cannot be read: ${errorMessage(error)}`);
+        return null;
+    }
+}
+
+/** Writes the finalists of an event, with the first run of its finals: nothing when they are written already. */
+export async function recordFinalists(dir: string, finalists: Finalist[]): Promise<void> {
+    if (await readFinalists(dir)) return;
+    const file = path.join(dir, FINALS_FILE);
+    const temporary = `${file}.${process.pid}.tmp`;
+    const content = { at: Temporal.Now.instant().toString(), finalists: finalists.map(({ bib, name, category }) => ({ bib, name, category })) };
+    await fs.promises.writeFile(temporary, `# The finalists, by rank, written with the first run of the finals\n${yaml.stringify(content)}`);
+    await fs.promises.rename(temporary, file);
+}
+
+/** The source of finals: its folder and settings, or why it gives no finalist. */
+async function readSource(dir: string, settings: EventSettings): Promise<{ dir: string; settings: EventSettings } | { problem: Finals['problem'] }> {
+    if (settings.finalsSource === null) return { problem: 'noSource' };
+    const source = await eventDir(path.basename(path.dirname(dir)), settings.finalsSource);
+    if (!source) return { problem: 'unknownSource' };
+    const { settings: sourceSettings } = await loadEventSettings(source);
+    return source === dir || sourceSettings.format === 'finals' ? { problem: 'sourceIsFinals' } : { dir: source, settings: sourceSettings };
+}
+
+/** The participants of finals: from their source, with the problem when there is no bracket. */
+async function readFinals(dir: string, settings: EventSettings) {
+    const source = await readSource(dir, settings);
+    const { participants } = 'problem' in source ? { participants: [] } : await readExportParticipants(source.dir);
+    const byBib = new Map(participants.map((participant) => [participant.bib, participant]));
+    const excluded = new Set(settings.finalsExcluded);
+    const written = await readFinalists(dir);
+    if (written) {
+        const finalists: Finalist[] = written.map((finalist) => ({ ...finalist, forfeit: excluded.has(finalist.bib) }));
+        return { finalists, byBib, started: true, problem: null };
+    }
+    if ('problem' in source) return { finalists: [], byBib, started: false, problem: source.problem };
+
+    const names = { competition: path.basename(path.dirname(dir)), event: path.basename(source.dir) };
+    const finalists = participantLines(await readRows(resultsFile(source.dir)), participants, source.settings, names)
+        .lines.filter(({ bib, vars }) => typeof vars.rank === 'number' && !excluded.has(bib))
+        .sort((a, b) => Number(a.vars.rank) - Number(b.vars.rank) || Number(a.bib) - Number(b.bib))
+        .slice(0, settings.finalists)
+        .map(({ bib, participant }, index): Finalist => ({ seed: index + 1, bib, name: participant.name, category: participant.category, forfeit: false }));
+    return { finalists, byBib, started: false, problem: finalists.length < 2 ? ('notEnough' as const) : null };
+}
+
+/** The finals of an event folder, with the rows of its results file (read unless given). */
+export async function finalsOfEvent(dir: string, settings: EventSettings, rows?: ResultRow[]): Promise<Finals> {
+    return bracketOf(await readFinals(dir, settings), settings, rows ?? (await readRows(resultsFile(dir))));
+}
+
+function bracketOf({ finalists, started, problem }: Awaited<ReturnType<typeof readFinals>>, settings: EventSettings, rows: ResultRow[]): Finals {
+    const base = { source: settings.finalsSource, problem, started, finalists };
+    if (problem) return { ...base, roundRobin: false, rounds: [], current: null, ranking: [] };
+    const start = (run: RunResult) => {
+        try {
+            return Temporal.Instant.from(run.start).epochMilliseconds;
+        } catch {
+            return 0;
+        }
+    };
+    const runs = rows.flatMap((row) => toResult(row, settings) ?? []).sort((a, b) => start(a) - start(b));
+    return { ...base, ...buildBracket(finalists, runs, settings) };
+}
+
+/** The finals of an event, null when it is won by its ranking; undefined when it does not exist. */
+export async function loadFinals(competition: string, event: string): Promise<Finals | null | undefined> {
+    const dir = await eventDir(competition, event);
+    if (!dir) return undefined;
+    const { settings } = await loadEventSettings(dir);
+    return settings.format === 'finals' ? finalsOfEvent(dir, settings) : null;
+}
+
+/** A duel where a finalist has a run left. */
+export interface FinalsRunDuel {
+    duel: string;
+    allowed: number | null;
+    tieBreak: boolean;
+    opponent: { bib: string; name: string };
+    // Whether the opponent has a run left in it too
+    opponentRuns: boolean;
+}
+
+/** The duels where a finalist has a run left now: one at most, but two at first in a round robin, run in any order. */
+export function finalsRunDuels(finals: Finals, bib: string): FinalsRunDuel[] {
+    const open = finals.current === null ? [] : finals.roundRobin ? finals.rounds : [finals.rounds[finals.current]];
+    return open.flatMap((round) => round.duels).flatMap((duel) => {
+        const side = duel.sides.find((candidate) => candidate.canRun && candidate.bib === bib);
+        const other = duel.sides.find((candidate) => candidate !== side);
+        if (!side || !other) return [];
+        return [{ duel: duel.id, allowed: side.allowed, tieBreak: duel.tieBreak, opponent: { bib: other.bib!, name: other.name }, opponentRuns: other.canRun }];
+    });
+}
+
+/**
+ * The duel of the next run of a finalist, or null: the one asked for; else the one whose opponent had their run, then
+ * the one whose opponent is on a line (`isOnLine`), then the first one.
+ */
+export function chooseRunDuel(duels: FinalsRunDuel[], asked: unknown, isOnLine: (bib: string) => boolean): FinalsRunDuel | null {
+    if (typeof asked === 'string') return duels.find(({ duel }) => duel === asked) ?? null;
+    return duels.find((duel) => !duel.opponentRuns) ?? duels.find((duel) => isOnLine(duel.opponent.bib)) ?? duels[0] ?? null;
+}
+
+/**
+ * What the UDA export and the rankings of an event are written from: its participants and settings (`settings` instead
+ * of those saved, when given). For finals: the finalists, as in the participant files of the source, their places known
+ * so far, and no limit of attempts (it is for each duel).
+ */
+export async function exportEvent(
+    dir: string,
+    rows: ResultRow[],
+    settings?: EventSettings,
+): Promise<{ participants: ExportParticipant[]; settings: EventSettings; ranks: Map<string, number> | null }> {
+    const used = settings ?? (await loadEventSettings(dir)).settings;
+    if (used.format !== 'finals') return { participants: (await readExportParticipants(dir)).participants, settings: used, ranks: null };
+    const read = await readFinals(dir, used);
+    const finals = bracketOf(read, used, rows);
+    return {
+        participants: read.finalists.map(
+            ({ bib, name, category }) => read.byBib.get(bib) ?? { bib, name, category, firstName: '', lastName: '', columns: {} },
+        ),
+        settings: { ...used, attempts: null },
+        ranks: new Map(finals.ranking.flatMap(({ bib, rank }) => (rank === null ? [] : [[bib, rank] as const]))),
+    };
+}
+
+/** The participants of an event (see loadParticipants): the finalists for finals. Null when it does not exist. */
+export async function loadEventParticipants(competition: string, event: string): Promise<ParticipantList | null> {
+    const list = await loadParticipants(competition, event);
+    if (list?.settings.format !== 'finals') return list;
+    const dir = (await eventDir(competition, event))!;
+    const { finalists } = await readFinals(dir, list.settings);
+    return {
+        ...list,
+        participants: finalists.map(({ bib, name, category }) => ({ bib, name, category })).sort((a, b) => Number(a.bib) - Number(b.bib)),
+    };
+}
+
+/**
+ * Why settings cannot be saved for an event, or null: the source of finals is another event of the competition, won by
+ * its ranking, and neither it nor the number of finalists changes once the finals started.
+ */
+export async function finalsSettingsProblem(competition: string, event: string, dir: string, settings: EventSettings): Promise<string | null> {
+    if (settings.format !== 'finals') return null;
+    const { settings: current } = await loadEventSettings(dir);
+    if ((settings.finalsSource !== current.finalsSource || settings.finalists !== current.finalists) && (await readFinalists(dir))) {
+        return `The finals of ${competition} / ${event} have started: start them over to change their finalists.`;
+    }
+    // A source removed since it was chosen does not prevent the other settings from being saved
+    if (current.format === 'finals' && settings.finalsSource === current.finalsSource) return null;
+    const source = await readSource(dir, settings);
+    if ('problem' in source && source.problem === 'unknownSource') return `finalsSource: unknown event ${settings.finalsSource}`;
+    if ('problem' in source && source.problem === 'sourceIsFinals') return 'finalsSource must be another event, won by its ranking';
+    return null;
+}

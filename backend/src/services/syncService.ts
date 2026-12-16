@@ -13,7 +13,7 @@ import { setSyncName } from '../utils/computerName.js';
 import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitionService.js';
 import { configPath } from './hardware/deviceConfig.js';
 import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
-import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, writeUdaResults, type ResultRow } from './runService.js';
+import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, refreshDuelStarts, releaseDuelStarts, writeUdaResults, type ResultRow } from './runService.js';
 
 const log = createLogger('Sync');
 
@@ -23,7 +23,7 @@ const log = createLogger('Sync');
  * - Discovery: every instance broadcasts an announcement on UDP port 41234 (its id, name, HTTP port and a hash of
  *   its key). Instances with the same key hash become peers; a peer that stops announcing is forgotten.
  * - Sync: each instance pulls from each peer, over HTTP: the list of competition files (participant CSVs, event
- *   config.yaml and results-reset.yaml, the backups of the results and participants of an event) with their
+ *   config.yaml, results-reset.yaml and finals.yaml, the backups of the results and participants of an event) with their
  *   modification time and hash, and the results file lines.
  *     - A file is copied when the peer's copy is newer; the copy keeps the peer's modification time, so it is not
  *       sent back.
@@ -56,7 +56,8 @@ const SYNCED_EXTENSIONS = ['.csv', '.yaml', '.yml'];
 // 3: the activity has a run per line
 // 5: results are reset when the participants change (an older peer would send the runs dropped back), backups are synced
 // 6: competitions and events (were events and disciplines): the activity and the results query name them so
-const PROTOCOL = 'timing-sync/7';
+// 8: finals: the results lines have the duel of the run (an older peer would drop it)
+const PROTOCOL = 'timing-sync/8';
 
 // Identifies this process in announcements, so it ignores its own and tells peers apart on one computer
 const INSTANCE_ID = crypto.randomUUID();
@@ -214,6 +215,7 @@ async function tick(): Promise<void> {
             peers.delete(peer.id);
             log.info(`Peer "${peer.name}" (${peer.address}:${peer.port}) lost.`);
             broadcastLive();
+            refreshDuelStarts();
         } else {
             pull(peer);
         }
@@ -322,7 +324,7 @@ async function fileHash(file: string, stats: fs.Stats): Promise<string> {
  * with the same bib and start counts once, as a merge keeps one of them.
  */
 function resultsDigest(rows: ResultRow[]): string {
-    const lines = new Map(rows.map((row) => [`${row.bib}\t${row.start}`, [row.name, row.finish, row.status, row.computer, row.line, row.updated].join('\t')]));
+    const lines = new Map(rows.map((row) => [`${row.bib}\t${row.start}`, [row.name, row.finish, row.status, row.computer, row.line, row.updated, row.duel].join('\t')]));
     return sha256([...lines].map(([key, rest]) => `${key}\t${rest}`).sort().join('\n'));
 }
 
@@ -522,7 +524,10 @@ async function pullOnce(peer: Peer): Promise<void> {
 
     for (const { competition, event } of changed.values()) {
         // A copied config.yaml or participants file can change the best result of the participants
-        if (copied.has(`${competition}\n${event}`)) await writeUdaResults(competition, event);
+        if (copied.has(`${competition}\n${event}`)) {
+            await writeUdaResults(competition, event);
+            await releaseDuelStarts(competition, event);
+        }
         broadcastToUI({ type: 'SYNC_UPDATE', competition, event });
     }
 }
@@ -556,7 +561,9 @@ export function onPeerNotification(id: unknown): void {
 // ---------------------------------------------------------------------------
 
 function localActivity(): Activity {
-    return { viewing: getViewing(), lines: getLineRuns() };
+    const viewing = getViewing();
+    // With the manual lines open on a race page but not used yet: the live pages show who is selected on them
+    return { viewing, lines: getLineRuns(viewing.flatMap(({ line }) => line ?? [])) };
 }
 
 /** A light check of an activity received from a peer (the page shows it as text only). */
@@ -581,6 +588,7 @@ function setPeerActivity(peer: Peer, activity: unknown): void {
     if (!isActivity(activity) || JSON.stringify(activity) === JSON.stringify(peer.activity)) return;
     peer.activity = activity;
     broadcastLive();
+    refreshDuelStarts();
 }
 
 /**

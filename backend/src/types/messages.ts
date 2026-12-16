@@ -22,11 +22,13 @@ export interface RunParticipant {
  * The timed run of a line: idle, ready (waiting for a start crossing) or running (waiting for a finish crossing).
  * In an event that measures a distance, the participant is ready with the distance typed by the operator
  * (`distanceCm`, in centimetres), until the operator says whether it is valid: there is no running state.
+ * In finals, `duel` is the duel of the run (see Duel), and `waitingFor` their opponent while the run cannot start because
+ * that one is not ready (the setting waitForOpponent); in a round robin, `or` is the other finalist they can meet instead.
  */
 export type RunState =
     | { status: 'idle' }
-    | { status: 'ready'; competition: string; event: string; participant: RunParticipant; distanceCm?: number }
-    | { status: 'running'; competition: string; event: string; participant: RunParticipant; startedAt: string };
+    | { status: 'ready'; competition: string; event: string; participant: RunParticipant; distanceCm?: number; duel?: string; waitingFor?: { bib: string; name: string; or?: { bib: string; name: string } } }
+    | { status: 'running'; competition: string; event: string; participant: RunParticipant; startedAt: string; duel?: string };
 
 /**
  * Status of a saved run. Only `ok` runs count:
@@ -46,6 +48,71 @@ export interface RunResult {
     status: RunStatus;
     computer: string | null; // The computer that timed the run, null for a run saved before this was recorded
     line: string | null;     // The line of that computer that timed the run, null for a run saved before this was recorded
+    duel?: string;           // In finals, the duel of the run (the id of a Duel). Not set otherwise
+}
+
+/** A participant of the finals of an event, with their rank in the event that qualified them (1 for the best). */
+export interface Finalist {
+    seed: number;
+    bib: string;
+    name: string;
+    category: string;
+    forfeit: boolean; // Set aside once the finals started: they lose their duels not decided yet
+}
+
+/** A side of a duel: a finalist, not known yet (pending), or nobody (empty: the other one is exempt). */
+export interface DuelSide {
+    kind: 'finalist' | 'pending' | 'empty';
+    seed: number | null;
+    bib: string | null;
+    name: string;
+    forfeit: boolean;
+    // Their result in the duel (ms or centimetres; dq: no valid one), then that of each run that decides a tie
+    results: { value: number | null; dq: boolean }[];
+    // Whether they have a run left in this duel, and it is in the current round
+    canRun: boolean;
+    // How many runs they are allowed in the duel so far, those that decide a tie included (null: not limited, or decided)
+    allowed: number | null;
+}
+
+/** Two finalists, the best result wins. */
+export interface Duel {
+    id: string; // e.g. quarterfinal-2, small-final, final, round-robin-1: written with its runs in the results file
+    sides: [DuelSide, DuelSide];
+    decided: boolean;
+    winner: string | null; // Their bib. null until decided, or without winner (both forfeit; no valid result in a round robin)
+    tieBreak: boolean; // Waiting for a run that decides a tie
+}
+
+/** A round of the finals: `of` participants (2 for the final, 4 for the semifinals…), or a duel of a round robin. */
+export interface FinalsRound {
+    kind: 'knockout' | 'smallFinal' | 'roundRobin';
+    of: number;
+    duels: Duel[];
+}
+
+/** A finalist in the ranking of the finals: no rank until it is known. For a round robin, what it is made from. */
+export interface FinalsRanking {
+    bib: string;
+    name: string;
+    rank: number | null;
+    wins?: number;
+    valid?: number;
+    average?: number | null;
+}
+
+/** The finals of an event, as the pages show them. */
+export interface Finals {
+    source: string | null; // The event whose ranking gives the finalists
+    // Why there is no bracket: no event chosen, it does not exist or is finals itself, or fewer than two finalists
+    problem: 'noSource' | 'unknownSource' | 'sourceIsFinals' | 'notEnough' | null;
+    // The finals have a run: the finalists no longer follow the ranking of the source
+    started: boolean;
+    roundRobin: boolean;
+    finalists: Finalist[];
+    rounds: FinalsRound[]; // In the order they are run
+    current: number | null; // Index of the round being run, null when the finals are over (or without bracket)
+    ranking: FinalsRanking[];
 }
 
 /** The last run a line ended, shown on the live pages until the next participant is ready on it. */
@@ -110,6 +177,7 @@ export interface SettingsUpdateMessage {
     event: string;
     settings: { measure: 'time' | 'distance'; attempts: number | null; attemptsPerDistance: number | null; minDistance: number | null; allowDistanceChange: boolean; start: string | null; end: string | null; access: 'auto' | 'open' | 'locked'; best: 'shortest' | 'longest';
         precision: 'second' | 'tenth' | 'hundredth' | 'thousandth'; rounding: 'truncate' | 'nearest' | 'up'; recentRuns: number; resultRows: number; rankingRows: number; highlightSeconds: number; highlightUntilNext: boolean; virtualRanking: boolean; liveColumns: { title: string; value: string }[] | null; resultsColumns: { title: string; value: string }[] | null; displayName: string;
+        format: 'ranking' | 'finals'; finalsSource: string | null; finalists: number; finalsExcluded: string[]; smallFinal: boolean; waitForOpponent: boolean;
         trigger: 'gates' | 'keyboard'; triggerKey: string; focusFlash: boolean; focusSound: boolean; udaHeader: boolean; udaColumns: { title: string; value: string }[] | null; udaSeparator: string; udaSort: string };
 }
 

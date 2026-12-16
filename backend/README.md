@@ -370,6 +370,9 @@ An image missing from `images` is at the bottom. A `sponsors` folder is not a co
 An event folder can hold a `config.yaml` with its settings (not to be confused with the device `config.yaml` at the root of the working directory). They are edited on the settings page of the event, `/<competition>/<event>/config` (the gear beside the title of its pages), or by hand. Every setting is optional:
 
 ```yaml
+# How the event is won: ranking (default) or finals (see Finals below)
+format: ranking
+
 # Runs allowed per participant. Remove for unlimited attempts.
 attempts: 3
 
@@ -444,6 +447,38 @@ focusSound: true
 - The file is read on every request. A wrong or unknown setting is ignored and listed on the race page.
 - The settings page of the event (`/<competition>/<event>/config`, the gear beside the title "CFM26 · 100m ▾" of its pages) edits these settings and saves the file (created if needed). They are in three tabs, saved together: _Basic settings_ (`attempts`, `best`, `trigger`, `triggerKey`), _Advanced settings_ (`/config/advanced`: `precision`, `rounding`, `recentRuns`, `focusFlash`, `focusSound`) and _Lock_ (`/config/lock`: `start`, `end`, `access`). A field the browser refuses on another tab shows that tab when saving. Saving from the page rewrites the file in a standard layout: comments are not kept, other settings are. Every open page gets the new settings.
 
+### Finals
+
+With `format: finals`, an event is run in duels, the winners going on to the next round. Its participants are the first ones of the ranking of another event of the same competition: it needs no participant file (those it has are ignored).
+
+```yaml
+format: finals
+# The event whose ranking gives the finalists (an event won by its ranking)
+finalsSource: 100m
+# How many of its first participants (2 to 64, 8 by default)
+finalists: 8
+# Bibs set aside: the next participants of the ranking take their places
+finalsExcluded: ["12"]
+# Whether the losers of the semifinals meet in a small final, before the final (false by default)
+smallFinal: true
+# Whether a finalist can only start once their opponent is ready too (true by default)
+waitForOpponent: true
+# Runs of each finalist in a duel, the best one counts (1 when not set)
+attempts: 1
+```
+
+- **Bracket**: the first finalist meets the last one, the second the one before the last, and so on; the first two can only meet in the final. When the number of finalists is not a power of two, the first ones are exempt from the first round (with 6 finalists, the first two).
+- **Three finalists**: a round robin, each meets the two others, the duels in any order. When a finalist has two to meet, the race page offers to choose the opponent, unless the start waits for them (`waitForOpponent`, for a time): the first one ready is then the opponent. By default the one who had their run in the duel, else the one on another line. Two finalists ready on two lines meet each other, whoever was chosen. The ranking is by duels won, then (e.g. one each) by duels finished with a valid result, then by the average of these results.
+- **Duels**: the best valid result wins (`best` and `measure` as usual), and a finalist without a valid result loses. For the same result, or without any valid one, each runs once more until one wins; in a round robin, a duel without any valid result has no winner. For a distance, `attemptsPerDistance` applies to each duel.
+- **Current round**: only its finalists who have a run left can get ready; the next round opens once all its duels are decided. The small final is a round of its own, before the final.
+- **Start**: with `waitForOpponent` (the default), the start crossings of a finalist are ignored until their opponent is ready too, on another line of this computer or of a synced one; the race and live pages say who is waited for. An opponent already running, or who had their run (e.g. the other one runs again after an invalid run), is not waited for. Set it to false to run the duels one finalist after the other, e.g. with a single line. It does not apply to a distance, which has no start.
+- **End of a duel**: once a duel is decided, its two participants are no longer selected on their race pages, ready for the next one. They stay selected while a run is left in it (more attempts, a tie), and can be opened again from the last runs or the bracket to change their results.
+- **Opponent highlighted**: once a finalist is selected, ready or running on a line, the race pages of the other lines, on synced computers too, highlight their opponent in the list of the participants, which opens on them, and in the duels of the round.
+- **Places**: the losers of a round are placed after those who went on, by their rank in the ranking of the source. They are the `{rank}` and `{categoryRank}` of the UDA export and of the columns of the rankings, empty until they are known.
+- **Finalists kept**: they follow the ranking of the source until the first run of the finals, which writes them to `finals.yaml` in the event folder (synced). A finalist set aside afterwards forfeits: their opponent wins the duels not decided yet. _Start the finals over_, on the settings page, saves the runs in a backup, drops them, and follows the ranking again.
+- **Export**: _Export the bracket (PDF)_, on the results page and in the _Data_ tab of the settings, downloads the bracket on one landscape page as `<competition>-<event>-finals.pdf`, titled by the display name of the event, in the language of the page; what is not known yet is left blank. The page makes it (`frontend/src/race/finalsPdf.ts`). It takes the place of the UDA export in the settings of finals, though `<competition>-<event>-uda-results.csv` is still written in the event folder.
+- The duel of each run is written in the `duel` column of `<competition>-<event>-results.csv` (`quarterfinal-1`, `semifinal-2`, `small-final`, `final`, `round-robin-1`…), which only finals have. The winners are worked out from the results each time: correcting the status of a run changes the duels that depend on it.
+
 ### Event types (`event-types.yaml`)
 
 Settings ready to give an event, each with a name, in `event-types.yaml` at the root of the working directory (beside the device `config.yaml`, and like it not synced). A type holds the settings of an event `config.yaml` but `start`, `end` and `access`, which belong to each competition:
@@ -509,12 +544,12 @@ sync:
 - Without a `sync` section, or without a key, sync is off. The file is read again every few seconds, so sync can be turned on or off without restarting.
 - **Discovery**: every instance announces itself every 3 s by UDP broadcast on port 41234 (its name, HTTP port and a hash of its key, never the key itself). The firewall must let UDP 41234 and the HTTP port (3001 by default) through; Windows asks the first time.
 - **What is synced**: everything in the competition folders, and the `sponsors` folders (of the working directory, the competitions and the events).
-  - Participant CSV files, event `config.yaml` and `results-reset.yaml`, the backups of an event (`backup/<date>/`), and the sponsor images with their `sponsors.yaml`: the most recently modified copy wins, and keeps its modification time on the other computers.
+  - Participant CSV files, event `config.yaml`, `results-reset.yaml` and `finals.yaml`, the backups of an event (`backup/<date>/`), and the sponsor images with their `sponsors.yaml`: the most recently modified copy wins, and keeps its modification time on the other computers.
   - A sponsor image deleted or renamed in the app is listed in the `removed` of its `sponsors.yaml`, so the other computers delete it too, and do not send it back.
   - `<competition>-<event>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
   - Not synced: `<competition>-<event>-uda-results.csv` (each computer writes it from its `<competition>-<event>-results.csv`), the root `config.yaml` (devices, port and name differ per computer), and the run in progress (each computer times its own runs).
 - Changes are sent at once to the other computers, which also check every 3 s, so a computer that was off catches up when it comes back.
-- Every computer must run a version of the app with the same sync protocol (`timing-sync/7` since the sponsor images are synced): a peer with another protocol is ignored.
+- Every computer must run a version of the app with the same sync protocol (`timing-sync/8` since the finals): a peer with another protocol is ignored.
 - The latest change wins, so the computers' clocks must roughly agree: the navigation bar warns when they differ by more than 2 s.
 - A deleted file (but a sponsor image deleted in the app) or result line comes back from a computer that still has it: delete it on every computer while they are not connected, or mark the run `INVALID` instead.
 - The key prevents mixing with another timing app on the same network; it is not a protection against someone on the network who wants to change the results.
@@ -527,6 +562,7 @@ _Live_ (in the Race part of the title menu, `/live`) is a public display of the 
 
 - **On track**: one card per line (of this computer and the synced ones) that a race page shows with this event, or that times a run in it: _Waiting_, the participant _Ready_, a running clock, or the time (or Failed / Invalid) of the run that just ended. The card also shows the participant's best time and its rank (or _No time yet_), whether ready, running or just finished. While running, the card shows the virtual rank of the run (where it would rank, among the best results of the others, if it ended now), and the clock is green when better than the first of the ranking, orange when better than the participant's own best (or for their first time), and red otherwise.
 - **Provisional ranking**: the participants with a run, by best valid time, then, for the same time, the one reached at the earliest attempt first (equal times at the same attempt share a rank), in the columns of `liveColumns` (rank, bib, name, best result and number of runs by default); a small note says that it is given for information only, not official. A run that just ended is highlighted. Only the first `rankingRows` (5 by default) are shown, and a participant whose run just ended below them, with the participants before and after them; an ellipsis stands for the participants left out. Invalid runs are left out (not counted, no time): a participant whose runs are all invalid is not listed. Failed (`DQ`) runs are counted, without a time.
+- **Finals**: in an event whose format is finals, the bracket takes the place of the ranking: every duel with its results, the current round highlighted, the running clocks, and the places at the end. The card of a line shows the opponent and their result.
 
 Each computer shares its activity (the competition, event and line open on its race pages, and the run and last result of each of its lines) with the synced ones at once when it changes, and in every announcement. A running clock on another computer is corrected by the difference between the clocks; the saved time is always measured by the computer that times the run.
 

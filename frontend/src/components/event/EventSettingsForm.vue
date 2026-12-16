@@ -11,6 +11,7 @@ import { fromLocalInput, toLocalInput } from '../../race/dateTime';
 import { DECIMALS, formatDuration } from '../../format';
 import { canTrigger, keyLabel } from '../../race/keys';
 import UdaExportSettings from './UdaExportSettings.vue';
+import FinalsSettings from './FinalsSettings.vue';
 import RankingColumnsEditor from './RankingColumnsEditor.vue';
 import { defaultRankingColumns, sameColumns, type RankingPage } from '../../race/rankingColumns';
 import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
@@ -19,7 +20,7 @@ import { loadEventTypes } from '../../eventTypes';
 /**
  * Edits an event's config.yaml, in three sections shown one at a time (the tabs of the settings page) and saved
  * together:
- * - basic: what a run measures (a time or a distance), for a distance the minimum distance, attempts (and for a
+ * - basic: its format (a ranking, or finals and who takes part in them), what a run measures (a time or a distance), for a distance the minimum distance, attempts (and for a
  *   distance, per distance), best time and what triggers the runs (gates, or a key
  *   for an event timed by hand), the last two for a time only;
  * - advanced: in groups folded at first: precision and rounding of the times (a distance is in centimetres); what
@@ -46,6 +47,14 @@ const MEASURE_OPTIONS = computed(() =>
     value,
     label: t(`settings.measure.${value}`),
     hint: t(`settings.measure.${value}Hint`),
+  })),
+);
+
+const FORMAT_OPTIONS = computed(() =>
+  (['ranking', 'finals'] as const).map((value) => ({
+    value,
+    label: t(`finals.settings.${value}`),
+    hint: t(`finals.settings.${value}Hint`),
   })),
 );
 
@@ -98,6 +107,14 @@ const timeExample = computed(() => {
 // The name of a type of event
 const nameInput = ref('');
 const measureInput = ref<NonNullable<EventSettings['measure']>>('time');
+// How the event is won; for finals: the event that gives the finalists (empty: not chosen), how many, the bibs set aside
+// (these two not kept by a type), and whether there is a small final
+const formatInput = ref<NonNullable<EventSettings['format']>>('ranking');
+const finalsSourceInput = ref('');
+const finalistsInput = ref<string | number>(8);
+const finalsExcludedInput = ref<string[]>([]);
+const smallFinalInput = ref(false);
+const waitForOpponentInput = ref(true);
 // For a distance, the attempts at one same distance as typed, empty for unlimited
 const attemptsPerDistanceInput = ref<string | number>('');
 // For a distance, the minimum distance in centimetres as typed, empty for none
@@ -250,6 +267,12 @@ const fields = () =>
   JSON.stringify([
     nameInput.value.trim(),
     measureInput.value,
+    formatInput.value,
+    finalsSourceInput.value,
+    String(finalistsInput.value ?? '').trim(),
+    [...finalsExcludedInput.value].sort(),
+    smallFinalInput.value,
+    waitForOpponentInput.value,
     String(attemptsInput.value ?? '').trim(),
     String(attemptsPerDistanceInput.value ?? '').trim(),
     String(minDistanceInput.value ?? '').trim(),
@@ -343,6 +366,11 @@ async function request(init?: RequestInit, path = settingsPath()): Promise<{ set
 function applySettings(settings: EventTypeSettings | EventSettings): void {
   // Missing from a server of an older version: a time, as without the setting
   measureInput.value = settings.measure ?? 'time';
+  // Missing from a server of an older version: a ranking
+  formatInput.value = settings.format ?? 'ranking';
+  finalistsInput.value = settings.finalists ?? 8;
+  smallFinalInput.value = settings.smallFinal ?? false;
+  waitForOpponentInput.value = settings.waitForOpponent ?? true;
   attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
   attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
   minDistanceInput.value = settings.minDistance == null ? '' : String(settings.minDistance);
@@ -353,6 +381,8 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
     accessInput.value = settings.access;
     // Missing from a server of an older version: none
     displayNameInput.value = settings.displayName ?? '';
+    finalsSourceInput.value = settings.finalsSource ?? '';
+    finalsExcludedInput.value = settings.finalsExcluded ?? [];
   }
   bestInput.value = settings.best;
   precisionInput.value = settings.precision;
@@ -412,7 +442,7 @@ async function applySource(event: Event): Promise<void> {
     if (props.forType) {
       const source = events.value[Number(chosen)];
       const { settings } = await request(undefined, `/api/competitions/${encodeURIComponent(source.competition)}/${encodeURIComponent(source.event)}/settings`);
-      const { start: _start, end: _end, access: _access, ...kept } = settings as EventSettings;
+      const { start: _start, end: _end, access: _access, finalsSource: _source, finalsExcluded: _excluded, ...kept } = settings as EventSettings;
       applySettings(kept);
       applied.value = t('eventTypes.copied', { competition: source.competition, event: source.event });
     } else {
@@ -501,6 +531,11 @@ async function save(): Promise<void> {
         name: props.forType ? nameInput.value.trim() : undefined,
         settings: {
           measure: measureInput.value,
+          format: formatInput.value,
+          finalists: Number(String(finalistsInput.value ?? '').trim() || 8),
+          smallFinal: smallFinalInput.value,
+          waitForOpponent: waitForOpponentInput.value,
+          ...(props.forType ? {} : { finalsSource: finalsSourceInput.value || null, finalsExcluded: finalsExcludedInput.value }),
           attempts,
           attemptsPerDistance,
           minDistance,
@@ -565,6 +600,27 @@ async function save(): Promise<void> {
         </label>
         <p v-if="applied" class="alert hint small" role="status" data-testid="settings-applied">{{ applied }}</p>
         <fieldset class="choice">
+          <legend>{{ $t('finals.settings.legend') }}</legend>
+          <div class="segmented" role="radiogroup">
+            <label v-for="option in FORMAT_OPTIONS" :key="option.value" :class="{ checked: formatInput === option.value }" :title="option.hint">
+              <input v-model="formatInput" type="radio" name="format" :value="option.value" />
+              {{ option.label }}
+            </label>
+          </div>
+          <p class="muted small">{{ FORMAT_OPTIONS.find((option) => option.value === formatInput)?.hint }}</p>
+        </fieldset>
+        <FinalsSettings
+          v-if="formatInput === 'finals'"
+          v-model:source="finalsSourceInput"
+          v-model:finalists="finalistsInput"
+          v-model:excluded="finalsExcludedInput"
+          v-model:small-final="smallFinalInput"
+          v-model:wait-for-opponent="waitForOpponentInput"
+          :measure="measureInput"
+          :competition="forType ? null : (competition ?? null)"
+          :event="event ?? null"
+        />
+        <fieldset class="choice">
           <legend>{{ $t('settings.measure.legend') }}</legend>
           <div class="segmented" role="radiogroup">
             <label v-for="option in MEASURE_OPTIONS" :key="option.value" :class="{ checked: measureInput === option.value }" :title="option.hint">
@@ -585,10 +641,10 @@ async function save(): Promise<void> {
           <p class="muted small">{{ $t('settings.minDistanceHint') }}</p>
         </template>
         <label class="field">
-          {{ $t('settings.attempts') }}
-          <input v-model="attemptsInput" type="number" min="1" step="1" :placeholder="$t('settings.unlimited')" class="attempts" />
+          {{ formatInput === 'finals' ? $t('finals.settings.attempts') : $t('settings.attempts') }}
+          <input v-model="attemptsInput" type="number" min="1" step="1" :placeholder="formatInput === 'finals' ? '1' : $t('settings.unlimited')" class="attempts" />
         </label>
-        <p class="muted small">{{ $t('settings.attemptsHint') }}</p>
+        <p class="muted small">{{ formatInput === 'finals' ? $t('finals.settings.attemptsHint') : $t('settings.attemptsHint') }}</p>
         <template v-if="measureInput === 'distance'">
           <label class="field">
             {{ $t('settings.attemptsPerDistance') }}

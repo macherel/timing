@@ -16,6 +16,12 @@ import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './h
 
 const SETTINGS: EventSettings = {
     measure: 'time',
+    format: 'ranking',
+    finalsSource: null,
+    finalists: 8,
+    finalsExcluded: [],
+    smallFinal: false,
+    waitForOpponent: true,
     attempts: null,
     attemptsPerDistance: null,
     minDistance: null,
@@ -265,11 +271,17 @@ describe('event settings', () => {
     it('reads every setting', async () => {
         writeFiles({
             'E/D/config.yaml':
-                'measure: distance\nattempts: 3\nattemptsPerDistance: 2\nminDistance: 250\nallowDistanceChange: true\nstart: 2026-11-05T07:00Z\nend: 2026-11-05T17:00Z\naccess: open\nbest: longest\nprecision: thousandth\nrounding: nearest\nrecentRuns: 5\nresultRows: 8\nrankingRows: 25\nhighlightSeconds: 30\nhighlightUntilNext: true\nvirtualRanking: true\nliveColumns:\n  - title: "#"\n    value: "{rank}"\n  - title: Time\n    value: "{liveBest}"\nresultsColumns:\n  - title: "{event}"\n    value: "{name} ({col(\\"Club\\")})"\ndisplayName: 100 m Hommes \ntrigger: keyboard\ntriggerKey: Enter\nfocusFlash: false\nfocusSound: false\nudaHeader: true\nudaColumns:\n  - title: Bib\n    value: "{bib}"\n  - title: ""\n    value: "{rank}"\nudaSeparator: ";"\nudaSort: category, -distance\n',
+                'measure: distance\nformat: finals\nfinalsSource: 100m\nfinalists: 4\nfinalsExcluded: [7, "12"]\nsmallFinal: true\nwaitForOpponent: false\nattempts: 3\nattemptsPerDistance: 2\nminDistance: 250\nallowDistanceChange: true\nstart: 2026-11-05T07:00Z\nend: 2026-11-05T17:00Z\naccess: open\nbest: longest\nprecision: thousandth\nrounding: nearest\nrecentRuns: 5\nresultRows: 8\nrankingRows: 25\nhighlightSeconds: 30\nhighlightUntilNext: true\nvirtualRanking: true\nliveColumns:\n  - title: "#"\n    value: "{rank}"\n  - title: Time\n    value: "{liveBest}"\nresultsColumns:\n  - title: "{event}"\n    value: "{name} ({col(\\"Club\\")})"\ndisplayName: 100 m Hommes \ntrigger: keyboard\ntriggerKey: Enter\nfocusFlash: false\nfocusSound: false\nudaHeader: true\nudaColumns:\n  - title: Bib\n    value: "{bib}"\n  - title: ""\n    value: "{rank}"\nudaSeparator: ";"\nudaSort: category, -distance\n',
         });
         expect(await loadEventSettings(dir())).toEqual({
             settings: {
                 measure: 'distance',
+                format: 'finals',
+                finalsSource: '100m',
+                finalists: 4,
+                finalsExcluded: ['7', '12'],
+                smallFinal: true,
+                waitForOpponent: false,
                 attempts: 3,
                 attemptsPerDistance: 2,
                 minDistance: 250,
@@ -311,11 +323,11 @@ describe('event settings', () => {
     });
 
     it('ignores wrong settings and lists them', async () => {
-        writeFiles({ 'E/D/config.yaml': 'attempts: 0\naccess: maybe\nstart: someday\nbest: fastest\nprecision: minute\nrounding: down\nrecentRuns: -1\nresultRows: 0\nrankingRows: 0\nhighlightSeconds: -1\nhighlightUntilNext: 1\nvirtualRanking: 2\nliveColumns: [rank]\nresultsColumns:\n  - title: x\n    value: "{liveBest}"\ndisplayName: [1]\nminDistance: 0\ntrigger: mouse\ntriggerKey: "Ctrl+A"\nfocusFlash: 1\nfocusSound: no\nudaHeader: yes\nudaColumns:\n  - title: "{bib}"\n    value: "{if x}"\nudaSeparator: ""\nudaSort: speed\ncolour: red\n' });
+        writeFiles({ 'E/D/config.yaml': 'format: duel\nfinalsSource: [1]\nfinalists: 1\nfinalsExcluded: 7\nsmallFinal: maybe\nwaitForOpponent: maybe\nattempts: 0\naccess: maybe\nstart: someday\nbest: fastest\nprecision: minute\nrounding: down\nrecentRuns: -1\nresultRows: 0\nrankingRows: 0\nhighlightSeconds: -1\nhighlightUntilNext: 1\nvirtualRanking: 2\nliveColumns: [rank]\nresultsColumns:\n  - title: x\n    value: "{liveBest}"\ndisplayName: [1]\nminDistance: 0\ntrigger: mouse\ntriggerKey: "Ctrl+A"\nfocusFlash: 1\nfocusSound: no\nudaHeader: yes\nudaColumns:\n  - title: "{bib}"\n    value: "{if x}"\nudaSeparator: ""\nudaSort: speed\ncolour: red\n' });
         const { settings, problems } = await loadEventSettings(dir());
         expect(settings).toEqual(SETTINGS);
-        expect(problems).toHaveLength(25);
-        expect(problems.join('\n')).toMatch(/attempts.*access.*start.*best.*precision.*rounding.*recentRuns.*resultRows.*rankingRows.*highlightSeconds.*highlightUntilNext.*virtualRanking.*liveColumns.*resultsColumns column 1 value: unknown variable "liveBest".*displayName.*minDistance.*trigger.*triggerKey.*focusFlash.*focusSound.*udaHeader.*udaColumns column 1 title: unknown variable "bib".*column 1 value: unknown variable "x".*udaSeparator.*udaSort "speed".*unknown setting "colour"/s);
+        expect(problems).toHaveLength(31);
+        expect(problems.join('\n')).toMatch(/format.*finalsSource.*finalists.*finalsExcluded.*smallFinal.*waitForOpponent.*attempts.*access.*start.*best.*precision.*rounding.*recentRuns.*resultRows.*rankingRows.*highlightSeconds.*highlightUntilNext.*virtualRanking.*liveColumns.*resultsColumns column 1 value: unknown variable "liveBest".*displayName.*minDistance.*trigger.*triggerKey.*focusFlash.*focusSound.*udaHeader.*udaColumns column 1 title: unknown variable "bib".*column 1 value: unknown variable "x".*udaSeparator.*udaSort "speed".*unknown setting "colour"/s);
     });
 
     it('ignores a period whose start is not before its end', async () => {
@@ -329,7 +341,7 @@ describe('event settings', () => {
         expect(validateEventSettings({ attempts: 2, start: '2026-11-05T07:00Z', end: null, access: 'auto' })).toEqual([]);
         expect(validateEventSettings({})).toEqual([]);
         expect(validateEventSettings(null)).toEqual(['settings are missing']);
-        expect(validateEventSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, rankingRows: 0, highlightSeconds: 1.5, highlightUntilNext: 'yes', virtualRanking: 'no', liveColumns: [{ title: '', value: '{nope}' }], resultsColumns: [], displayName: 5, trigger: 'mouse', triggerKey: '', measure: 'height', attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', focusFlash: 'yes', focusSound: 0, udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(28);
+        expect(validateEventSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, rankingRows: 0, highlightSeconds: 1.5, highlightUntilNext: 'yes', virtualRanking: 'no', liveColumns: [{ title: '', value: '{nope}' }], resultsColumns: [], displayName: 5, trigger: 'mouse', triggerKey: '', measure: 'height', format: 'duel', finalsSource: 3, finalists: 65, finalsExcluded: [7], smallFinal: 1, attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', focusFlash: 'yes', focusSound: 0, udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(33);
         expect(validateEventSettings({ udaColumns: [], udaSort: 'bib' })).toEqual(['udaColumns must be a list of 1 to 50 columns']);
         expect(validateEventSettings({ udaColumns: [{ title: '', value: '{bib}' }, { title: 'Rank', value: '{if status == "OK"}{rank}{end}' }], udaSeparator: '\t', udaSort: '-rank' })).toEqual([]);
         expect(validateEventSettings({ start: '2026-11-05T17:00Z', end: '2026-11-05T07:00Z' })).toEqual(['start must be before end']);
@@ -339,6 +351,12 @@ describe('event settings', () => {
         writeFiles({ 'E/D/config.yaml': 'attempts: 5\nlocked: true\nnote: keep me\n' });
         const saved: EventSettings = {
             measure: 'distance',
+            format: 'finals',
+            finalsSource: 'Qualif: "A" # 1',
+            finalists: 16,
+            finalsExcluded: ['7', '012'],
+            smallFinal: true,
+            waitForOpponent: false,
             attempts: 2,
             attemptsPerDistance: 3,
             minDistance: 120,

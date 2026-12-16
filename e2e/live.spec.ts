@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { resetServer, cross, getReady, participantInput, pickParticipant, chooseLine, readFile, resetWorkDir, writeFiles } from './helpers';
+import { resetServer, cross, getReady, participantInput, pickParticipant, chooseLine, readFile, resetWorkDir, startRun, writeFiles } from './helpers';
 
 const RESULTS_HEADER = 'bib;name;start;finish;status;updated';
 
@@ -391,4 +391,55 @@ test('updates the ranking at each finish, also for a participant who runs again'
     // The results are reloaded once the new one is saved
     await expect(live.locator('.ranking tbody tr td.runs')).toHaveText(runs);
   }
+});
+
+test('shows a participant on their line only, once another line is chosen in the same tab', async ({ page, request }) => {
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/100m/live');
+  const card = (line: string) => live.locator('.lane', { hasText: line });
+  await page.goto('/CFM26/100m/race');
+  const changeLine = async (line: string) => {
+    await page.getByRole('button', { name: 'Back to the choice of a line' }).click();
+    await chooseLine(page, line);
+  };
+
+  // Selected on line 1, then line 2 is chosen: nobody was selected on it
+  await chooseLine(page, 'Line 1');
+  await pickParticipant(page, 'hug', '7 Hugo Guérin');
+  await expect(card('Line 1')).toContainText('7 Hugo Guérin');
+  await changeLine('Line 2');
+  await expect(card('Line 2')).toContainText('Waiting');
+  await expect(participantInput(page)).toHaveValue('');
+
+  // The same while they run on line 1, where they are found again
+  await changeLine('Line 1');
+  await pickParticipant(page, 'hug', '7 Hugo Guérin');
+  await startRun(page, request);
+  await changeLine('Line 2');
+  await expect(card('Line 1').getByRole('timer')).toBeVisible();
+  await expect(card('Line 2')).toContainText('Waiting');
+  await changeLine('Line 1');
+  await expect(participantInput(page)).toHaveValue('7 · Hugo Guérin');
+  await cross(request, 'finish');
+});
+
+test('shows the manual line of each tab as soon as it is open, before any run on it', async ({ page, request }) => {
+  writeFiles({ 'CFM26/100m/config.yaml': 'trigger: keyboard\n' });
+  await resetServer(request);
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/100m/live');
+  const other = await page.context().newPage();
+  await page.goto('/CFM26/100m/race');
+  await expect(page.getByTestId('current-line')).toHaveText('Manuel');
+  await other.goto('/CFM26/100m/race');
+  await expect(other.getByTestId('current-line')).toHaveText('Manuel 2');
+
+  const cards = live.locator('.lane');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(1)).toContainText('Waiting');
+  await pickParticipant(other, 'hug', '7 Hugo Guérin');
+  await expect(cards.nth(1)).toContainText(/Manuel 2.*7 Hugo Guérin.*Next up/s);
+  // Once its tab is closed, the line goes
+  await other.close();
+  await expect(cards).toHaveCount(1);
 });

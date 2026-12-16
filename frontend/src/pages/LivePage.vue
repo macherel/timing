@@ -14,18 +14,23 @@ import type {
   ServerMessage,
   StandingsResponse,
   UdaColumn,
+  WaitingFor,
 } from '../types';
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { formatDuration, formatValue, parseInstant } from '../format';
 import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf } from '../race/results';
+import FinalsBracket from '../components/race/FinalsBracket.vue';
+import { useFinals } from '../composables/useFinals';
+import { clockKey, duelLabel, duelSide, findDuel, openDuels, opponentValue, waitedFor } from '../race/finals';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
 
 /**
  * Public display of the selected competition and event: what every line of the synced computers showing it on a race
  * page is doing (participant selected or ready, running clock, last time), and the provisional ranking by best time,
  * in the columns of the settings, with a note that it is not official. In an event that measures a distance: the
- * distance waiting to be validated, the last distance, and the ranking by longest distance.
+ * distance waiting to be validated, the last distance, and the ranking by longest distance. In finals: the bracket
+ * instead of the ranking, and on each card the opponent of the participant.
  */
 
 // Refresh rate of the running clocks, and otherwise of the "just finished" highlight
@@ -64,6 +69,9 @@ const showValue = (value: number) => formatValue(value, measure.value, precision
 const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const error = ref<string | null>(null);
 
+// The duels of finals, null for an event won by its ranking
+const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
+
 const isHere = (item: { competition: string; event: string } | null | undefined) =>
   !!item && item.competition === competitionName.value && item.event === event.value;
 
@@ -90,8 +98,8 @@ const onTrack = computed(() =>
 );
 
 type CardState =
-  | { kind: 'running'; bib: string; name: string; startedAt: string }
-  | { kind: 'ready'; bib: string; name: string; distanceCm: number | null }
+  | { kind: 'running'; bib: string; name: string; startedAt: string; duel?: string }
+  | { kind: 'ready'; bib: string; name: string; distanceCm: number | null; duel?: string; waitingFor?: WaitingFor }
   | { kind: 'selected'; bib: string; name: string }
   | { kind: 'finished'; result: RunResult }
   | { kind: 'waiting' };
@@ -99,10 +107,10 @@ type CardState =
 function cardState({ instance, line }: Lane): CardState {
   const { run, lastResult } = line;
   if (run.status === 'running' && isHere(run)) {
-    return { kind: 'running', bib: run.participant.bib, name: run.participant.name, startedAt: run.startedAt };
+    return { kind: 'running', bib: run.participant.bib, name: run.participant.name, startedAt: run.startedAt, duel: run.duel };
   }
   if (run.status === 'ready' && isHere(run)) {
-    return { kind: 'ready', bib: run.participant.bib, name: run.participant.name, distanceCm: run.distanceCm ?? null };
+    return { kind: 'ready', bib: run.participant.bib, name: run.participant.name, distanceCm: run.distanceCm ?? null, duel: run.duel, waitingFor: run.waitingFor };
   }
   // A participant selected on its race page, before they are ready, unless they have no attempt left (they
   // cannot run again). The last result stays while the same participant is selected (e.g. just after their run)
@@ -120,6 +128,7 @@ function cardState({ instance, line }: Lane): CardState {
 
 /** Whether a participant used all the attempts of the event, or is eliminated (same rule as the race page). */
 function noAttemptLeft(bib: string): boolean {
+  if (finals.value) return openDuels(finals.value, bib).length === 0;
   const runs = results.value.filter((result) => result.bib === bib);
   if (attempts.value !== null && runs.filter(countsAsAttempt).length >= attempts.value) return true;
   return isDistance.value && eliminatedAt(runs, attemptsPerDistance.value) !== null;
@@ -193,11 +202,11 @@ type Trend = 'lead' | 'improving' | 'slower';
 type BoardRow = (typeof ranking.value)[number] & { virtual: { elapsedMs: number; trend: Trend; blocked: boolean } | null };
 // The participants running now (a time is measured), by bib, with their time so far
 const runningNow = computed(() => {
-  const running = new Map<string, { name: string; elapsedMs: number }>();
+  const running = new Map<string, { name: string; elapsedMs: number; duel?: string }>();
   if (isDistance.value) return running;
   for (const lane of onTrack.value) {
     const state = cardState(lane);
-    if (state.kind === 'running') running.set(state.bib, { name: state.name, elapsedMs: elapsed(lane.instance, state.startedAt) });
+    if (state.kind === 'running') running.set(state.bib, { name: state.name, elapsedMs: elapsed(lane.instance, state.startedAt), duel: state.duel });
   }
   return running;
 });
@@ -266,8 +275,39 @@ function boardCell(column: RankingColumn, index: number): string {
   return cellText(column, standings.value, row, { rank: boardRank(index) ?? '', best, liveBest: running ?? best, lang: locale.value });
 }
 
-/** The best time so far of a participant on track, e.g. "Best: 2.378 (3rd)". */
-function bestText(bib: string): string {
+// The participants on the lines, selected or not yet done
+const onLines = computed(
+  () => new Set(onTrack.value.map(cardState).flatMap((state) => (state.kind === 'selected' || state.kind === 'ready' || state.kind === 'running' ? [state.bib] : []))),
+);
+
+/**
+ * The duel of a participant of finals, with the result of their opponent, e.g. "Final · against 12 Léa (10.25)". Nothing
+ * for one just selected in a round robin who can meet either of the others.
+ */
+function duelText(bib: string, duelId: string | undefined): string {
+  const next = finals.value && !duelId ? duelSide(finals.value, bib, onLines.value) : null;
+  const found = duelId ? finals.value && findDuel(finals.value, bib, duelId) : next?.sure ? next : null;
+  if (!finals.value || !found) return '';
+  const opponent = found.duel.sides.find((side) => side.bib !== bib);
+  if (!opponent?.bib) return '';
+  const text = t('finals.versus', { round: duelLabel(finals.value, found.duel.id, t), bib: opponent.bib, name: opponent.name });
+  const value = opponentValue(found.duel, bib);
+  return value === null ? text : t('finals.against', { duel: text, result: showValue(value) });
+}
+
+/** The colour of the clock of a participant of finals: ahead of the result of their opponent or not. */
+function duelTrend(bib: string, duelId: string | undefined, elapsedMs: number): Trend {
+  const found = finals.value && findDuel(finals.value, bib, duelId);
+  const value = found ? opponentValue(found.duel, bib) : null;
+  return value === null || isBetterTime(elapsedMs, value, best.value) ? 'lead' : 'slower';
+}
+
+// The clocks of the participants running, shown in the bracket
+const bracketClocks = computed(() => new Map([...runningNow.value].map(([bib, { elapsedMs, duel }]) => [clockKey(duel ?? '', bib), formatDuration(elapsedMs, 1)])));
+
+/** The best time so far of a participant on track, e.g. "Best: 2.378 (3rd)"; in finals, their duel. */
+function bestText(bib: string, duelId?: string): string {
+  if (finals.value) return duelText(bib, duelId);
   const best = bestOf.value.get(bib);
   if (best === undefined || best === null) return t(isDistance.value ? 'live.noDistance' : 'live.noTime');
   const rank = rankOf(ranking.value.findIndex((entry) => entry.bib === bib));
@@ -352,6 +392,7 @@ async function loadResults(): Promise<void> {
 }
 
 function onMessage(message: ServerMessage): void {
+  onFinalsMessage(message);
   if (message.type === 'LIVE_UPDATE') {
     instances.value = message.instances;
   } else if (message.type === 'SETTINGS_UPDATE' && isHere(message)) {
@@ -379,6 +420,7 @@ useRaceSocket({
   onMessage,
   onConnect: () => {
     loadLive();
+    loadFinals();
     loadResults();
   },
 });
@@ -389,7 +431,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 <template>
   <main class="page live">
 
-    <p v-if="error" class="alert error">{{ error }}</p>
+    <p v-if="error || finalsError" class="alert error">{{ error ?? finalsError }}</p>
 
     <div v-if="competitionsLoaded && !eventExists" class="alert hint choose">
       <span>{{ $t('live.choose') }}</span>
@@ -405,10 +447,10 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
             <template v-if="state.kind === 'running'">
               <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
               <template v-for="ms in [elapsed(lane.instance, state.startedAt)]" :key="state.startedAt">
-                <div class="clock mono" :class="virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
-                <div class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
+                <div class="clock mono" :class="finals ? duelTrend(state.bib, state.duel, ms) : virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
+                <div v-if="!finals" class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
               </template>
-              <div class="best">{{ bestText(state.bib) }}</div>
+              <div class="best">{{ bestText(state.bib, state.duel) }}</div>
             </template>
             <template v-else-if="state.kind === 'ready'">
               <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
@@ -417,7 +459,8 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
                 <div class="status-text">{{ $t('live.toValidate') }}</div>
               </template>
               <div v-else class="status-text">{{ $t('live.ready') }}</div>
-              <div class="best">{{ bestText(state.bib) }}</div>
+              <div v-if="state.waitingFor" class="status-text muted">{{ $t('finals.waitingFor', { who: waitedFor(state.waitingFor) }) }}</div>
+              <div class="best">{{ bestText(state.bib, state.duel) }}</div>
             </template>
             <template v-else-if="state.kind === 'selected'">
               <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
@@ -430,14 +473,19 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
                 {{ showValue(valueOfResult(state.result)!) }}
               </div>
               <div v-else class="status-text void">{{ $t(`common.status.${state.result.status}`) }}</div>
-              <div class="best">{{ bestText(state.result.bib) }}</div>
+              <div class="best">{{ bestText(state.result.bib, state.result.duel) }}</div>
             </template>
             <div v-else class="status-text muted">{{ $t('live.waiting') }}</div>
           </template>
         </article>
       </section>
 
-      <section class="ranking" :aria-label="$t('live.provisionalRanking')">
+      <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
+        <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
+        <FinalsBracket v-else :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" />
+        <p class="muted provisional">{{ $t('live.provisionalNote') }}</p>
+      </section>
+      <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">
         <h2>{{ $t('live.provisionalRanking') }}</h2>
         <p v-if="board.length === 0" class="muted">{{ $t('live.noResult') }}</p>
         <table v-else>

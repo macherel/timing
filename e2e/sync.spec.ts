@@ -131,3 +131,40 @@ test('shares the sponsor images, their renaming and their deletion', async ({ pa
   expect(readFile('CFM26/100m/sponsors/town.svg', a.dir)).toBeNull();
   await expect(page.getByTestId('sponsors-bottom').getByRole('img', { name: 'big bank' })).toBeVisible();
 });
+
+test('blocks the start of a finalist until their opponent is ready on the other computer', async ({ request }) => {
+  const files = {
+    'CFM26/200m/all.csv': 'bib;name\n1;Rider 1\n2;Rider 2\n',
+    'CFM26/200m/CFM26-200m-results.csv': 'bib;name;start;finish;status\n1;Rider 1;2026-11-05T10:00:00Z;2026-11-05T10:00:11Z;OK\n2;Rider 2;2026-11-05T10:00:00Z;2026-11-05T10:00:12Z;OK\n',
+    'CFM26/Finals/config.yaml': 'format: finals\nfinalsSource: 200m\n',
+  };
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(a.dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(a.dir, file), content);
+  }
+  const finalsOn = async (computer: (typeof computers)[number]) => (await (await request.get(url(computer, '/api/competitions/CFM26/Finals/finals'))).json()).finals;
+  await expect.poll(async () => (await finalsOn(b))?.finalists.length ?? 0, { timeout: 20_000 }).toBe(2);
+
+  const line = '/api/lines/Line%201';
+  const runOn = async (computer: (typeof computers)[number]) =>
+    (await (await request.get(url(computer, '/api/lines'))).json()).lines.find((other: { line: string }) => other.line === 'Line 1').run;
+  const ready = async (computer: (typeof computers)[number], bib: string) =>
+    expect((await request.post(url(computer, `${line}/ready`), { data: { competition: 'CFM26', event: 'Finals', bib } })).ok()).toBe(true);
+  await ready(a, '1');
+  await cross(request, 'start', url(a, ''));
+  expect(await runOn(a)).toMatchObject({ status: 'ready', waitingFor: { bib: '2', name: 'Rider 2' } });
+
+  await ready(b, '2');
+  await expect.poll(async () => (await runOn(a)).waitingFor).toBeUndefined();
+  await expect.poll(async () => (await runOn(b)).waitingFor).toBeUndefined();
+  // One is over before the other starts
+  await cross(request, 'start', url(a, ''));
+  await cross(request, 'finish', url(a, ''));
+  await expect.poll(async () => (await finalsOn(b)).rounds[0].duels[0].sides[0].results.length, { timeout: 15_000 }).toBe(1);
+  expect((await runOn(b)).waitingFor).toBeUndefined();
+  await cross(request, 'start', url(b, ''));
+  expect((await runOn(b)).status).toBe('running');
+  await cross(request, 'finish', url(b, ''));
+  // Both computers know who won
+  for (const computer of computers) await expect.poll(async () => (await finalsOn(computer)).rounds[0].duels[0].sides.every((side: { results: unknown[] }) => side.results.length > 0), { timeout: 15_000 }).toBe(true);
+});

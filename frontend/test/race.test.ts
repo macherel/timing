@@ -363,4 +363,10 @@ describe('takenParticipants', () => {
     });
     expect(taken.size).toBe(0);
   });
+
+  it('leaves out the participant it just let go, still in the last update', () => {
+    const instances = [instance('Here', true, [], [view('Line 1', '1'), view('Line 2', '2')])];
+    const taken = takenParticipants(instances, 'C', 'E', { line: 'Line 1', bib: null, previous: '1' });
+    expect([...taken.keys()]).toEqual(['2']);
+  });
 });

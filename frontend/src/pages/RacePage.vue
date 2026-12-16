@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave } from 'vue-router';
 import type {
+  DuelSide,
   EventSettings,
   LineRun,
   LinesResponse,
@@ -22,6 +23,9 @@ import { countsAsAttempt, eliminatedAt, recentRunsOf, sameRun } from '../race/re
 import { claimManualLine, manualLine } from '../race/manualLine';
 import { takenParticipants, type TakenBy } from '../race/takenParticipants';
 import RunPanel from '../components/race/RunPanel.vue';
+import FinalsBracket from '../components/race/FinalsBracket.vue';
+import { useFinals } from '../composables/useFinals';
+import { awaitedOpponents, currentDuels, duelJustOver, duelSide, openDuels, roundLabel } from '../race/finals';
 import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
 import { isModifierKey, keyLabel } from '../race/keys';
@@ -133,7 +137,7 @@ const startBlocked = computed(() => (line.value ? notReadyReason(line.value) : n
 // A chosen line removed from config.yaml is let go, back to the choice of a line: the page never moves to another line
 // by itself
 watch([line, linesLoaded], ([current, loaded]) => {
-  if (!current && loaded && selectedLine.value && !manual.value) selectLine('');
+  if (!current && loaded && selectedLine.value && !manual.value) leaveLine();
 });
 const run = computed<RunState>(() => line.value?.run ?? { status: 'idle' });
 const results = ref<RunResult[]>([]);
@@ -183,6 +187,9 @@ async function loadLive(): Promise<void> {
     // Only used to tell the participants taken elsewhere: the next update brings them
   }
 }
+// The participant selected here before: the live updates say they still are, until they follow
+const previousBib = ref<string | null>(null);
+watch(selected, (_, before) => before && (previousBib.value = before.bib), { flush: 'sync' });
 // The participants of the event already selected on another race page, or ready or running on another line, here or
 // on a synced computer: they cannot be selected here, a participant runs on one line at a time
 const takenBibs = computed<Map<string, TakenBy>>(() =>
@@ -190,6 +197,7 @@ const takenBibs = computed<Map<string, TakenBy>>(() =>
     ? takenParticipants(instances.value, competitionName.value, event.value, {
         line: line.value?.line ?? null,
         bib: selected.value?.bib ?? null,
+        previous: previousBib.value,
       })
     : new Map(),
 );
@@ -211,15 +219,62 @@ const selectedTaken = computed(() => {
 });
 // Quick selection from the last runs: a participant of the participant files, while no run is in progress
 const participantBibs = computed(() => new Set(participants.value.map((p) => p.bib)));
-function selectByBib(bib: string): void {
+function selectByBib(bib: string, duel?: string): void {
   if (locked.value || takenBibs.value.has(bib)) return;
   selected.value = participants.value.find((p) => p.bib === bib) ?? selected.value;
+  chosenDuel.value = duel ?? null;
 }
+// In a round robin, the duel chosen for the participant selected, null until the operator chooses one
+const chosenDuel = ref<string | null>(null);
+watch(selected, () => (chosenDuel.value = null), { flush: 'sync' });
+// Finals: their duels, null for an event won by its ranking. Only the finalists of the current round can be chosen (those
+// who have no run left in it are shown as done); the others can be opened from the last runs or the bracket, to change
+// their results
+const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
+watch(finals, (current, previous) => {
+  if (!current) return;
+  participants.value = current.finalists.map(({ bib, name, category }) => ({ bib, name, category }));
+  // A duel over frees the line for the next one. A participant opened later, to change their results, stays
+  if (previous && selected.value && !locked.value && duelJustOver(previous, current, selected.value.bib)) selected.value = null;
+});
+const roundBibs = computed(() => new Set(finals.value ? currentDuels(finals.value).flatMap((duel) => duel.sides.map((side) => side.bib)) : []));
+const selectable = computed(() => (finals.value ? participants.value.filter((p) => roundBibs.value.has(p.bib)) : participants.value));
+// The duels the participant selected can run now: two at first in a round robin, to choose from
+const selectedDuels = computed(() => (finals.value && selected.value ? openDuels(finals.value, selected.value.bib) : []));
+// Not asked when the start waits for the opponent: the first of them to be ready makes the duel, whoever was chosen
+const choosesOpponent = computed(() => selectedDuels.value.length > 1 && !(settings.value.waitForOpponent && measure.value === 'time'));
+// Their duel: that of the run on the line, else the one chosen, else the likely one
+const selectedDuel = computed(() => {
+  if (!finals.value || !selected.value) return null;
+  const current = run.value;
+  const wanted = current.status !== 'idle' && current.participant.bib === selected.value.bib ? current.duel : chosenDuel.value;
+  return selectedDuels.value.find(({ duel }) => duel.id === wanted) ?? duelSide(finals.value, selected.value.bib, new Set(takenBibs.value.keys()));
+});
+// The opponents of the finalists taken on the other lines, highlighted to be chosen here, with who they meet. Also while
+// another participant is selected here, e.g. the one of another duel. Not once one of
+// these opponents is selected here, nor during a run
+const awaitedSides = computed(() => {
+  const opponents = finals.value && !locked.value ? awaitedOpponents(finals.value, takenBibs.value.keys()) : new Map<string, DuelSide>();
+  return selected.value && opponents.has(selected.value.bib) ? new Map<string, DuelSide>() : opponents;
+});
+const awaited = computed(() => new Map([...awaitedSides.value].map(([bib, { bib: of, name }]) => [bib, t('finals.opponentOf', { bib: of, name })])));
+const finalsBlocked = computed(() => {
+  const participant = selected.value;
+  if (!finals.value || !participant || selectedDuel.value?.side.canRun) return null;
+  return t('finals.noRun', { bib: participant.bib, name: participant.name });
+});
+// The attempts of the participant selected: those of their duel, or those they used when they have no run left
+const selectedAttempts = computed(() => {
+  if (!finals.value) return settings.value.attempts;
+  if (selectedDuel.value?.side.canRun) return selectedDuel.value.side.allowed;
+  return participantResults.value.filter(countsAsAttempt).length || null;
+});
 // Bibs of the participants who used all their attempts, or all those allowed at one distance (eliminated)
 const attemptsPerDistance = computed(() => (isDistance.value ? (settings.value.attemptsPerDistance ?? null) : null));
 const finishedBibs = computed(() => {
   const limit = settings.value.attempts;
   const finished = new Set<string>();
+  if (finals.value) return new Set(selectable.value.filter((p) => openDuels(finals.value!, p.bib).length === 0).map((p) => p.bib));
   if (limit === null && attemptsPerDistance.value === null) return finished;
   const byBib = new Map<string, RunResult[]>();
   for (const result of results.value) byBib.set(result.bib, [...(byBib.get(result.bib) ?? []), result]);
@@ -229,8 +284,11 @@ const finishedBibs = computed(() => {
   }
   return finished;
 });
-const remainingCount = computed(() => participants.value.filter((p) => !finishedBibs.value.has(p.bib)).length);
-const participantResults = computed(() => results.value.filter((result) => result.bib === selected.value?.bib));
+const remainingCount = computed(() => selectable.value.filter((p) => !finishedBibs.value.has(p.bib)).length);
+// In finals, those of the duel of the current round, or all of them when the participant is not in it
+const participantResults = computed(() =>
+  results.value.filter((result) => result.bib === selected.value?.bib && (!selectedDuel.value || result.duel === selectedDuel.value.duel.id)),
+);
 // How many last runs are shown: as many as the event settings say, unless changed for now from the title of the
 // list (until the page is reloaded, or the settings change)
 const recentCountOverride = ref<number | null>(null);
@@ -322,6 +380,15 @@ function setRun(name: string, next: RunState): void {
   }
 }
 
+/**
+ * Back to the choice of a line. The participant selected belongs to the line left: the next line chosen would otherwise
+ * show them too, here and on the live page. One ready or running is found again with their line (see showRun).
+ */
+function leaveLine(): void {
+  selectLine('');
+  selected.value = null;
+}
+
 async function chooseLine(name: string): Promise<void> {
   selectLine(name);
   lastResult.value = null;
@@ -332,7 +399,9 @@ async function chooseLine(name: string): Promise<void> {
 }
 
 function onMessage(message: ServerMessage): void {
+  onFinalsMessage(message);
   if (message.type === 'RUN_UPDATE') {
+    if (message.line === line.value?.line) runReports++;
     setRun(message.line, message.run);
   } else if (message.type === 'LIVE_UPDATE') {
     instances.value = message.instances;
@@ -401,23 +470,29 @@ const { send } = useRaceSocket({
   onConnect: () => {
     loadLines();
     loadLive();
+    loadFinals();
     sendViewing();
   },
 });
 watch([competitionName, event, eventExists, selected, () => line.value?.line], sendViewing);
 
+// How many times the server reported the run of the line of this page: an answer older than its last report is not shown
+let runReports = 0;
+
 async function postRun(action: 'ready' | 'validate' | 'cancel' | 'invalidate' | 'disqualify', distance?: number, unlock = false): Promise<void> {
   const name = line.value?.line;
   if (!name) return;
   busy.value = true;
+  const reports = runReports;
   try {
-    const body = action === 'ready' ? { competition: competitionName.value, event: event.value, bib: selected.value?.bib, distance, unlock } : {};
+    const body = action === 'ready' ? { competition: competitionName.value, event: event.value, bib: selected.value?.bib, distance, unlock, duel: selectedDuel.value?.side.canRun ? selectedDuel.value.duel.id : undefined } : {};
     const next = await getJson<RunState>(`/api/lines/${encodeURIComponent(name)}/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    setRun(name, next);
+    // The reports come in order, the answer may come after a newer one (in finals, the opponent got ready meanwhile)
+    if (runReports === reports) setRun(name, next);
     if (action === 'ready') lastResult.value = null;
     loadError.value = null;
   } catch (e) {
@@ -569,7 +644,7 @@ onMounted(reload);
     <div v-if="focusAlerting" class="focus-alert" :class="{ flashing: focusFlashing }" role="alert" data-testid="focus-alert">
       <p>{{ $t('race.focusLost') }}</p>
     </div>
-    <p v-if="loadError || competitionsError" class="alert error">{{ loadError ?? competitionsError }}</p>
+    <p v-if="loadError || competitionsError || finalsError" class="alert error">{{ loadError ?? competitionsError ?? finalsError }}</p>
     <p v-if="pageLockNotice && locked" class="alert warn" data-testid="page-locked">{{ $t('race.pageLocked') }}</p>
 
     <i18n-t v-if="linesLoaded && settingsKnown && !manual && gateLines.length === 0" keypath="race.noLine" tag="p" class="alert warn">
@@ -600,7 +675,7 @@ onMounted(reload);
       </div>
     </section>
     <div v-else-if="line" class="line-bar">
-    <button v-if="!manual" type="button" class="secondary icon back" :title="$t('race.backToLines')" :aria-label="$t('race.backToLines')" @click="selectLine('')">
+    <button v-if="!manual" type="button" class="secondary icon back" :title="$t('race.backToLines')" :aria-label="$t('race.backToLines')" @click="leaveLine">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
     <p class="line-name" data-testid="current-line">
@@ -616,27 +691,47 @@ onMounted(reload);
       <RouterLink to="/" class="button">{{ $t('common.choose') }}</RouterLink>
     </div>
 
+    <p v-if="finals?.problem" class="alert warn" data-testid="finals-problem">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
+    <section v-else-if="finals" class="card" data-testid="finals">
+      <h3 v-if="finals.current !== null">{{ finals.roundRobin ? $t('finals.roundRobin') : $t('finals.current', { round: roundLabel(finals.rounds[finals.current], finals.current, t) }) }}</h3>
+      <p v-else>{{ $t('finals.over') }}</p>
+      <FinalsBracket v-if="finals.current !== null" :finals="finals" :measure="measure" :precision="settings.precision" current-only :highlighted="awaitedSides" :selectable="!locked" @select="selectByBib" />
+      <details>
+        <summary>{{ $t('finals.bracket') }}</summary>
+        <FinalsBracket :finals="finals" :measure="measure" :precision="settings.precision" :highlighted="awaitedSides" :selectable="!locked" @select="selectByBib" />
+      </details>
+    </section>
+
     <section v-if="eventExists" class="card">
       <div class="field participant">
         <span>
           {{ $t('race.participant') }}
           <span v-if="!loadingParticipants" class="muted">
-            <template v-if="settings.attempts !== null">{{ $t('race.remaining', { remaining: remainingCount, total: participants.length }) }}</template>
+            <template v-if="finals || settings.attempts !== null">{{ $t('race.remaining', { remaining: remainingCount, total: selectable.length }) }}</template>
             <template v-else>{{ $t('race.count', { total: participants.length }) }}</template>
           </span>
         </span>
         <ParticipantPicker
           ref="picker"
           v-model="selected"
-          :participants="participants"
+          :participants="selectable"
           :finished="finishedBibs"
           :taken="takenLabels"
+          :awaited="awaited"
           :disabled="locked"
         />
       </div>
     </section>
 
     <p v-if="eventExists && !locked && selectedTaken" class="alert warn" data-testid="participant-taken">{{ selectedTaken }}</p>
+    <p v-if="!locked && finalsBlocked" class="alert hint" data-testid="finals-no-run">{{ finalsBlocked }}</p>
+    <fieldset v-if="!locked && choosesOpponent" class="opponents" data-testid="opponents">
+      <legend>{{ $t('finals.opponent') }}</legend>
+      <label v-for="{ duel, opponent } in selectedDuels" :key="duel.id" :class="{ checked: selectedDuel?.duel.id === duel.id }">
+        <input type="radio" name="opponent" :checked="selectedDuel?.duel.id === duel.id" @change="chosenDuel = duel.id" />
+        {{ opponent.bib }} {{ opponent.name }}
+      </label>
+    </fieldset>
     <p v-if="eventExists && forcedOpen" class="alert hint">
       {{ $t('race.forcedOpen', { competition: competitionName, event, reason: outsidePeriod }) }}
     </p>
@@ -646,7 +741,7 @@ onMounted(reload);
     </p>
 
     <i18n-t
-      v-if="eventExists && !loadingParticipants && participants.length === 0"
+      v-if="eventExists && !finals && settings.format !== 'finals' && !loadingParticipants && participants.length === 0"
       keypath="race.noParticipant"
       tag="p"
       class="alert warn"
@@ -667,14 +762,14 @@ onMounted(reload);
       :closed="closedReason"
       :line="line?.line ?? null"
       :key-label="triggerKeyLabel"
-      :start-blocked="startBlocked ?? selectedTaken"
-      :attempts="settings.attempts"
+      :start-blocked="startBlocked ?? selectedTaken ?? finalsBlocked"
+      :attempts="selectedAttempts"
       :best="settings.best"
       :precision="settings.precision"
       :measure="measure"
-      :attempts-per-distance="attemptsPerDistance"
+      :attempts-per-distance="finals && (!selectedDuel?.side.canRun || selectedDuel.duel.tieBreak) ? null : attemptsPerDistance"
       :min-distance="settings.minDistance ?? null"
-      :allow-distance-change="settings.allowDistanceChange ?? false"
+      :allow-distance-change="selectedDuel?.duel.tieBreak || (settings.allowDistanceChange ?? false)"
       v-if="selected"
       :participant="selected"
       :run="run"
@@ -709,6 +804,34 @@ onMounted(reload);
 </template>
 
 <style scoped>
+.opponents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: none;
+}
+.opponents legend {
+  margin-bottom: 4px;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+.opponents label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.opponents label.checked {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 600;
+}
 /* Over the whole page while it lost the focus during a run, letting the clicks through to take the focus back */
 .focus-alert {
   position: fixed;
