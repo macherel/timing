@@ -25,7 +25,7 @@ const blank = (count: number) => {
 
 /** The PDF, written to the folder FINALS_PDF_DIR when it is set, to look at it. */
 async function pdf(name: string, finals: Finals, title: string) {
-  const doc = await finalsPdf(finals, { title, measure: 'time', precision: 'hundredth', locale: name.startsWith('fr') ? 'fr' : 'en', t });
+  const doc = await finalsPdf(finals, { title, competition: 'CFM26', measure: 'time', precision: 'hundredth', locale: name.startsWith('fr') ? 'fr' : 'en', t });
   if (process.env.FINALS_PDF_DIR) writeFileSync(`${process.env.FINALS_PDF_DIR}/${name}.pdf`, Buffer.from(doc.output('arraybuffer')));
   return { doc, text: doc.output() };
 }
@@ -50,11 +50,13 @@ describe('finalsPdf', () => {
         ]),
         round(2, [duel('small', side('Pierlou', '143', 12890), side('Felix', '123', 10520), '123')], 'smallFinal'),
         round(2, [duel('final', side('Tom', '64', 15680), side('Corentin', '124', 14580), '124')]),
-      ]),
+      ], {
+        ranking: [['124', 'Corentin'], ['64', 'Tom'], ['123', 'Felix'], ['143', 'Pierlou']].map(([bib, name], index) => ({ bib, name, rank: index + 1 })),
+      }),
       'Phase finale Espoir H',
     );
     expect(doc.getNumberOfPages()).toBe(1);
-    for (const shown of ['PHASE FINALE ESPOIR H', 'QUARTS DE FINALE', 'DEMI-FINALES', 'FINALE', 'PETITE FINALE', 'Corentin 124', '14,58', '10,52']) {
+    for (const shown of ['CFM26', 'Phase finale Espoir H', 'QUARTS DE FINALE', 'DEMI-FINALES', 'FINALE', 'PETITE FINALE', 'CLASSEMENT', 'Corentin', '124', '14,58', '10,52']) {
       expect(text).toContain(`(${shown}) Tj`);
     }
   });
@@ -73,7 +75,7 @@ describe('finalsPdf', () => {
       'A very long name of an event that would not fit on the width of the page at this size',
     );
     for (const shown of ['Exempt', '1:02.34 / 1:01.00', 'Failed', 'SMALL FINAL']) expect(text).toContain(`(${shown}) Tj`);
-    expect(text).toContain('Lukasz Dvor\xe1k 3');
+    expect(text).toContain('(Lukasz Dvor\xe1k) Tj');
     expect(text).not.toContain('To be decided');
   });
 
@@ -104,7 +106,7 @@ describe('finalsPdf', () => {
       ),
       'Finals',
     );
-    for (const shown of ['DUEL 1 OF 3', 'PLACES', 'Cleo 3', '12.75']) expect(text).toContain(`(${shown}) Tj`);
+    for (const shown of ['DUEL 1 OF 3', 'PLACES', 'Cleo', '12.75']) expect(text).toContain(`(${shown}) Tj`);
   });
 });
 

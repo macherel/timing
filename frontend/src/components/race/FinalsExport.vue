@@ -21,6 +21,7 @@ async function download(): Promise<void> {
     const { settings }: ParticipantsResponse = await response.json();
     const doc = await finalsPdf(props.finals, {
       title: settings.displayName || props.event,
+      competition: props.competition,
       measure: settings.measure,
       precision: settings.precision,
       locale: locale.value,
