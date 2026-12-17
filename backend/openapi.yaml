@@ -596,6 +596,112 @@ paths:
               schema: { $ref: '#/components/schemas/FinalsResponse' }
         '404': { $ref: '#/components/responses/UnknownEvent' }
 
+  /competitions/{competition}/{event}/portraits:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    get:
+      tags: [Competitions]
+      summary: The portraits of the participants of an event
+      description: |
+        The bib of each participant who has a portrait (in the portraits folder of the event), with the URL of the
+        image, which changes with it. The live page of finals shows them when a duel starts and when it is won.
+      operationId: listPortraits
+      responses:
+        '200':
+          description: The portraits, sorted by bib
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [portraits]
+                properties:
+                  portraits:
+                    type: array
+                    items:
+                      type: object
+                      required: [bib, url]
+                      properties:
+                        bib: { type: string }
+                        url: { type: string, examples: ['/api/competitions/CFM26/Finals/portraits/12?v=1765900000000'] }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+
+  /competitions/{competition}/{event}/portraits/{bib}:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+      - name: bib
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Competitions]
+      summary: The portrait of a participant
+      operationId: getPortrait
+      responses:
+        '200':
+          description: The image
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+        '404':
+          description: Unknown competition or event, or no portrait for this bib
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    put:
+      tags: [Competitions]
+      summary: Sets the portrait of a participant
+      description: |
+        The raw bytes of a JPEG, PNG or WebP image (at most 5 MB), saved as portraits/<bib>.<extension> in the event
+        folder, in place of the one the participant had. The other computers get it by the sync, and pages get a
+        `PORTRAITS_UPDATE` message.
+      operationId: setPortrait
+      requestBody:
+        required: true
+        content:
+          image/jpeg: {}
+          image/png: {}
+          image/webp: {}
+      responses:
+        '200':
+          description: The portrait replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Portrait' }
+        '201':
+          description: The portrait added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Portrait' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+        '413':
+          description: The image is larger than 5 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422':
+          description: Not a JPEG, PNG or WebP image, or a bib that cannot be the name of a file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    delete:
+      tags: [Competitions]
+      summary: Removes the portrait of a participant
+      description: |
+        Listed as removed in portraits.yaml, so the sync removes it on the other computers too. Pages get a
+        `PORTRAITS_UPDATE` message.
+      operationId: deletePortrait
+      responses:
+        '204':
+          description: The portrait removed
+        '404':
+          description: Unknown competition or event, or no portrait for this bib
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
   /competitions/{competition}/{event}/finals/restart:
     parameters:
       - $ref: '#/components/parameters/Competition'
@@ -2122,6 +2228,23 @@ components:
               ok: { type: boolean, const: true }
 
   schemas:
+    FinalsFilter:
+      type: object
+      description: |
+        The participants of the source of finals whose category (column `category`), or the cell of another column of
+        their file (by its title), contains, starts with, ends with or is the value, case sensitive, spaces around
+        ignored
+      required: [column, match, value]
+      properties:
+        column: { type: string, minLength: 1, examples: [category, Club] }
+        match: { type: string, enum: [contains, startsWith, endsWith, equals] }
+        value: { type: string, minLength: 1, examples: [F] }
+    Portrait:
+      type: object
+      required: [bib, url]
+      properties:
+        bib: { type: string }
+        url: { type: string, description: 'The URL of the image, which changes with it' }
     WorkDirStatus:
       type: object
       required: [workDir, source, savedNotFound, settingsPath, hasConfig]
@@ -2395,13 +2518,15 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition, and its display name
-      required: [measure, format, finalists, smallFinal, waitForOpponent, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalists, smallFinal, waitForOpponent, livePortraits, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         format: { $ref: '#/components/schemas/EventSettings/properties/format' }
         finalists: { $ref: '#/components/schemas/EventSettings/properties/finalists' }
         smallFinal: { $ref: '#/components/schemas/EventSettings/properties/smallFinal' }
         waitForOpponent: { $ref: '#/components/schemas/EventSettings/properties/waitForOpponent' }
+        livePortraits: { $ref: '#/components/schemas/EventSettings/properties/livePortraits' }
+        announcements: { $ref: '#/components/schemas/EventSettings/properties/announcements' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
         attemptsPerDistance: { $ref: '#/components/schemas/EventSettings/properties/attemptsPerDistance' }
         minDistance: { $ref: '#/components/schemas/EventSettings/properties/minDistance' }
@@ -2438,7 +2563,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, format, finalsSource, finalists, finalsExcluded, smallFinal, waitForOpponent, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, smallFinal, waitForOpponent, livePortraits, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         format:
@@ -2457,8 +2582,15 @@ components:
           items: { type: string }
           description: |
             Bibs set aside: the next participants of the ranking take their places; once the finals started, they forfeit
+        finalsFilter:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/FinalsFilter'
+          description: Which participants of the source can be finalists, null for all of them
         smallFinal: { type: boolean, description: 'Whether the losers of the semifinals meet, before the final' }
         waitForOpponent: { type: boolean, description: 'In finals that measure a time, whether a finalist can only start once their opponent is ready too' }
+        livePortraits: { type: boolean, description: 'In finals, whether the live page shows the portraits of the finalists, in the bracket and on the lines' }
+        announcements: { type: boolean, description: 'In finals, whether the live page announces each duel and its winner on the whole screen' }
         attempts:
           type: [integer, 'null']
           minimum: 1
@@ -2672,8 +2804,14 @@ components:
         finalsSource: { type: [string, 'null'] }
         finalists: { type: integer, minimum: 2, maximum: 64, description: 8 by default }
         finalsExcluded: { type: array, items: { type: string } }
+        finalsFilter:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/FinalsFilter'
         smallFinal: { type: boolean }
         waitForOpponent: { type: boolean, description: true by default }
+        livePortraits: { type: boolean, description: true by default }
+        announcements: { type: boolean, description: true by default }
         attempts: { type: [integer, 'null'], minimum: 1 }
         attemptsPerDistance: { type: [integer, 'null'], minimum: 1 }
         minDistance: { type: [integer, 'null'], minimum: 1, maximum: 99999 }
@@ -2736,14 +2874,14 @@ components:
           enum: [noSource, unknownSource, sourceIsFinals, notEnough, null]
           description: Why there is no duel (notEnough, fewer than two finalists). null when there are
         started: { type: boolean, description: They have a run; the finalists no longer follow the ranking of the source }
-        roundRobin: { type: boolean, description: Three finalists, who all meet }
+        roundRobin: { type: boolean, description: 'Three finalists, who all meet' }
         finalists:
           type: array
           items:
             type: object
             required: [seed, bib, name, category, forfeit]
             properties:
-              seed: { type: integer, description: Their place among the finalists, from the ranking of the source }
+              seed: { type: integer, description: 'Their place among the finalists, from the ranking of the source' }
               bib: { type: string }
               name: { type: string }
               category: { type: string }

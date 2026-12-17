@@ -6,7 +6,7 @@ export type SettingsSection = 'basic' | 'advanced' | 'lock' | 'export';
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { EventSettings, EventType, EventTypeSettings, CompetitionsResponse, UdaColumn } from '../../types';
+import type { EventSettings, EventType, EventTypeSettings, CompetitionsResponse, UdaColumn, FinalsFilter } from '../../types';
 import { fromLocalInput, toLocalInput } from '../../race/dateTime';
 import { DECIMALS, formatDuration } from '../../format';
 import { canTrigger, keyLabel } from '../../race/keys';
@@ -112,9 +112,14 @@ const measureInput = ref<NonNullable<EventSettings['measure']>>('time');
 const formatInput = ref<NonNullable<EventSettings['format']>>('ranking');
 const finalsSourceInput = ref('');
 const finalistsInput = ref<string | number>(8);
+// The filter of the finalists, none while its column or value is empty
+const finalsFilterInput = ref<FinalsFilter>({ column: '', match: 'endsWith', value: '' });
+const finalsFilterOf = ({ column, match, value }: FinalsFilter): FinalsFilter | null => (column && value.trim() ? { column, match, value: value.trim() } : null);
 const finalsExcludedInput = ref<string[]>([]);
 const smallFinalInput = ref(false);
 const waitForOpponentInput = ref(true);
+const livePortraitsInput = ref(true);
+const announcementsInput = ref(true);
 // For a distance, the attempts at one same distance as typed, empty for unlimited
 const attemptsPerDistanceInput = ref<string | number>('');
 // For a distance, the minimum distance in centimetres as typed, empty for none
@@ -271,8 +276,11 @@ const fields = () =>
     finalsSourceInput.value,
     String(finalistsInput.value ?? '').trim(),
     [...finalsExcludedInput.value].sort(),
+    finalsFilterOf(finalsFilterInput.value),
     smallFinalInput.value,
     waitForOpponentInput.value,
+    livePortraitsInput.value,
+    announcementsInput.value,
     String(attemptsInput.value ?? '').trim(),
     String(attemptsPerDistanceInput.value ?? '').trim(),
     String(minDistanceInput.value ?? '').trim(),
@@ -369,8 +377,11 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   // Missing from a server of an older version: a ranking
   formatInput.value = settings.format ?? 'ranking';
   finalistsInput.value = settings.finalists ?? 8;
+  finalsFilterInput.value = settings.finalsFilter ? { ...settings.finalsFilter } : { column: '', match: 'endsWith', value: '' };
   smallFinalInput.value = settings.smallFinal ?? false;
   waitForOpponentInput.value = settings.waitForOpponent ?? true;
+  livePortraitsInput.value = settings.livePortraits ?? true;
+  announcementsInput.value = settings.announcements ?? true;
   attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
   attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
   minDistanceInput.value = settings.minDistance == null ? '' : String(settings.minDistance);
@@ -533,8 +544,11 @@ async function save(): Promise<void> {
           measure: measureInput.value,
           format: formatInput.value,
           finalists: Number(String(finalistsInput.value ?? '').trim() || 8),
+          finalsFilter: finalsFilterOf(finalsFilterInput.value),
           smallFinal: smallFinalInput.value,
           waitForOpponent: waitForOpponentInput.value,
+          livePortraits: livePortraitsInput.value,
+          announcements: announcementsInput.value,
           ...(props.forType ? {} : { finalsSource: finalsSourceInput.value || null, finalsExcluded: finalsExcludedInput.value }),
           attempts,
           attemptsPerDistance,
@@ -614,8 +628,11 @@ async function save(): Promise<void> {
           v-model:source="finalsSourceInput"
           v-model:finalists="finalistsInput"
           v-model:excluded="finalsExcludedInput"
+          v-model:filter="finalsFilterInput"
           v-model:small-final="smallFinalInput"
           v-model:wait-for-opponent="waitForOpponentInput"
+          v-model:live-portraits="livePortraitsInput"
+          v-model:announcements="announcementsInput"
           :measure="measureInput"
           :competition="forType ? null : (competition ?? null)"
           :event="event ?? null"

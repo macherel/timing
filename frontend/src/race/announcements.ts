@@ -1,0 +1,38 @@
+import type { Duel, DuelSide, Finals } from '../types';
+import { currentDuels } from './finals';
+
+/** How long each announcement lasts, its fade out included: the race pages wait for the end of that of a duel. */
+export const VERSUS_MS = 6500;
+export const WINNER_MS = 7500;
+
+/**
+ * What the live page of finals announces on the whole screen: a duel about to be run, once both finalists are on the
+ * lines, and its winner, once it is decided.
+ */
+export type Announcement =
+  | { kind: 'versus'; key: string; duel: Duel; sides: [DuelSide, DuelSide] }
+  | { kind: 'winner'; key: string; duel: Duel; winner: DuelSide; loser: DuelSide };
+
+/**
+ * The duels formed: their two finalists are on lines (`onLines`, their bibs: selected on a race page, ready or running)
+ * and have a run left. A duel is announced each time it is formed, e.g. again after one of them was let go and
+ * selected again, or for a run that decides a tie (they had no run left before).
+ */
+export function duelsOnLines(finals: Finals, onLines: ReadonlySet<string>): Announcement[] {
+  return currentDuels(finals)
+    .filter((duel) => !duel.decided && duel.sides.every((side) => side.canRun && onLines.has(side.bib!)))
+    .map((duel) => ({ kind: 'versus', key: `versus\n${duel.id}`, duel, sides: duel.sides }));
+}
+
+/** The duels decided in `after` that were not in `before`, with their winner. */
+export function duelsJustWon(before: Finals, after: Finals): Announcement[] {
+  const undecided = new Set(before.rounds.flatMap((round) => round.duels.filter((duel) => !duel.decided).map((duel) => duel.id)));
+  return after.rounds.flatMap((round) =>
+    round.duels.flatMap((duel): Announcement[] => {
+      const winner = duel.sides.find((side) => side.bib !== null && side.bib === duel.winner);
+      const loser = duel.sides.find((side) => side !== winner);
+      if (!duel.decided || !undecided.has(duel.id) || !winner || !loser) return [];
+      return [{ kind: 'winner', key: `winner\n${duel.id}\n${winner.bib}`, duel, winner, loser }];
+    }),
+  );
+}

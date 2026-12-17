@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { awaitedOpponents, duelJustOver, duelSide, openDuels } from '../src/race/finals';
+import { duelsJustWon, duelsOnLines } from '../src/race/announcements';
+import { genericFeatures, genericPortrait, genericPortraitSvg } from '../src/race/genericPortrait';
 import type { Duel, DuelSide, Finals } from '../src/types';
 
 const side = (bib: string, canRun: boolean): DuelSide => ({ kind: 'finalist', seed: 1, bib, name: `P${bib}`, forfeit: false, canRun, allowed: 1, results: [] });
@@ -37,5 +39,33 @@ describe('round robin', () => {
   it('sees any duel of a finalist get over', () => {
     expect(duelJustOver(robin([], [], ['2']), robin([], [], ['1', '2']), '1')).toBe(true);
     expect(duelJustOver(robin([], [], ['2']), robin([], [], ['1', '2']), '3')).toBe(false);
+  });
+});
+
+describe('announcements', () => {
+  it('finds a duel formed once its two finalists are on lines, while both have a run left', () => {
+    expect(duelsOnLines(robin(), new Set(['1']))).toEqual([]);
+    const [found] = duelsOnLines(robin(), new Set(['1', '3', '9']));
+    expect(found).toMatchObject({ kind: 'versus', key: 'versus\nround-robin-2', duel: { id: 'round-robin-2' } });
+    // One of them had their run: not formed (formed again for a run that decides a tie, both having one left)
+    expect(duelsOnLines(robin([], ['1']), new Set(['1', '3']))).toEqual([]);
+  });
+
+  it('announces the winner of a duel just decided', () => {
+    expect(duelsJustWon(robin(), robin([], [], ['1', '2']))).toMatchObject([{ kind: 'winner', winner: { bib: '1' }, loser: { bib: '2' } }]);
+    expect(duelsJustWon(robin([], [], ['1', '2']), robin([], [], ['1', '2']))).toEqual([]);
+  });
+
+  it('gives the same generic portrait to a bib, and different ones to different bibs', () => {
+    expect(genericPortrait('12')).toBe(genericPortrait('12'));
+    expect(genericPortrait('12')).toMatch(/^data:image\/svg\+xml/);
+    const looks = new Set(Array.from({ length: 30 }, (_, n) => JSON.stringify(genericFeatures(String(n + 1)))));
+    expect(looks.size).toBe(30);
+  });
+
+  it('writes the bib on the jersey of a generic portrait, escaped and narrowed when long', () => {
+    expect(genericPortraitSvg('7')).toContain('>7</text>');
+    expect(genericPortraitSvg('<A&B>')).toContain('&#60;A&#38;B&#62;');
+    expect(genericPortraitSvg('1234567890')).toMatch(/textLength="74"[^>]*>123456…<\/text>/);
   });
 });

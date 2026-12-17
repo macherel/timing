@@ -177,7 +177,7 @@ export interface SettingsUpdateMessage {
     event: string;
     settings: { measure: 'time' | 'distance'; attempts: number | null; attemptsPerDistance: number | null; minDistance: number | null; allowDistanceChange: boolean; start: string | null; end: string | null; access: 'auto' | 'open' | 'locked'; best: 'shortest' | 'longest';
         precision: 'second' | 'tenth' | 'hundredth' | 'thousandth'; rounding: 'truncate' | 'nearest' | 'up'; recentRuns: number; resultRows: number; rankingRows: number; highlightSeconds: number; highlightUntilNext: boolean; virtualRanking: boolean; liveColumns: { title: string; value: string }[] | null; resultsColumns: { title: string; value: string }[] | null; displayName: string;
-        format: 'ranking' | 'finals'; finalsSource: string | null; finalists: number; finalsExcluded: string[]; smallFinal: boolean; waitForOpponent: boolean;
+        format: 'ranking' | 'finals'; finalsSource: string | null; finalists: number; finalsExcluded: string[]; smallFinal: boolean; waitForOpponent: boolean; livePortraits: boolean; announcements: boolean;
         trigger: 'gates' | 'keyboard'; triggerKey: string; focusFlash: boolean; focusSound: boolean; udaHeader: boolean; udaColumns: { title: string; value: string }[] | null; udaSeparator: string; udaSort: string };
 }
 
@@ -191,6 +191,13 @@ export interface SyncUpdateMessage {
 /** Sent to every frontend client when sponsor images changed (from a page, or copied by the sync): the pages get them again. */
 export interface SponsorsUpdateMessage {
     type: 'SPONSORS_UPDATE';
+}
+
+/** Sent to every frontend client when the portraits of an event changed (from a page, or copied by the sync). */
+export interface PortraitsUpdateMessage {
+    type: 'PORTRAITS_UPDATE';
+    competition: string;
+    event: string;
 }
 
 /** Sent to every frontend client when a competition or event is created from a page. */
@@ -258,6 +265,7 @@ export type ServerMessage =
     | SyncUpdateMessage
     | CompetitionsUpdateMessage
     | SponsorsUpdateMessage
+    | PortraitsUpdateMessage
     | WorkDirChangedMessage
     | ShutdownMessage
     | RaceUpdateMessage

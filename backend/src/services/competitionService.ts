@@ -147,14 +147,21 @@ export interface EventSettings {
     // (see finals.ts). For finals: the event of the same competition whose ranking gives the finalists (null: not chosen
     // yet), how many of its first participants they are, the bibs set aside (the next ones take their places; once the
     // finals started, they forfeit), whether the losers of the semifinals meet in a small final, before the final, and
-    // whether a finalist can only start once their opponent is ready too (for a time: a distance has no start).
+    // whether a finalist can only start once their opponent is ready too (for a time: a distance has no start). On the
+    // live page: whether the bracket and the lines show the portraits of the finalists, and whether duels and their winners are
+    // announced on the whole screen.
     // The participants are then the finalists, and attempts are those of each duel (one when null)
     format: Format;
     finalsSource: string | null;
     finalists: number;
     finalsExcluded: string[];
+    // Only the participants of the source whose category (or another column of their file) matches can be finalists,
+    // e.g. { column: category, match: endsWith, value: F }. null: all of them
+    finalsFilter: FinalsFilter | null;
     smallFinal: boolean;
     waitForOpponent: boolean;
+    livePortraits: boolean;
+    announcements: boolean;
     attempts: number | null; // Runs allowed per participant (invalid runs do not count); the best result is among the first ones only. null: unlimited
     // For a distance: runs allowed at one same distance (invalid runs do not count). A participant who used them all at
     // a distance without validating it is eliminated: no more runs. null: unlimited. Ignored for a time
@@ -245,6 +252,43 @@ export const ACCESS_VALUES: Access[] = ['auto', 'open', 'locked'];
 export type Format = 'ranking' | 'finals';
 export const FORMAT_VALUES: Format[] = ['ranking', 'finals'];
 
+/**
+ * Which participants of the source can be finalists: those whose category, or the cell of another column of their file
+ * (by its title), contains, starts with, ends with or is the value, case sensitive (spaces around ignored).
+ */
+export interface FinalsFilter {
+    column: string;
+    match: FilterMatch;
+    value: string;
+}
+export const FILTER_MATCHES = ['contains', 'startsWith', 'endsWith', 'equals'] as const;
+export type FilterMatch = (typeof FILTER_MATCHES)[number];
+// The column of the category of the participants, which is not a column of their files
+export const CATEGORY_COLUMN = 'category';
+
+/** Why a filter of the finalists is not valid, or null (null: no filter). */
+export function finalsFilterProblem(value: unknown): string | null {
+    if (value === null) return null;
+    const filter = value as Partial<FinalsFilter> | undefined;
+    const valid =
+        !!filter &&
+        typeof filter === 'object' &&
+        typeof filter.column === 'string' &&
+        filter.column.trim() !== '' &&
+        (FILTER_MATCHES as readonly unknown[]).includes(filter.match) &&
+        typeof filter.value === 'string' &&
+        filter.value.trim() !== '';
+    return valid ? null : `finalsFilter must be null, or { column, match (${FILTER_MATCHES.join(', ')}), value }, column and value not empty`;
+}
+
+/** Whether a participant (their category and the cells of their file) passes a filter of the finalists. */
+export function passesFinalsFilter(filter: FinalsFilter | null, participant: { category: string; columns: Record<string, string> }): boolean {
+    if (!filter) return true;
+    const cell = (filter.column === CATEGORY_COLUMN ? participant.category : (participant.columns[filter.column] ?? '')).trim();
+    const value = filter.value.trim();
+    return { contains: cell.includes(value), startsWith: cell.startsWith(value), endsWith: cell.endsWith(value), equals: cell === value }[filter.match];
+}
+
 // How many finalists the finals can have
 export const MIN_FINALISTS = 2;
 export const MAX_FINALISTS = 64;
@@ -260,8 +304,11 @@ export const DEFAULT_SETTINGS: EventSettings = {
     finalsSource: null,
     finalists: 8,
     finalsExcluded: [],
+    finalsFilter: null,
     smallFinal: false,
     waitForOpponent: true,
+    livePortraits: true,
+    announcements: true,
     attempts: null,
     attemptsPerDistance: null,
     minDistance: null,
@@ -763,12 +810,23 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
             const bibs = Array.isArray(value) ? value.map((bib) => (typeof bib === 'number' ? String(bib) : bib)) : value;
             if (isBibList(bibs)) settings.finalsExcluded = bibs;
             else if (value !== null) problems.push(`${source}: finalsExcluded must be a list of bibs (nobody is set aside)`);
+        } else if (key === 'finalsFilter') {
+            // A value written by hand may be a number
+            const filter = value && typeof value === 'object' ? { ...value, value: String((value as FinalsFilter).value ?? '') } : value;
+            if (!finalsFilterProblem(filter)) settings.finalsFilter = filter as FinalsFilter | null;
+            else problems.push(`${source}: ${finalsFilterProblem(filter)} (all the participants can be finalists)`);
         } else if (key === 'smallFinal') {
             if (typeof value === 'boolean') settings.smallFinal = value;
             else if (value !== null) problems.push(`${source}: smallFinal must be true or false (there is no small final)`);
         } else if (key === 'waitForOpponent') {
             if (typeof value === 'boolean') settings.waitForOpponent = value;
             else if (value !== null) problems.push(`${source}: waitForOpponent must be true or false (a finalist waits for their opponent)`);
+        } else if (key === 'livePortraits') {
+            if (typeof value === 'boolean') settings.livePortraits = value;
+            else if (value !== null) problems.push(`${source}: livePortraits must be true or false (the live page shows the portraits)`);
+        } else if (key === 'announcements') {
+            if (typeof value === 'boolean') settings.announcements = value;
+            else if (value !== null) problems.push(`${source}: announcements must be true or false (duels are announced)`);
         } else if (key === 'attempts') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.attempts = value as number;
             else if (value !== null) problems.push(`${source}: attempts must be a whole number from 1 (attempts are unlimited)`);
@@ -940,8 +998,11 @@ export function validateEventSettings(settings: any): string[] {
         finalsSource = null,
         finalists = DEFAULT_SETTINGS.finalists,
         finalsExcluded = DEFAULT_SETTINGS.finalsExcluded,
+        finalsFilter = null,
         smallFinal = DEFAULT_SETTINGS.smallFinal,
         waitForOpponent = DEFAULT_SETTINGS.waitForOpponent,
+        livePortraits = DEFAULT_SETTINGS.livePortraits,
+        announcements = DEFAULT_SETTINGS.announcements,
         attempts = null,
         attemptsPerDistance = null,
         minDistance = null,
@@ -976,8 +1037,11 @@ export function validateEventSettings(settings: any): string[] {
     if (finalsSource !== null && (typeof finalsSource !== 'string' || finalsSource === '')) problems.push('finalsSource must be the name of an event, or null');
     if (!isFinalistCount(finalists)) problems.push(`finalists must be a whole number from ${MIN_FINALISTS} to ${MAX_FINALISTS}`);
     if (!isBibList(finalsExcluded)) problems.push('finalsExcluded must be a list of bibs');
+    if (finalsFilterProblem(finalsFilter)) problems.push(finalsFilterProblem(finalsFilter)!);
     if (typeof smallFinal !== 'boolean') problems.push('smallFinal must be true or false');
     if (typeof waitForOpponent !== 'boolean') problems.push('waitForOpponent must be true or false');
+    if (typeof livePortraits !== 'boolean') problems.push('livePortraits must be true or false');
+    if (typeof announcements !== 'boolean') problems.push('announcements must be true or false');
     if (attempts !== null && !(Number.isInteger(attempts) && attempts >= 1)) {
         problems.push('attempts must be a whole number from 1, or null for unlimited attempts');
     }
@@ -1025,15 +1089,18 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, format, finalsSource = null, finalists, finalsExcluded, smallFinal, waitForOpponent, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, format, finalsSource = null, finalists, finalsExcluded, finalsFilter = null, smallFinal, waitForOpponent, livePortraits, announcements, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         format: format ?? DEFAULT_SETTINGS.format,
         finalsSource,
         finalists: finalists ?? DEFAULT_SETTINGS.finalists,
         finalsExcluded: [...new Set<string>(finalsExcluded ?? [])],
+        finalsFilter: finalsFilter && { column: finalsFilter.column.trim(), match: finalsFilter.match, value: finalsFilter.value.trim() },
         smallFinal: smallFinal ?? DEFAULT_SETTINGS.smallFinal,
         waitForOpponent: waitForOpponent ?? DEFAULT_SETTINGS.waitForOpponent,
+        livePortraits: livePortraits ?? DEFAULT_SETTINGS.livePortraits,
+        announcements: announcements ?? DEFAULT_SETTINGS.announcements,
         attempts,
         attemptsPerDistance,
         minDistance,
@@ -1074,7 +1141,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, finalsFilter: _finalsFilter, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, livePortraits: _livePortraits, announcements: _announcements, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -1091,15 +1158,22 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# How the event is won: ranking (the best result of each participant) or finals (duels, the winners go on; a',
         '# round robin with three finalists). For finals: finalsSource, the event of this competition whose ranking',
         '# gives the finalists; finalists, how many of its first participants; finalsExcluded, the bibs set aside (the',
-        '# next ones take their places; once the finals started, they forfeit); smallFinal, whether the losers of the',
+        '# next ones take their places; once the finals started, they forfeit); finalsFilter, which participants of the',
+        '# source can be finalists: those whose category (column: category) or the cell of another column of their',
+        '# file contains, startsWith, endsWith or equals the value (case sensitive); smallFinal, whether the losers of the',
         '# semifinals meet before the final; waitForOpponent, whether a finalist can only start once their opponent is',
-        '# ready too, on another line. attempts below is then for each duel (1 when not set).',
+        '# ready too, on another line; livePortraits, whether the live page shows the portraits of the finalists, in the',
+        '# bracket and on the lines; announcements, whether the live page announces each duel and its winner on the whole screen.',
+        '# attempts below is then for each duel (1 when not set).',
         `format: ${settings.format}`,
         settings.finalsSource === null ? '#finalsSource: Qualification' : `finalsSource: ${JSON.stringify(settings.finalsSource)}`,
         `finalists: ${settings.finalists}`,
         `finalsExcluded: ${JSON.stringify(settings.finalsExcluded)}`,
+        settings.finalsFilter === null ? '#finalsFilter: { column: category, match: endsWith, value: F }' : `finalsFilter: ${JSON.stringify(settings.finalsFilter)}`,
         `smallFinal: ${settings.smallFinal}`,
         `waitForOpponent: ${settings.waitForOpponent}`,
+        `livePortraits: ${settings.livePortraits}`,
+        `announcements: ${settings.announcements}`,
         '',
         '# Runs allowed per participant (invalid runs do not count). The best result is among the first ones only (a run',
         '# made valid afterwards beyond them does not count). Unlimited when not set.',

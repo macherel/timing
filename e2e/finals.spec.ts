@@ -167,7 +167,7 @@ test('has three finalists meet each other', async ({ page, request }) => {
 });
 
 test('has two of three finalists meet as soon as both are ready, in any order', async ({ page, request }) => {
-  await setup(request, 3, 'format: finals\nfinalsSource: 100m\n');
+  await setup(request, 3, 'format: finals\nfinalsSource: 100m\nannouncements: false\n');
   const other = await page.context().newPage();
   const live = await page.context().newPage();
   await live.goto('/CFM26/Finals/live');
@@ -181,9 +181,10 @@ test('has two of three finalists meet as soon as both are ready, in any order', 
   };
   const duels = async (first: string, second: string) => {
     await select(page, first);
+    await expect(page.getByRole('button', { name: 'Ready to start' })).toBeDisabled();
+    await select(other, second);
     await page.getByRole('button', { name: 'Ready to start' }).click();
     await expect(page.getByText(/Start blocked/)).toBeVisible();
-    await select(other, second);
     await other.getByRole('button', { name: 'Ready to start' }).click();
     for (const tab of [page, other]) await expect(tab.getByText('Waiting for the start…')).toBeVisible();
     for (const line of ['Line 1', 'Line 2']) await cross(request, 'start', undefined, line);
@@ -197,10 +198,13 @@ test('has two of three finalists meet as soon as both are ready, in any order', 
   // Both possible opponents of 1 are shown on the other line
   await select(page, '1');
   await expect(other.getByTestId('finals').locator('.rounds').first().locator('.highlighted')).toHaveCount(2);
-  // The first of them to be ready will be the opponent: nothing to choose
-  await expect(page.getByRole('button', { name: 'Ready to start' })).toBeVisible();
+  // The first of them on a line will be the opponent: nothing to choose, but not ready before
   await expect(page.getByTestId('opponents')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ready to start' })).toBeDisabled();
+  await expect(page.getByTestId('duel-blocked')).toHaveText(/Waiting for (2 Rider 2 \/ 3 Rider 3|3 Rider 3 \/ 2 Rider 2) on another line/);
   await other.screenshot({ path: test.info().outputPath('robin-awaited.png'), fullPage: true });
+  // Unless the operator allows it anyway: the start then waits for the opponent, as usual
+  await page.getByTestId('allow-anyway').click();
   await page.getByRole('button', { name: 'Ready to start' }).click();
   await expect(page.getByText('Start blocked: waiting for 3 Rider 3 / 2 Rider 2…')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -221,7 +225,17 @@ test('blocks the start of a finalist until their opponent is ready too', async (
     await chooseLine(tab, line);
     await participantInput(tab).fill(bib);
     await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+    // Not ready before the duel is formed, then announced on the live page
+    if (bib === '1') {
+      await expect(page.getByTestId('duel-blocked').locator('span')).toHaveText('Waiting for 2 Rider 2 on another line: the start is possible once both finalists of the duel are selected.');
+      await expect(page.getByRole('button', { name: 'Ready to start' })).toBeDisabled();
+    }
   }
+  await expect(page.getByTestId('duel-blocked').locator('span')).toHaveText('The duel is being announced on the live page…');
+  await expect(page.getByRole('button', { name: 'Ready to start' })).toBeDisabled();
+  await expect(live.getByTestId('announcement')).toHaveClass(/versus/);
+  await expect(page.getByTestId('duel-blocked')).toHaveCount(0, { timeout: 8000 });
+  await expect(live.getByTestId('announcement')).toHaveCount(0);
   const ready = (tab: Page) => tab.getByRole('button', { name: 'Ready to start' }).click();
   const blocked = 'Start blocked: waiting for 2 Rider 2…';
   await ready(page);
@@ -353,11 +367,14 @@ test('clears the participants once their duel is over, and highlights the oppone
 });
 
 test('unblocks the start of a finalist whose page gets its own answer after the opponent is ready', async ({ page, request }) => {
-  await setup(request, 2, 'format: finals\nfinalsSource: 100m\n');
-  await page.goto('/CFM26/Finals/race');
-  await chooseLine(page);
-  await participantInput(page).fill('1');
-  await page.getByRole('option', { name: 'Rider 1' }).click();
+  await setup(request, 2, 'format: finals\nfinalsSource: 100m\nannouncements: false\n');
+  const other = await page.context().newPage();
+  for (const [tab, line, bib] of [[other, 'Line 2', '2'], [page, 'Line 1', '1']] as const) {
+    await tab.goto('/CFM26/Finals/race');
+    await chooseLine(tab, line);
+    await participantInput(tab).fill(bib);
+    await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+  }
   // The opponent gets ready between the answer of the server and its arrival on the page
   await page.route('**/ready', async (route) => {
     const response = await route.fetch();
@@ -371,4 +388,138 @@ test('unblocks the start of a finalist whose page gets its own answer after the 
   await answered;
   await page.waitForTimeout(200);
   await expect(page.getByText('Waiting for the start…')).toBeVisible();
+});
+
+test('announces a duel and its winner on the whole screen of the live page, with the portraits', async ({ page, request }) => {
+  await setup(request, 2, 'format: finals\nfinalsSource: 100m\n');
+  // A portrait added in the settings: a small red PNG, made smaller and sent as a JPEG
+  await page.goto('/CFM26/Finals/config');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAYAAAAICAIAAABVpBlvAAAAEUlEQVR4nGM4oaGBhhgGgxAAtXk0gW7HQKEAAAAASUVORK5CYII=', 'base64');
+  const row = page.getByTestId('finalists').getByRole('listitem').filter({ hasText: 'Rider 1' });
+  await row.getByLabel('Add a portrait · 1 Rider 1').setInputFiles({ name: 'rider1.png', mimeType: 'image/png', buffer: png });
+  await expect(row.locator('img')).toBeVisible();
+  expect(fs.readdirSync(path.join(WORK_DIR, 'CFM26/Finals/portraits'))).toContain('1.jpg');
+
+  const other = await page.context().newPage();
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  await expect(live.locator('section.finals')).toBeVisible();
+  for (const [tab, line, bib] of [[page, 'Line 1', '1'], [other, 'Line 2', '2']] as const) {
+    await tab.goto('/CFM26/Finals/race');
+    await chooseLine(tab, line);
+    await participantInput(tab).fill(bib);
+    await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+  }
+  const announcement = live.getByTestId('announcement');
+  await expect(announcement).toHaveClass(/versus/);
+  await expect(announcement).toContainText('Final');
+  await expect(announcement).toContainText('Rider 1');
+  await expect(announcement).toContainText('Rider 2');
+  // Rider 2 has none: a generic one instead
+  await expect(announcement.locator('img')).toHaveCount(2);
+  await expect(announcement.locator('img.generic')).toHaveCount(1);
+  await live.waitForTimeout(1800);
+  await live.screenshot({ path: test.info().outputPath('versus.png') });
+  // A click closes it
+  await announcement.click();
+  await expect(announcement).toHaveCount(0);
+  // Announced again once the duel is formed again: one of them let go, then selected again
+  await other.getByTitle('Clear').click();
+  await live.waitForTimeout(300);
+  await participantInput(other).fill('2');
+  await other.getByRole('option', { name: 'Rider 2' }).click();
+  await expect(announcement).toHaveClass(/versus/);
+  await announcement.click();
+  await expect(announcement).toHaveCount(0);
+
+  for (const tab of [page, other]) await tab.getByRole('button', { name: 'Ready to start' }).click();
+  for (const tab of [page, other]) await expect(tab.getByText('Waiting for the start…')).toBeVisible();
+  for (const line of ['Line 1', 'Line 2']) await cross(request, 'start', undefined, line);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await cross(request, 'finish', undefined, 'Line 2');
+  await page.waitForTimeout(300);
+  await cross(request, 'finish', undefined, 'Line 1');
+  await expect(announcement).toHaveClass(/winner/);
+  await expect(announcement).toContainText('Winner');
+  await expect(announcement.locator('.name')).toContainText('Rider 2');
+  await expect(announcement.locator('.against')).toContainText('1 Rider 1');
+  await live.waitForTimeout(2000);
+  await live.screenshot({ path: test.info().outputPath('winner.png') });
+  // Gone by itself
+  await expect(announcement).toHaveCount(0, { timeout: 8000 });
+  // Not again when the page opens again
+  await live.reload();
+  await expect(live.locator('section.finals')).toBeVisible();
+  await live.waitForTimeout(500);
+  await expect(announcement).toHaveCount(0);
+});
+
+test('shows the portraits in the bracket and on the lines of the live page, and no announcement when they are turned off', async ({ page, request }) => {
+  await setup(request, 4, 'format: finals\nfinalsSource: 100m\nfinalists: 4\nannouncements: false\n');
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  const bracket = live.getByTestId('bracket');
+  // None has a portrait: the generic ones, one per finalist
+  await expect(bracket.locator('img.avatar.generic')).toHaveCount(4);
+  await live.screenshot({ path: test.info().outputPath('bracket.png') });
+
+  const other = await page.context().newPage();
+  for (const [tab, line, bib] of [[page, 'Line 1', '1'], [other, 'Line 2', '4']] as const) {
+    await tab.goto('/CFM26/Finals/race');
+    await chooseLine(tab, line);
+    await participantInput(tab).fill(bib);
+    await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+  }
+  // On the cards of the lines too
+  await expect(live.locator('.lane .lane-portrait')).toHaveCount(2);
+  await live.screenshot({ path: test.info().outputPath('lanes.png') });
+  await live.waitForTimeout(800);
+  await expect(live.getByTestId('announcement')).toHaveCount(0);
+});
+
+test('announces a duel without portraits when they are turned off', async ({ page, request }) => {
+  await setup(request, 2, 'format: finals\nfinalsSource: 100m\nlivePortraits: false\n');
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  await expect(live.locator('section.finals')).toBeVisible();
+  await expect(live.getByTestId('bracket').locator('img')).toHaveCount(0);
+  const other = await page.context().newPage();
+  for (const [tab, line, bib] of [[page, 'Line 1', '1'], [other, 'Line 2', '2']] as const) {
+    await tab.goto('/CFM26/Finals/race');
+    await chooseLine(tab, line);
+    await participantInput(tab).fill(bib);
+    await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+  }
+  const announcement = live.getByTestId('announcement');
+  await expect(announcement).toHaveClass(/versus/);
+  await expect(announcement).toContainText('Rider 1');
+  await expect(announcement).toContainText('Rider 2');
+  await expect(announcement.locator('img')).toHaveCount(0);
+  await live.waitForTimeout(1800);
+  await live.screenshot({ path: test.info().outputPath('versus.png') });
+});
+
+test('only takes the participants of the source whose category matches the filter', async ({ page, request }) => {
+  const bibs = [1, 2, 3, 4, 5, 6];
+  resetWorkDir({
+    'CFM26/100m/all.csv': ['bib;name;Age Group', ...bibs.map((bib) => `${bib};Rider ${bib};U16 ${bib % 2 ? 'F' : 'M'}`)].join('\n'),
+    'CFM26/100m/CFM26-100m-results.csv': ['bib;name;start;finish;status', ...bibs.map((bib) => `${bib};Rider ${bib};${START};2026-11-05T10:00:${10 + bib}Z;OK`)].join('\n'),
+    'CFM26/Finals/config.yaml': 'format: finals\nfinalsSource: 100m\nfinalists: 4\n',
+  });
+  await resetServer(request);
+  await page.goto('/CFM26/Finals/config');
+  const list = page.getByTestId('finalists').getByRole('listitem');
+  await expect(list).toHaveCount(4);
+  await page.getByTestId('filter-column').selectOption('category');
+  await page.getByTestId('filter-match').selectOption('endsWith');
+  await page.getByTestId('filter-value').fill('F');
+  // 1, 3 and 5 only
+  await expect(list).toHaveCount(3);
+  await expect(list.nth(1)).toContainText('Rider 3');
+  await expect(page.getByTestId('finals-settings')).toContainText('3 of the 6 ranked participants match.');
+  await page.screenshot({ path: test.info().outputPath('filter.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('finalsFilter: {"column":"category","match":"endsWith","value":"F"}');
+  const { finals } = await (await request.get('/api/competitions/CFM26/Finals/finals')).json();
+  expect(finals.finalists.map((finalist: { bib: string }) => finalist.bib)).toEqual(['1', '3', '5']);
 });

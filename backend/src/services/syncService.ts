@@ -12,6 +12,7 @@ import { getWorkDir, workDirPath } from '../utils/workDir.js';
 import { setSyncName } from '../utils/computerName.js';
 import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitionService.js';
 import { configPath } from './hardware/deviceConfig.js';
+import { deleteRemovedPortraits, isPortraitName, PORTRAITS_DIR, PORTRAITS_FILE, portraitsDir, syncedPortraitFiles } from './portraits.js';
 import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
 import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, refreshDuelStarts, releaseDuelStarts, writeUdaResults, type ResultRow } from './runService.js';
 
@@ -341,6 +342,11 @@ export async function buildManifest(): Promise<Manifest> {
                     manifest.files.push({ path: `${competition}/${event}/${entry.name}`, mtimeMs: stats.mtimeMs, hash: await fileHash(file, stats) });
                 }
             }
+            for (const name of await syncedPortraitFiles(dir)) {
+                const file = path.join(portraitsDir(dir), name);
+                const stats = await fs.promises.stat(file).catch(() => null);
+                if (stats) manifest.files.push({ path: `${competition}/${event}/${PORTRAITS_DIR}/${name}`, mtimeMs: stats.mtimeMs, hash: await fileHash(file, stats) });
+            }
             for (const backup of await visibleDirs(path.join(dir, BACKUP_DIR))) {
                 const backupDir = path.join(dir, BACKUP_DIR, backup);
                 for (const entry of await fs.promises.readdir(backupDir, { withFileTypes: true }).catch(() => [])) {
@@ -397,8 +403,11 @@ function isSponsorPath(parts: string[]): boolean {
     );
 }
 
+/** Whether a synced path is a file of the portraits folder of an event: "<competition>/<event>/portraits/<file>". */
+const isPortraitPath = (parts: string[]) => parts.length === 4 && parts[2] === PORTRAITS_DIR && (parts[3] === PORTRAITS_FILE || isPortraitName(parts[3]));
+
 /**
- * The absolute path of "<competition>/<event>/<file>", "<competition>/<event>/backup/<backup>/<file>" or of a file of
+ * The absolute path of "<competition>/<event>/<file>", "<competition>/<event>/portraits/<file>", "<competition>/<event>/backup/<backup>/<file>" or of a file of
  * a sponsors folder in the working directory, or null when it is not a synced file name (so a peer cannot read or
  * write anything else, e.g. with "..").
  */
@@ -413,7 +422,9 @@ export function syncedFilePath(relative: unknown): string | null {
     const synced =
         parts.length === 3
             ? isSyncedFileName(parts[0], parts[1], parts[2])
-            : parts.length === 5 && parts[2] === BACKUP_DIR && isBackupFileName(parts[4]);
+            : parts.length === 4
+              ? isPortraitPath(parts)
+              : parts.length === 5 && parts[2] === BACKUP_DIR && isBackupFileName(parts[4]);
     return synced ? path.join(getWorkDir(), ...parts) : null;
 }
 
@@ -470,6 +481,8 @@ async function pullOnce(peer: Peer): Promise<void> {
     const mark = (competition: string, event: string) => changed.set(`${competition}\n${event}`, { competition, event });
     const copied = new Set<string>();
     let sponsorsCopied = false;
+    // The events whose portraits were copied
+    const portraitsCopied = new Map<string, { competition: string; event: string }>();
     // The backups first, then the resets: a reset applied here saves the runs it drops with the participants they were
     // timed for, before the new participant files are copied
     const order = (relative: string) => {
@@ -491,6 +504,11 @@ async function pullOnce(peer: Peer): Promise<void> {
         log.info(`${remote.path} copied from "${peer.name}".`);
         if (isSponsorPath(remote.path.split('/'))) {
             sponsorsCopied = true;
+            continue;
+        }
+        if (isPortraitPath(remote.path.split('/'))) {
+            const [competition, event] = remote.path.split('/');
+            portraitsCopied.set(`${competition}\n${event}`, { competition, event });
             continue;
         }
         const [competition, event, name] = remote.path.split('/');
@@ -520,6 +538,11 @@ async function pullOnce(peer: Peer): Promise<void> {
     if (sponsorsCopied) {
         for (const folder of await allSponsorFolders()) await deleteRemovedSponsorImages(folder.dir);
         broadcastToUI({ type: 'SPONSORS_UPDATE' });
+    }
+    // Likewise for the portraits
+    for (const { competition, event } of portraitsCopied.values()) {
+        await deleteRemovedPortraits(path.join(getWorkDir(), competition, event));
+        broadcastToUI({ type: 'PORTRAITS_UPDATE', competition, event });
     }
 
     for (const { competition, event } of changed.values()) {

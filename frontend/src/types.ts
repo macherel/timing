@@ -236,6 +236,36 @@ export interface SponsorsUpdateMessage {
   type: 'SPONSORS_UPDATE';
 }
 
+/**
+ * The participants of the source of finals whose category (column "category"), or the cell of another column of their
+ * file, contains, starts with, ends with or is the value, case sensitive.
+ */
+export interface FinalsFilter {
+  column: string;
+  match: 'contains' | 'startsWith' | 'endsWith' | 'equals';
+  value: string;
+}
+
+/** Whether a participant (their category and the cells of their file) passes a filter of the finalists (as the server). */
+export function passesFinalsFilter(filter: FinalsFilter | null, participant: { category: string; columns: Record<string, string> }): boolean {
+  if (!filter) return true;
+  const cell = (filter.column === 'category' ? participant.category : (participant.columns[filter.column] ?? '')).trim();
+  const value = filter.value.trim();
+  return { contains: cell.includes(value), startsWith: cell.startsWith(value), endsWith: cell.endsWith(value), equals: cell === value }[filter.match];
+}
+
+/** The portraits of an event changed (from a page, or copied by the sync) */
+export interface PortraitsUpdateMessage {
+  type: 'PORTRAITS_UPDATE';
+  competition: string;
+  event: string;
+}
+
+/** GET /api/competitions/:competition/:event/portraits: the portrait of each bib that has one, by bib */
+export interface PortraitsResponse {
+  portraits: { bib: string; url: string }[];
+}
+
 /** Where a sponsor image is shown on the pages of an event: in the band at the bottom, in a column on the left or the
  * right, or in the title bar on the left or the right of the title */
 export const PLACEMENTS = ['bottom', 'left', 'right', 'top-left', 'top-right'] as const;
@@ -312,6 +342,7 @@ export type ServerMessage =
   | SyncUpdateMessage
   | CompetitionsUpdateMessage
   | SponsorsUpdateMessage
+  | PortraitsUpdateMessage
   | WorkDirChangedMessage
   | ShutdownMessage
   | RaceUpdateMessage
@@ -528,9 +559,15 @@ export interface EventSettings {
   finalsSource?: string | null;
   finalists?: number;
   finalsExcluded?: string[];
+  // Which participants of the source can be finalists, null for all of them
+  finalsFilter?: FinalsFilter | null;
   smallFinal?: boolean;
   // For finals that measure a time: a finalist can only start once their opponent is ready too
   waitForOpponent?: boolean;
+  // For finals, on the live page: the portraits of the finalists in the bracket and on the lines, and the announcements on the whole
+  // screen of each duel and its winner. Missing from a server of an older version
+  livePortraits?: boolean;
+  announcements?: boolean;
   // Runs allowed per participant (invalid runs do not count). null: unlimited
   attempts: number | null;
   // For a distance: runs allowed at one same distance (invalid runs do not count); a participant who used them all at a

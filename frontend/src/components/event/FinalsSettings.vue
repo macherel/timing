@@ -1,25 +1,39 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { usePortraits } from '../../composables/usePortraits';
+import { useRaceSocket } from '../../composables/useRaceSocket';
+import { genericPortrait } from '../../race/genericPortrait';
+import { portraitImage } from '../../race/portrait';
+import { passesFinalsFilter, type FinalsFilter } from '../../types';
 import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsResponse } from '../../types';
 
 /**
  * The settings of finals: the event of the competition whose ranking gives the finalists, how many, those set aside,
- * the small final, and whether a finalist waits for their opponent to start (not for a distance, which has no start). The finalists are shown as they would be with these settings; once the finals started, they are those
+ * the small final, and whether a finalist waits for their opponent to start (not for a distance, which has no start);
+ * on the live page, whether duels and their winners are announced on the whole screen, and whether the portraits are
+ * shown in the bracket and on the lines. The finalists are shown as they would be with these settings; once the finals started, they are those
  * kept since their first run, who can only forfeit, until the finals are started over (at once, not with the form). For
  * a type of event (no competition): no event nor participants.
+ * Each finalist can have a portrait, saved at once (not with the form), shown by the live page; without one, a generic one
+ * is shown.
  */
 const props = defineProps<{ competition: string | null; event: string | null; measure: Measure }>();
 const source = defineModel<string>('source', { required: true });
 const finalists = defineModel<string | number>('finalists', { required: true });
 const excluded = defineModel<string[]>('excluded', { required: true });
+// The filter of the participants of the source, none while its column or value is empty
+const filter = defineModel<FinalsFilter>('filter', { required: true });
 const smallFinal = defineModel<boolean>('smallFinal', { required: true });
 const waitForOpponent = defineModel<boolean>('waitForOpponent', { required: true });
+// On the live page: the portraits in the bracket and on the lines, the announcements on the whole screen
+const livePortraits = defineModel<boolean>('livePortraits', { required: true });
+const announcements = defineModel<boolean>('announcements', { required: true });
 
 const { t } = useI18n();
 const events = ref<string[]>([]);
 const current = ref<Finals | null>(null);
-const ranking = ref<{ bib: string; name: string }[]>([]);
+const ranking = ref<{ bib: string; name: string; category: string; columns: Record<string, string> }[]>([]);
 const loaded = ref(false);
 const error = ref<string | null>(null);
 const restarting = ref(false);
@@ -63,7 +77,7 @@ watch(
       ranking.value = lines
         .filter(({ vars }) => typeof vars.rank === 'number')
         .sort((a, b) => Number(a.vars.rank) - Number(b.vars.rank) || Number(a.bib) - Number(b.bib))
-        .map(({ bib, vars }) => ({ bib, name: String(vars.name) }));
+        .map(({ bib, vars, columns }) => ({ bib, name: String(vars.name), category: String(vars.category ?? ''), columns }));
       loaded.value = true;
       error.value = null;
     } catch (e) {
@@ -74,12 +88,25 @@ watch(
 );
 
 // The finalists, with those set aside before the last of them
+// The filter applied: none while its column or value is empty
+const activeFilter = computed<FinalsFilter | null>(() => (filter.value.column && filter.value.value.trim() ? filter.value : null));
+// The participants of the ranking of the source who pass it
+const eligible = computed(() => ranking.value.filter((participant) => passesFinalsFilter(activeFilter.value, participant)));
+// The columns a filter can look at: the category, then those of the participant files of the source
+const filterColumns = computed(() => {
+  const titles = new Set(ranking.value.flatMap(({ columns }) => Object.keys(columns)));
+  if (filter.value.column && filter.value.column !== 'category') titles.add(filter.value.column);
+  return [...titles].filter((title) => title !== 'category').sort((a, b) => a.localeCompare(b));
+});
+const FILTER_MATCHES: FinalsFilter['match'][] = ['contains', 'startsWith', 'endsWith', 'equals'];
+const setFilter = (changes: Partial<FinalsFilter>) => (filter.value = { ...filter.value, ...changes });
+
 const rows = computed<{ bib: string; name: string; seed: number | null }[]>(() => {
   if (started.value) return current.value!.finalists;
   const count = Number(finalists.value) || 0;
   const shown: { bib: string; name: string; seed: number | null }[] = [];
   let seed = 0;
-  for (const participant of ranking.value) {
+  for (const participant of eligible.value) {
     if (seed >= count) break;
     shown.push({ ...participant, seed: excluded.value.includes(participant.bib) ? null : ++seed });
   }
@@ -88,6 +115,34 @@ const rows = computed<{ bib: string; name: string; seed: number | null }[]>(() =
 
 function setAside(bib: string, aside: boolean): void {
   excluded.value = aside ? [...excluded.value, bib] : excluded.value.filter((other) => other !== bib);
+}
+
+const { portraits, loadPortraits, onPortraitsMessage } = usePortraits(toRef(props, 'competition'), toRef(props, 'event'));
+useRaceSocket({ onMessage: onPortraitsMessage });
+const portraitBusy = ref<string | null>(null);
+const portraitPath = (bib: string) => `${pathOf(props.event ?? '')}/portraits/${encodeURIComponent(bib)}`;
+
+/** Sends the photo chosen for a finalist, made smaller, or removes their portrait (no file). */
+async function setPortrait(bib: string, file: File | null): Promise<void> {
+  portraitBusy.value = bib;
+  try {
+    const response = file
+      ? await fetch(portraitPath(bib), { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: await portraitImage(file) })
+      : await fetch(portraitPath(bib), { method: 'DELETE' });
+    if (!response.ok) throw new Error((await response.json().catch(() => null))?.problems?.join(' ') ?? `HTTP ${response.status}`);
+    await loadPortraits();
+    error.value = null;
+  } catch (e) {
+    error.value = t('finals.settings.portraitError', { error: errorText(e) });
+  } finally {
+    portraitBusy.value = null;
+  }
+}
+
+function choosePortrait(bib: string, input: HTMLInputElement): void {
+  const file = input.files?.[0] ?? null;
+  input.value = '';
+  if (file) setPortrait(bib, file);
 }
 
 async function restart(): Promise<void> {
@@ -120,6 +175,24 @@ async function restart(): Promise<void> {
       <input v-model="finalists" type="number" min="2" max="64" step="1" required class="count" :disabled="started" data-testid="finalists-input" />
     </label>
     <p class="muted small">{{ $t('finals.settings.countHint') }}</p>
+    <fieldset class="filter" :disabled="started" data-testid="finals-filter">
+      <legend>{{ $t('finals.settings.filter') }}</legend>
+      <select :value="filter.column" :aria-label="$t('finals.settings.filterColumn')" data-testid="filter-column" @change="setFilter({ column: ($event.target as HTMLSelectElement).value })">
+        <option value="">{{ $t('finals.settings.noFilter') }}</option>
+        <option value="category">{{ $t('finals.settings.category') }}</option>
+        <option v-for="title in filterColumns" :key="title" :value="title">{{ title }}</option>
+      </select>
+      <template v-if="filter.column">
+        <select :value="filter.match" :aria-label="$t('finals.settings.filterMatch')" data-testid="filter-match" @change="setFilter({ match: ($event.target as HTMLSelectElement).value as FinalsFilter['match'] })">
+          <option v-for="match in FILTER_MATCHES" :key="match" :value="match">{{ $t(`finals.settings.match.${match}`) }}</option>
+        </select>
+        <input :value="filter.value" type="text" class="value" :aria-label="$t('finals.settings.filterValue')" data-testid="filter-value" @input="setFilter({ value: ($event.target as HTMLInputElement).value })" />
+      </template>
+    </fieldset>
+    <p class="muted small">
+      {{ $t('finals.settings.filterHint') }}
+      <template v-if="activeFilter && loaded && !started"> {{ $t('finals.settings.filterCount', { count: eligible.length, total: ranking.length }) }}</template>
+    </p>
     <label class="check">
       <input v-model="smallFinal" type="checkbox" data-testid="small-final" />
       {{ $t('finals.settings.smallFinal') }}
@@ -131,15 +204,39 @@ async function restart(): Promise<void> {
       </label>
       <p class="muted small">{{ $t('finals.settings.waitForOpponentHint') }}</p>
     </template>
+    <label class="check">
+      <input v-model="announcements" type="checkbox" data-testid="announcements" />
+      {{ $t('finals.settings.announcements') }}
+    </label>
+    <p class="muted small">{{ $t('finals.settings.announcementsHint') }}</p>
+    <label class="check">
+      <input v-model="livePortraits" type="checkbox" data-testid="live-portraits" />
+      {{ $t('finals.settings.livePortraits') }}
+    </label>
     <p v-if="error" class="alert error">{{ error }}</p>
     <template v-if="started || (competition !== null && loaded)">
       <h6>{{ $t('finals.settings.list') }}</h6>
       <p v-if="rows.length === 0" class="muted small">{{ $t('finals.settings.none') }}</p>
       <template v-else>
         <p class="muted small">{{ $t(started ? 'finals.settings.startedHint' : 'finals.settings.listHint') }}</p>
+        <p v-if="event !== null" class="muted small">{{ $t('finals.settings.portraitsHint') }}</p>
         <ol class="list" data-testid="finalists">
           <li v-for="row in rows" :key="row.bib" :class="{ aside: excluded.includes(row.bib) }">
             <span class="seed">{{ row.seed ?? '–' }}</span>
+            <span v-if="event !== null" class="portrait" :class="{ busy: portraitBusy === row.bib }">
+              <label class="photo" :title="$t(portraits.has(row.bib) ? 'finals.settings.changePortrait' : 'finals.settings.addPortrait')" data-testid="portrait">
+                <img :src="portraits.get(row.bib) ?? genericPortrait(row.bib)" alt="" :class="{ generic: !portraits.has(row.bib) }" />
+                <input type="file" accept="image/*" :aria-label="`${$t(portraits.has(row.bib) ? 'finals.settings.changePortrait' : 'finals.settings.addPortrait')} · ${row.bib} ${row.name}`" @change="choosePortrait(row.bib, $event.target as HTMLInputElement)" />
+              </label>
+              <button
+                v-if="portraits.has(row.bib)"
+                type="button"
+                class="remove"
+                :title="$t('finals.settings.removePortrait')"
+                :aria-label="`${$t('finals.settings.removePortrait')} · ${row.bib} ${row.name}`"
+                @click="setPortrait(row.bib, null)"
+              >×</button>
+            </span>
             <span class="name"><span class="mono">{{ row.bib }}</span> {{ row.name }}</span>
             <label>
               <input type="checkbox" :checked="excluded.includes(row.bib)" @change="setAside(row.bib, ($event.target as HTMLInputElement).checked)" />
@@ -173,6 +270,36 @@ async function restart(): Promise<void> {
 .count:disabled {
   opacity: 0.5;
 }
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: none;
+}
+.filter legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+.filter select,
+.filter .value {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+}
+.filter .value {
+  width: 8em;
+}
+.filter:disabled {
+  opacity: 0.5;
+}
 .small {
   font-size: 0.85em;
   margin-top: 6px;
@@ -199,10 +326,71 @@ h6 {
 }
 .list li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   padding: 4px 0;
   border-bottom: 1px solid var(--border);
+}
+.portrait {
+  position: relative;
+  flex: none;
+}
+.portrait.busy {
+  opacity: 0.5;
+}
+.photo {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border: 1px dashed var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.75em;
+  font-weight: 700;
+  cursor: pointer;
+}
+.photo:hover,
+.photo:focus-within {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo:has(img:not(.generic)) {
+  border-style: solid;
+}
+.photo input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.remove {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.remove:hover {
+  color: var(--error);
+  border-color: var(--error);
 }
 .seed {
   min-width: 2em;

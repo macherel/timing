@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { Duel, DuelSide, EventSettings, Finals, FinalsRound, Measure } from '../../types';
 import { formatValue } from '../../format';
 import { clockKey, roundLabel } from '../../race/finals';
+import { genericPortrait } from '../../race/genericPortrait';
 
 /**
  * The bracket of finals: a column per round, the current one highlighted, the small final below the final; the three
@@ -23,6 +24,8 @@ const props = defineProps<{
   highlighted?: Map<string, DuelSide>;
   // The clock of the finalists running, by clockKey of their duel
   clocks?: Map<string, string>;
+  // When given: the portrait of each finalist next to their name (by bib, else a generic one)
+  portraits?: Map<string, string>;
 }>();
 defineEmits<{ select: [bib: string, duel: string] }>();
 
@@ -74,6 +77,7 @@ const nobody = (side: DuelSide) => t(side.kind === 'empty' ? 'finals.exempt' : '
               >
                 <template v-if="side.bib !== null">
                   <span class="seed" aria-hidden="true">{{ side.seed }}</span>
+                  <img v-if="portraits" class="avatar" :class="{ generic: !portraits.has(side.bib) }" :src="portraits.get(side.bib) ?? genericPortrait(side.bib)" alt="" />
                   <component :is="selectable ? 'button' : 'span'" :type="selectable ? 'button' : undefined" class="who" @click="selectable && $emit('select', side.bib, duel.id)">
                     <span class="bib">{{ side.bib }}</span> {{ side.name }}
                   </component>
@@ -193,6 +197,19 @@ h4 {
 .side.loser .who,
 .side.loser .result {
   color: var(--text-muted);
+}
+.side:has(.avatar) {
+  align-items: center;
+}
+/* The portrait, its face in the round */
+.avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 30%;
 }
 .seed {
   min-width: 1.4em;

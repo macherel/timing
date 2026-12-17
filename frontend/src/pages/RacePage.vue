@@ -26,6 +26,7 @@ import RunPanel from '../components/race/RunPanel.vue';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
 import { useFinals } from '../composables/useFinals';
 import { awaitedOpponents, currentDuels, duelJustOver, duelSide, openDuels, roundLabel } from '../race/finals';
+import { duelsOnLines, VERSUS_MS } from '../race/announcements';
 import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
 import { isModifierKey, keyLabel } from '../race/keys';
@@ -180,9 +181,11 @@ const { alerting: focusAlerting, flashing: focusFlashing } = useFocusAlert(
 );
 // What every race page of this computer and of the synced ones shows, pushed by the backend (see the live page)
 const instances = ref<LiveInstance[]>([]);
+const liveLoaded = ref(false);
 async function loadLive(): Promise<void> {
   try {
     instances.value = (await getJson<{ instances: LiveInstance[] }>('/api/live')).instances;
+    liveLoaded.value = true;
   } catch {
     // Only used to tell the participants taken elsewhere: the next update brings them
   }
@@ -262,6 +265,60 @@ const finalsBlocked = computed(() => {
   const participant = selected.value;
   if (!finals.value || !participant || selectedDuel.value?.side.canRun) return null;
   return t('finals.noRun', { bib: participant.bib, name: participant.name });
+});
+// The duels formed, as the live page sees them: their two finalists on lines (selected, ready or running). The live page
+// announces each one once formed, and its finalists can only get ready once that announcement is over. Not one formed
+// already when the page opened
+const duelBibs = computed(() => new Set([...takenBibs.value.keys(), ...(selected.value ? [selected.value.bib] : [])]));
+const formedDuels = computed(() => (finals.value ? duelsOnLines(finals.value, duelBibs.value).map(({ duel }) => duel.id) : []));
+// The duels being announced, by id
+const announcing = ref(new Set<string>());
+const announcingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let formedBefore: Set<string> | null = null;
+function stopAnnouncing(): void {
+  announcingTimers.forEach(clearTimeout);
+  announcingTimers.clear();
+  announcing.value = new Set();
+}
+watch([formedDuels, liveLoaded], ([ids]) => {
+  if (!finals.value || !liveLoaded.value) {
+    formedBefore = null;
+    return;
+  }
+  const before = formedBefore;
+  formedBefore = new Set(ids);
+  if (!before || settings.value.announcements === false) return;
+  for (const id of ids.filter((id) => !before.has(id))) {
+    clearTimeout(announcingTimers.get(id));
+    announcing.value = new Set([...announcing.value, id]);
+    announcingTimers.set(
+      id,
+      setTimeout(() => {
+        announcingTimers.delete(id);
+        announcing.value = new Set([...announcing.value].filter((other) => other !== id));
+      }, VERSUS_MS),
+    );
+  }
+});
+watch([competitionName, event], () => {
+  formedBefore = null;
+  stopAnnouncing();
+});
+onUnmounted(stopAnnouncing);
+// Why the finalist selected cannot get ready yet: when the start waits for the opponent, until they are on another line
+// (one of the two of a round robin, when no duel is chosen), then while their duel is announced. The operator can allow
+// it anyway, e.g. when the page of the opponent has a problem: until another participant is selected or a run starts
+const forcedBib = ref<string | null>(null);
+watch([selected, locked], () => (forcedBib.value = null));
+const duelBlocked = computed(() => {
+  const own = selectedDuel.value;
+  if (!finals.value || !own || !own.side.canRun || locked.value || forcedBib.value === selected.value?.bib) return null;
+  const candidates = chosenDuel.value ? [own] : selectedDuels.value;
+  const absent = candidates.every(({ opponent }) => opponent.canRun && !takenBibs.value.has(opponent.bib!));
+  if (measure.value === 'time' && settings.value.waitForOpponent && candidates.length > 0 && absent) {
+    return t('finals.opponentNotOnLine', { who: candidates.map(({ opponent }) => `${opponent.bib} ${opponent.name}`).join(' / ') });
+  }
+  return announcing.value.has(own.duel.id) ? t('finals.announcing') : null;
 });
 // The attempts of the participant selected: those of their duel, or those they used when they have no run left
 const selectedAttempts = computed(() => {
@@ -405,6 +462,7 @@ function onMessage(message: ServerMessage): void {
     setRun(message.line, message.run);
   } else if (message.type === 'LIVE_UPDATE') {
     instances.value = message.instances;
+    liveLoaded.value = true;
   } else if (message.type === 'LINES_UPDATE') {
     lines.value = message.lines;
     showRun();
@@ -725,6 +783,10 @@ onMounted(reload);
 
     <p v-if="eventExists && !locked && selectedTaken" class="alert warn" data-testid="participant-taken">{{ selectedTaken }}</p>
     <p v-if="!locked && finalsBlocked" class="alert hint" data-testid="finals-no-run">{{ finalsBlocked }}</p>
+    <p v-if="eventExists && !locked && !selectedTaken && !finalsBlocked && duelBlocked" class="alert hint duel-blocked" data-testid="duel-blocked">
+      <span>{{ duelBlocked }}</span>
+      <button type="button" class="secondary" data-testid="allow-anyway" @click="forcedBib = selected?.bib ?? null">{{ $t('finals.allowAnyway') }}</button>
+    </p>
     <fieldset v-if="!locked && choosesOpponent" class="opponents" data-testid="opponents">
       <legend>{{ $t('finals.opponent') }}</legend>
       <label v-for="{ duel, opponent } in selectedDuels" :key="duel.id" :class="{ checked: selectedDuel?.duel.id === duel.id }">
@@ -762,7 +824,7 @@ onMounted(reload);
       :closed="closedReason"
       :line="line?.line ?? null"
       :key-label="triggerKeyLabel"
-      :start-blocked="startBlocked ?? selectedTaken ?? finalsBlocked"
+      :start-blocked="startBlocked ?? selectedTaken ?? finalsBlocked ?? duelBlocked"
       :attempts="selectedAttempts"
       :best="settings.best"
       :precision="settings.precision"
@@ -804,6 +866,17 @@ onMounted(reload);
 </template>
 
 <style scoped>
+.duel-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.duel-blocked button {
+  padding: 4px 10px;
+  font-size: 0.9em;
+}
 .opponents {
   display: flex;
   flex-wrap: wrap;

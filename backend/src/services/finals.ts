@@ -8,6 +8,7 @@ import {
     FINALS_FILE,
     loadEventSettings,
     loadParticipants,
+    passesFinalsFilter,
     readExportParticipants,
     resultsFile,
     resultsResetAt,
@@ -22,8 +23,8 @@ import { participantLines, readRows, toResult, type ResultRow } from './runServi
  * Finals: an event (format: finals) whose participants are the first ones of the ranking of another event of its
  * competition, its source. They meet in duels (see finalsBracket.ts).
  *
- * Until the first run, the finalists follow the ranking of the source: those set aside (finalsExcluded) are replaced by
- * the next ones. The first run writes them to finals.yaml, so a result of the source corrected afterwards does not mix
+ * Until the first run, the finalists follow the ranking of the source, among its participants who pass the filter
+ * (finalsFilter, e.g. a category that ends with F): those set aside (finalsExcluded) are replaced by the next ones. The first run writes them to finals.yaml, so a result of the source corrected afterwards does not mix
  * the duels up: a finalist set aside then forfeits. Starting the finals over resets their results (see resetResults),
  * which also drops these finalists: those written before the reset are ignored. The file is kept, since a file removed
  * here would come back from a synced computer.
@@ -86,7 +87,7 @@ async function readFinals(dir: string, settings: EventSettings) {
 
     const names = { competition: path.basename(path.dirname(dir)), event: path.basename(source.dir) };
     const finalists = participantLines(await readRows(resultsFile(source.dir)), participants, source.settings, names)
-        .lines.filter(({ bib, vars }) => typeof vars.rank === 'number' && !excluded.has(bib))
+        .lines.filter(({ bib, vars, participant }) => typeof vars.rank === 'number' && !excluded.has(bib) && passesFinalsFilter(settings.finalsFilter, participant))
         .sort((a, b) => Number(a.vars.rank) - Number(b.vars.rank) || Number(a.bib) - Number(b.bib))
         .slice(0, settings.finalists)
         .map(({ bib, participant }, index): Finalist => ({ seed: index + 1, bib, name: participant.name, category: participant.category, forfeit: false }));

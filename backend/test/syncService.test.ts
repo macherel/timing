@@ -63,6 +63,22 @@ describe('buildManifest', () => {
     });
 });
 
+describe('portraits', () => {
+    beforeEach(resetWorkDir);
+
+    it('allows the portraits.yaml and the portraits of an event, and lists them', async () => {
+        expect(syncedFilePath('CFM26/Finals/portraits/12.jpg')).toBe(`${workDir()}/CFM26/Finals/portraits/12.jpg`);
+        expect(syncedFilePath('CFM26/Finals/portraits/portraits.yaml')).toBe(`${workDir()}/CFM26/Finals/portraits/portraits.yaml`);
+        for (const path of ['CFM26/Finals/portraits/notes.txt', 'CFM26/Finals/portraits/.12.jpg', 'CFM26/portraits/12.jpg', 'CFM26/Finals/portraits/x/12.jpg', 'CFM26/Finals/other/12.jpg']) {
+            expect(syncedFilePath(path), path).toBeNull();
+        }
+        writeFiles({ 'CFM26/Finals/config.yaml': '', 'CFM26/Finals/portraits/12.jpg': 'x', 'CFM26/Finals/portraits/notes.txt': 'x' });
+        const paths = (await buildManifest()).files.map((file) => file.path);
+        expect(paths).toContain('CFM26/Finals/portraits/12.jpg');
+        expect(paths).not.toContain('CFM26/Finals/portraits/notes.txt');
+    });
+});
+
 describe('sponsors folders', () => {
     beforeEach(resetWorkDir);
 

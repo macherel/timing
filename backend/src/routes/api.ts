@@ -25,6 +25,7 @@ import {
     saveEventSettings,
     validateEventSettings,
 } from '../services/competitionService.js';
+import { deletePortrait, listPortraits, MAX_PORTRAIT_BYTES, PortraitError, portraitPath, savePortrait } from '../services/portraits.js';
 import { deleteEventType, EventTypeError, findEventType, loadEventTypes, saveEventType } from '../services/eventTypes.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
 import {
@@ -367,6 +368,79 @@ router.get('/competitions/:competition/:event/finals', async (req: Request, res:
     }
     res.json({ finals });
 });
+
+// The portraits of the participants of an event (shown by the live page of finals), by bib: the URL of each one changes
+// with the image
+const portraitUrl = (competition: string, event: string, bib: string, mtimeMs: number) =>
+    `/api/competitions/${encodeURIComponent(competition)}/${encodeURIComponent(event)}/portraits/${encodeURIComponent(bib)}?v=${mtimeMs}`;
+
+/** The folder of the event of a request, or null after answering 404. */
+async function requestedEventDir(req: Request, res: Response): Promise<string | null> {
+    const dir = await eventDir(String(req.params.competition), String(req.params.event));
+    if (!dir) res.status(404).json({ problems: ['Unknown competition or event.'] });
+    return dir;
+}
+
+router.get('/competitions/:competition/:event/portraits', async (req: Request, res: Response) => {
+    const dir = await requestedEventDir(req, res);
+    if (!dir) return;
+    const { competition, event } = req.params as Record<string, string>;
+    res.json({ portraits: (await listPortraits(dir)).map(({ bib, mtimeMs }) => ({ bib, url: portraitUrl(competition, event, bib, mtimeMs) })) });
+});
+
+router.get('/competitions/:competition/:event/portraits/:bib', async (req: Request, res: Response) => {
+    const dir = await requestedEventDir(req, res);
+    if (!dir) return;
+    const file = await portraitPath(dir, String(req.params.bib));
+    if (!file) {
+        res.status(404).json({ problems: [`No portrait for ${req.params.bib}.`] });
+        return;
+    }
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.sendFile(file);
+});
+
+// Sets the portrait of a bib, as the raw bytes of a JPEG, PNG or WebP image
+router.put(
+    '/competitions/:competition/:event/portraits/:bib',
+    express.raw({ type: () => true, limit: MAX_PORTRAIT_BYTES }),
+    async (req: Request, res: Response) => {
+        const dir = await requestedEventDir(req, res);
+        if (!dir) return;
+        const { competition, event, bib } = req.params as Record<string, string>;
+        try {
+            const { created } = await savePortrait(dir, bib, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+            broadcastToUI({ type: 'PORTRAITS_UPDATE', competition, event });
+            notifyLocalChange(competition, event);
+            const found = (await listPortraits(dir)).find((portrait) => portrait.bib === bib)!;
+            res.status(created ? 201 : 200).json({ bib, url: portraitUrl(competition, event, bib, found.mtimeMs) });
+        } catch (error) {
+            sendPortraitError(res, error);
+        }
+    }
+);
+
+router.delete('/competitions/:competition/:event/portraits/:bib', async (req: Request, res: Response) => {
+    const dir = await requestedEventDir(req, res);
+    if (!dir) return;
+    const { competition, event, bib } = req.params as Record<string, string>;
+    try {
+        await deletePortrait(dir, bib);
+        broadcastToUI({ type: 'PORTRAITS_UPDATE', competition, event });
+        notifyLocalChange(competition, event);
+        res.status(204).end();
+    } catch (error) {
+        sendPortraitError(res, error);
+    }
+});
+
+function sendPortraitError(res: Response, error: unknown): void {
+    if (error instanceof PortraitError) {
+        res.status(error.status).json({ problems: [error.message] });
+        return;
+    }
+    throw error;
+}
 
 // Settings page of finals: starts them over. Their runs are saved in a backup, then dropped, and the finalists follow the
 // ranking of their source again. 409 while a participant is ready or running in them

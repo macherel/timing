@@ -15,12 +15,18 @@ import type {
   StandingsResponse,
   UdaColumn,
   WaitingFor,
+  DuelSide,
 } from '../types';
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { formatDuration, formatValue, parseInstant } from '../format';
 import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf } from '../race/results';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
+import DuelAnnouncement from '../components/race/DuelAnnouncement.vue';
+import { usePortraits } from '../composables/usePortraits';
+import { genericPortrait } from '../race/genericPortrait';
+import { duelsJustWon, duelsOnLines, type Announcement } from '../race/announcements';
+import { takenParticipants } from '../race/takenParticipants';
 import { useFinals } from '../composables/useFinals';
 import { clockKey, duelLabel, duelSide, findDuel, openDuels, opponentValue, waitedFor } from '../race/finals';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
@@ -30,7 +36,8 @@ import { event, eventExists, competitionName, competitionsLoaded, loadCompetitio
  * page is doing (participant selected or ready, running clock, last time), and the provisional ranking by best time,
  * in the columns of the settings, with a note that it is not official. In an event that measures a distance: the
  * distance waiting to be validated, the last distance, and the ranking by longest distance. In finals: the bracket
- * instead of the ranking, and on each card the opponent of the participant.
+ * instead of the ranking, and on each card the opponent of the participant; on the whole screen, each duel once its two
+ * finalists are on the lines, with their portraits, and its winner once it is decided.
  */
 
 // Refresh rate of the running clocks, and otherwise of the "just finished" highlight
@@ -61,6 +68,9 @@ const highlightSecondsSetting = ref(15);
 const highlightUntilNext = ref(false);
 // Whether, during a run, the ranking shows the participant running at their virtual rank, with the clock
 const virtualRanking = ref(false);
+// For finals: the portraits in the bracket and on the lines, the announcements on the whole screen
+const livePortraits = ref(true);
+const announcementsOn = ref(true);
 // The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
 const liveColumns = ref<UdaColumn[] | null>(null);
 const standings = shallowRef(emptyStandings());
@@ -280,6 +290,72 @@ const onLines = computed(
   () => new Set(onTrack.value.map(cardState).flatMap((state) => (state.kind === 'selected' || state.kind === 'ready' || state.kind === 'running' ? [state.bib] : []))),
 );
 
+// The announcements of finals on the whole screen, one after the other: each duel once formed (each time), and its
+// winner. Not those of what was there already when the page opened (or showed this event): only what happens while it
+// is open
+const { portraits, onPortraitsMessage } = usePortraits(
+  computed(() => (eventExists.value ? competitionName.value : null)),
+  computed(() => (eventExists.value ? event.value : null)),
+);
+const announcements = ref<Announcement[]>([]);
+/** The portrait of the finalist on the card of a line (else a generic one), or null: nobody, or not shown. */
+function lanePortrait(lane: Lane): string | null {
+  if (!finals.value || !livePortraits.value) return null;
+  const state = cardState(lane);
+  const bib = state.kind === 'finished' ? state.result.bib : state.kind === 'waiting' ? null : state.bib;
+  return bib === null ? null : (portraits.value.get(bib) ?? genericPortrait(bib));
+}
+// The winners announced
+const announced = new Set<string>();
+// The finalists selected on a race page, ready or running, as the race pages see them to wait for the announcement of
+// their duel (a card of a line can show the last result of a finalist still selected)
+const duelBibs = computed(() => new Set(takenParticipants(instances.value, competitionName.value, event.value ?? '', { line: null, bib: null }).keys()));
+// The duels formed at the last update: one is announced again once formed again
+let formed = new Set<string>();
+const liveLoaded = ref(false);
+let watchedEvent: string | null = null;
+const eventKey = () => `${competitionName.value}\n${event.value}`;
+function announce(found: Announcement[]): void {
+  for (const announcement of found) {
+    if (announced.has(announcement.key)) continue;
+    // Not announced later either when the setting is turned on
+    announced.add(announcement.key);
+    if (announcementsOn.value) announcements.value.push(announcement);
+  }
+}
+watch([finals, duelBibs, liveLoaded], ([current]) => {
+  if (!current || current.problem || !liveLoaded.value) return;
+  const found = duelsOnLines(current, duelBibs.value);
+  const before = formed;
+  formed = new Set(found.map(({ key }) => key));
+  if (watchedEvent !== eventKey()) {
+    watchedEvent = eventKey();
+    announced.clear();
+    announcements.value = [];
+    return;
+  }
+  for (const announcement of found) {
+    if (before.has(announcement.key) || !announcementsOn.value) continue;
+    // Once: one formed again before its turn came is not announced twice
+    if (!announcements.value.some(({ key }) => key === announcement.key)) announcements.value.push(announcement);
+  }
+});
+watch(finals, (current, previous) => {
+  if (current && previous && watchedEvent === eventKey()) announce(duelsJustWon(previous, current));
+});
+watch([competitionName, event], () => {
+  watchedEvent = null;
+  announcements.value = [];
+});
+// Those waiting are dropped when the setting is turned off
+watch(announcementsOn, (on) => {
+  if (!on) announcements.value = [];
+});
+/** The result of a finalist in a duel, e.g. "10.58", "DQ" or "10.58 / 10.40" after a tie. */
+const announcedResult = (side: DuelSide) =>
+  side.results.map(({ value, dq }) => (dq || value === null ? t('common.status.dq') : showValue(value))).join(' / ') ||
+  (side.forfeit ? t('finals.forfeit') : '');
+
 /**
  * The duel of a participant of finals, with the result of their opponent, e.g. "Final · against 12 Léa (10.25)". Nothing
  * for one just selected in a round robin who can meet either of the others.
@@ -343,6 +419,7 @@ async function loadLive(): Promise<void> {
     const response = await fetch('/api/live');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     instances.value = (await response.json()).instances;
+    liveLoaded.value = true;
   } catch (e) {
     error.value = t('live.loadError', { error: e instanceof Error ? e.message : String(e) });
   }
@@ -362,6 +439,8 @@ async function loadResults(): Promise<void> {
     highlightSecondsSetting.value = 15;
     highlightUntilNext.value = false;
     virtualRanking.value = false;
+    livePortraits.value = true;
+    announcementsOn.value = true;
     liveColumns.value = null;
     standings.value = emptyStandings();
     return;
@@ -384,6 +463,8 @@ async function loadResults(): Promise<void> {
     highlightSecondsSetting.value = participantsBody.settings?.highlightSeconds ?? 15;
     highlightUntilNext.value = participantsBody.settings?.highlightUntilNext ?? false;
     virtualRanking.value = participantsBody.settings?.virtualRanking ?? false;
+    livePortraits.value = participantsBody.settings?.livePortraits ?? true;
+    announcementsOn.value = participantsBody.settings?.announcements ?? true;
     liveColumns.value = participantsBody.settings?.liveColumns ?? null;
     error.value = null;
   } catch (e) {
@@ -393,6 +474,7 @@ async function loadResults(): Promise<void> {
 
 function onMessage(message: ServerMessage): void {
   onFinalsMessage(message);
+  onPortraitsMessage(message);
   if (message.type === 'LIVE_UPDATE') {
     instances.value = message.instances;
   } else if (message.type === 'SETTINGS_UPDATE' && isHere(message)) {
@@ -405,6 +487,8 @@ function onMessage(message: ServerMessage): void {
     highlightSecondsSetting.value = message.settings.highlightSeconds ?? 15;
     highlightUntilNext.value = message.settings.highlightUntilNext ?? false;
     virtualRanking.value = message.settings.virtualRanking ?? false;
+    livePortraits.value = message.settings.livePortraits ?? true;
+    announcementsOn.value = message.settings.announcements ?? true;
     liveColumns.value = message.settings.liveColumns ?? null;
     // The times depend on the precision and rounding
     loadResults();
@@ -430,6 +514,15 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
 <template>
   <main class="page live">
+    <DuelAnnouncement
+      v-if="finals && announcementsOn && announcements.length > 0"
+      :key="announcements[0].key"
+      :announcement="announcements[0]"
+      :label="duelLabel(finals, announcements[0].duel.id, t)"
+      :portraits="livePortraits ? portraits : undefined"
+      :result="announcedResult"
+      @done="announcements.shift()"
+    />
 
     <p v-if="error || finalsError" class="alert error">{{ error ?? finalsError }}</p>
 
@@ -441,48 +534,53 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
     <template v-else-if="eventExists">
       <section class="track" :aria-label="$t('live.onTrack')">
         <p v-if="onTrack.length === 0" class="muted empty">{{ $t('live.nobody', { competition: competitionName, event }) }}</p>
-        <article v-for="lane in onTrack" :key="lane.key" class="lane" :class="cardState(lane).kind">
+        <article v-for="lane in onTrack" :key="lane.key" class="lane" :class="[cardState(lane).kind, { portrait: lanePortrait(lane) }]">
           <div class="lane-name">{{ lane.instance.name }} · {{ lane.line.line }}</div>
-          <template v-for="state in [cardState(lane)]" :key="state.kind">
-            <template v-if="state.kind === 'running'">
-              <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
-              <template v-for="ms in [elapsed(lane.instance, state.startedAt)]" :key="state.startedAt">
-                <div class="clock mono" :class="finals ? duelTrend(state.bib, state.duel, ms) : virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
-                <div v-if="!finals" class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
+          <div class="lane-row">
+            <img v-if="lanePortrait(lane)" class="lane-portrait" :src="lanePortrait(lane)!" alt="" />
+            <div class="lane-body">
+              <template v-for="state in [cardState(lane)]" :key="state.kind">
+                <template v-if="state.kind === 'running'">
+                  <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                  <template v-for="ms in [elapsed(lane.instance, state.startedAt)]" :key="state.startedAt">
+                    <div class="clock mono" :class="finals ? duelTrend(state.bib, state.duel, ms) : virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
+                    <div v-if="!finals" class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
+                  </template>
+                  <div class="best">{{ bestText(state.bib, state.duel) }}</div>
+                </template>
+                <template v-else-if="state.kind === 'ready'">
+                  <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                  <template v-if="state.distanceCm !== null">
+                    <div class="clock mono pending">{{ showValue(state.distanceCm) }}</div>
+                    <div class="status-text">{{ $t('live.toValidate') }}</div>
+                  </template>
+                  <div v-else class="status-text">{{ $t('live.ready') }}</div>
+                  <div v-if="state.waitingFor" class="status-text muted">{{ $t('finals.waitingFor', { who: waitedFor(state.waitingFor) }) }}</div>
+                  <div class="best">{{ bestText(state.bib, state.duel) }}</div>
+                </template>
+                <template v-else-if="state.kind === 'selected'">
+                  <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                  <div class="status-text muted">{{ $t('live.nextUp') }}</div>
+                  <div class="best">{{ bestText(state.bib) }}</div>
+                </template>
+                <template v-else-if="state.kind === 'finished'">
+                  <div class="who"><span class="bib">{{ state.result.bib }}</span> {{ state.result.name }}</div>
+                  <div v-if="state.result.status === 'ok' && valueOfResult(state.result) !== null" class="clock mono done">
+                    {{ showValue(valueOfResult(state.result)!) }}
+                  </div>
+                  <div v-else class="status-text void">{{ $t(`common.status.${state.result.status}`) }}</div>
+                  <div class="best">{{ bestText(state.result.bib, state.result.duel) }}</div>
+                </template>
+                <div v-else class="status-text muted">{{ $t('live.waiting') }}</div>
               </template>
-              <div class="best">{{ bestText(state.bib, state.duel) }}</div>
-            </template>
-            <template v-else-if="state.kind === 'ready'">
-              <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
-              <template v-if="state.distanceCm !== null">
-                <div class="clock mono pending">{{ showValue(state.distanceCm) }}</div>
-                <div class="status-text">{{ $t('live.toValidate') }}</div>
-              </template>
-              <div v-else class="status-text">{{ $t('live.ready') }}</div>
-              <div v-if="state.waitingFor" class="status-text muted">{{ $t('finals.waitingFor', { who: waitedFor(state.waitingFor) }) }}</div>
-              <div class="best">{{ bestText(state.bib, state.duel) }}</div>
-            </template>
-            <template v-else-if="state.kind === 'selected'">
-              <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
-              <div class="status-text muted">{{ $t('live.nextUp') }}</div>
-              <div class="best">{{ bestText(state.bib) }}</div>
-            </template>
-            <template v-else-if="state.kind === 'finished'">
-              <div class="who"><span class="bib">{{ state.result.bib }}</span> {{ state.result.name }}</div>
-              <div v-if="state.result.status === 'ok' && valueOfResult(state.result) !== null" class="clock mono done">
-                {{ showValue(valueOfResult(state.result)!) }}
-              </div>
-              <div v-else class="status-text void">{{ $t(`common.status.${state.result.status}`) }}</div>
-              <div class="best">{{ bestText(state.result.bib, state.result.duel) }}</div>
-            </template>
-            <div v-else class="status-text muted">{{ $t('live.waiting') }}</div>
-          </template>
+            </div>
+          </div>
         </article>
       </section>
 
       <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
         <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
-        <FinalsBracket v-else :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" />
+        <FinalsBracket v-else :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" />
         <p class="muted provisional">{{ $t('live.provisionalNote') }}</p>
       </section>
       <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">
@@ -571,6 +669,30 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
   border-left: 8px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
+}
+.lane-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+/* The portrait of the finalist, on the whole height of the card, its face in view */
+.lane-row {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+}
+.lane.portrait .lane-row {
+  min-height: 130px;
+}
+.lane-portrait {
+  flex: none;
+  align-self: stretch;
+  width: min(34%, 140px);
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: 50% 30%;
 }
 .lane.ready {
   border-left-color: var(--warn);

@@ -59,7 +59,7 @@ describe('competitions and participants', () => {
         const { status, body } = await call('GET', '/competitions/CFM26/100m/participants');
         expect(status).toBe(200);
         expect(body.participants.map((p: any) => p.bib)).toEqual(['7', '12']);
-        expect(body.settings).toEqual({ measure: 'time', format: 'ranking', finalsSource: null, finalists: 8, finalsExcluded: [], smallFinal: false, waitForOpponent: true, attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
+        expect(body.settings).toEqual({ measure: 'time', format: 'ranking', finalsSource: null, finalists: 8, finalsExcluded: [], finalsFilter: null, smallFinal: false, waitForOpponent: true, livePortraits: true, announcements: true, attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
         expect((await call('GET', '/competitions/CFM26/nope/participants')).status).toBe(404);
     });
 });
@@ -155,8 +155,11 @@ describe('event types', () => {
                 measure: 'distance',
                 format: 'ranking',
                 finalists: 8,
+                finalsFilter: null,
                 smallFinal: false,
                 waitForOpponent: true,
+                livePortraits: true,
+                announcements: true,
                 attempts: 12,
                 attemptsPerDistance: 3,
                 minDistance: 100,
@@ -470,8 +473,11 @@ describe('event settings', () => {
             finalsSource: null,
             finalists: 8,
             finalsExcluded: [],
+            finalsFilter: null,
             smallFinal: false,
             waitForOpponent: true,
+            livePortraits: true,
+            announcements: true,
             attempts: 3,
             attemptsPerDistance: null,
             minDistance: null,
@@ -1111,6 +1117,42 @@ describe('sponsors', () => {
     });
 });
 
+describe('portraits', () => {
+    const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const put = (bib: string, content: Buffer) => fetch(`${base}/competitions/CFM26/Finals/portraits/${encodeURIComponent(bib)}`, { method: 'PUT', body: content });
+    const list = async () => (await call('GET', '/competitions/CFM26/Finals/portraits')).body.portraits;
+
+    beforeEach(() => writeFiles({ 'CFM26/Finals/config.yaml': '' }));
+
+    it('saves, replaces, serves and removes the portrait of a bib, recorded as removed for the sync', async () => {
+        expect((await put('12', JPEG)).status).toBe(201);
+        const [first] = await list();
+        expect(first).toMatchObject({ bib: '12', url: expect.stringMatching(/^\/api\/competitions\/CFM26\/Finals\/portraits\/12\?v=\d+$/) });
+        const served = await fetch(`${base}${first.url.slice('/api'.length)}`);
+        expect(Buffer.from(await served.arrayBuffer())).toEqual(JPEG);
+
+        // Another kind of image replaces it
+        expect((await put('12', PNG)).status).toBe(200);
+        expect(fs.readdirSync(path.join(workDir(), 'CFM26/Finals/portraits')).sort()).toEqual(['12.png', 'portraits.yaml']);
+        expect(readFile('CFM26/Finals/portraits/portraits.yaml')).toContain('- 12.jpg');
+
+        expect((await fetch(`${base}/competitions/CFM26/Finals/portraits/12`, { method: 'DELETE' })).status).toBe(204);
+        expect(await list()).toEqual([]);
+        expect(readFile('CFM26/Finals/portraits/portraits.yaml')).toContain('- 12.png');
+        expect((await call('DELETE', '/competitions/CFM26/Finals/portraits/12')).status).toBe(404);
+        expect((await call('GET', '/competitions/CFM26/Finals/portraits/12')).status).toBe(404);
+    });
+
+    it('refuses what is not an image, a bib that cannot name a file, and an unknown event', async () => {
+        expect((await put('12', Buffer.from('<svg></svg>'))).status).toBe(422);
+        expect((await put('a:b', JPEG)).status).toBe(422);
+        expect((await put('12', Buffer.alloc(0))).status).toBe(422);
+        expect((await fetch(`${base}/competitions/CFM26/nope/portraits/12`, { method: 'PUT', body: JPEG })).status).toBe(404);
+        expect((await call('GET', '/competitions/CFM26/nope/portraits')).status).toBe(404);
+    });
+});
+
 describe('finals', () => {
     const start = '2026-11-05T10:00:00Z';
     const finish = (seconds: number) => `2026-11-05T10:00:${seconds}Z`;
@@ -1146,6 +1188,10 @@ describe('finals', () => {
         expect(bibs(await finals())).toEqual(['5', '3', '2', '1']);
         await save({ finalists: 10 });
         expect(bibs(await finals())).toEqual(['5', '4', '3', '2', '1']);
+        // Only those of a club
+        await save({ finalsFilter: { column: 'Club', match: 'equals', value: 'A' } });
+        expect(bibs(await finals())).toEqual(['4', '3', '2', '1']);
+        expect((await save({ finalsFilter: { column: 'Club', match: 'like', value: 'A' } })).status).toBe(422);
         expect((await call('GET', '/competitions/CFM26/100m/finals')).body).toEqual({ finals: null });
         expect((await call('GET', '/competitions/CFM26/nope/finals')).status).toBe(404);
     });
