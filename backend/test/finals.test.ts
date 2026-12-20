@@ -60,13 +60,32 @@ describe('knockout', () => {
         expect(over.ranking.map(({ bib }) => bib)).toEqual(['2', '1', '4', '3']);
     });
 
-    it('decides a tie, or a duel without valid result, by one more run each', () => {
+    it('decides a tie by one more run each', () => {
         const tie = buildBracket(finalists(2), duel('final', 1, 800, 2, 800), RULES);
         expect(tie.rounds[0].duels[0]).toMatchObject({ decided: false, tieBreak: true });
         expect(tie.rounds[0].duels[0].sides.map((side) => side.allowed)).toEqual([2, 2]);
-        const failed = [...duel('final', 1, 'dq', 2, 'dq'), run('final', 1, 900)];
-        expect(canRun(buildBracket(finalists(2), failed, RULES))).toEqual(['2']);
-        expect(buildBracket(finalists(2), [...failed, run('final', 2, 950)], RULES).rounds[0].duels[0].winner).toBe('1');
+        const tieBreak = [...duel('final', 1, 800, 2, 800), run('final', 1, 900)];
+        expect(canRun(buildBracket(finalists(2), tieBreak, RULES))).toEqual(['2']);
+        expect(buildBracket(finalists(2), [...tieBreak, run('final', 2, 950)], RULES).rounds[0].duels[0].winner).toBe('1');
+    });
+
+    it('sends no one on from a duel where both are disqualified: no more run, the next opponent wins', () => {
+        const runs = [...duel('semifinal-1', 1, 'dq', 4, 'dq'), ...duel('semifinal-2', 2, 800, 3, 900)];
+        const bracket = buildBracket(finalists(4), runs, RULES);
+        expect(bracket.rounds[0].duels[0]).toMatchObject({ decided: true, winner: null, tieBreak: false });
+        expect(canRun(bracket)).toEqual([]);
+        expect(pairs(bracket)[1]).toEqual(['none-2']);
+        expect(bracket.rounds[1].duels[0]).toMatchObject({ decided: true, winner: '2' });
+        expect(bracket.current).toBeNull();
+        expect(ranks(bracket)).toEqual({ 2: 1, 3: 2, 1: 3, 4: 4 });
+    });
+
+    it('sends neither to the small final', () => {
+        const runs = [...duel('semifinal-1', 1, 'dq', 4, 'dq'), ...duel('semifinal-2', 2, 800, 3, 900)];
+        const bracket = buildBracket(finalists(4), runs, { ...RULES, smallFinal: true });
+        expect(pairs(bracket)).toEqual([['1-4', '2-3'], ['none-3'], ['none-2']]);
+        expect(bracket.current).toBeNull();
+        expect(ranks(bracket)).toEqual({ 2: 1, 3: 2, 1: 3, 4: 4 });
     });
 
     it('keeps the best of several attempts, and ignores invalid runs and those of another duel', () => {

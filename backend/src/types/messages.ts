@@ -62,7 +62,8 @@ export interface Finalist {
 
 /** A side of a duel: a finalist, not known yet (pending), or nobody (empty: the other one is exempt). */
 export interface DuelSide {
-    kind: 'finalist' | 'pending' | 'empty';
+    // empty: nobody, the other one is exempt; none: nobody from a duel without winner (both disqualified, or forfeit)
+    kind: 'finalist' | 'pending' | 'empty' | 'none';
     seed: number | null;
     bib: string | null;
     name: string;

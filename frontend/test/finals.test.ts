@@ -10,7 +10,8 @@ const robin = (...done: string[][]): Finals => {
   const duels = [['2', '3'], ['1', '3'], ['1', '2']].map(([a, b], index): Duel => {
     const ran = done[index] ?? [];
     const decided = ran.length === 2;
-    return { id: `round-robin-${index + 1}`, sides: [side(a, !ran.includes(a)), side(b, !ran.includes(b))], decided, winner: decided ? a : null, tieBreak: false };
+    const sideOf = (bib: string): DuelSide => ({ ...side(bib, !ran.includes(bib)), results: ran.includes(bib) ? [{ value: 900, dq: false }] : [] });
+    return { id: `round-robin-${index + 1}`, sides: [sideOf(a), sideOf(b)], decided, winner: decided ? a : null, tieBreak: false };
   });
   const current = duels.findIndex((duel) => !duel.decided);
   return {
@@ -54,6 +55,17 @@ describe('announcements', () => {
   it('announces the winner of a duel just decided', () => {
     expect(duelsJustWon(robin(), robin([], [], ['1', '2']))).toMatchObject([{ kind: 'winner', winner: { bib: '1' }, loser: { bib: '2' } }]);
     expect(duelsJustWon(robin([], [], ['1', '2']), robin([], [], ['1', '2']))).toEqual([]);
+  });
+
+  it('announces no winner without a duel: against nobody, or without a run', () => {
+    const before = robin();
+    const after = robin([], [], ['1', '2']);
+    const duel = after.rounds[2].duels[0];
+    duel.sides[1] = { ...duel.sides[1], kind: 'none', bib: null, name: '', results: [] };
+    expect(duelsJustWon(before, after)).toEqual([]);
+    const qualified = robin([], [], ['1', '2']);
+    qualified.rounds[2].duels[0].sides[0].results = [];
+    expect(duelsJustWon(before, qualified)).toEqual([]);
   });
 
   // The drawing of a portrait without its bib

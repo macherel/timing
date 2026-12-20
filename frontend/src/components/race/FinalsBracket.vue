@@ -18,8 +18,9 @@ const props = defineProps<{
   currentOnly?: boolean;
   // Without the places (the results page has them in its table)
   withoutPlaces?: boolean;
-  // Without the ✅ of a finalist qualified without a run (the live page: the winner is highlighted)
-  withoutQualified?: boolean;
+  // For the spectators (the live page): no ✅ for a finalist qualified without a run (the winner is highlighted), and a
+  // dash where there will be no value (a run failed, nobody facing a finalist, exempt or not)
+  spectators?: boolean;
   // A click on a finalist selects them
   selectable?: boolean;
   // The finalists to highlight, by bib, in their duel with an opponent on another line
@@ -63,8 +64,10 @@ const isCurrent = ({ round, index }: ShownRound) => (props.finals.roundRobin ? r
 const ranked = computed(() => props.finals.ranking.filter(({ rank }) => props.finals.roundRobin || rank !== null));
 
 const showValue = (value: number) => formatValue(value, props.measure, props.precision);
-const resultText = (side: DuelSide) => side.results.map(({ value }) => (value === null ? t('common.status.dq') : showValue(value))).join(' / ');
-const nobody = (side: DuelSide) => t(side.kind === 'empty' ? 'finals.exempt' : 'finals.pending');
+const NO_VALUE = '–';
+const resultText = (side: DuelSide) => side.results.map(({ value }) => (value !== null ? showValue(value) : props.spectators ? NO_VALUE : t('common.status.dq'))).join(' / ');
+const nobody = (side: DuelSide) =>
+  side.kind !== 'pending' && props.spectators ? NO_VALUE : t(side.kind === 'empty' ? 'finals.exempt' : side.kind === 'none' ? 'finals.nobody' : 'finals.pending');
 </script>
 
 <template>
@@ -110,7 +113,7 @@ const nobody = (side: DuelSide) => t(side.kind === 'empty' ? 'finals.exempt' : '
                   >
                     <span aria-hidden="true">✅</span>
                   </button>
-                  <span v-if="side.qualified && !withoutQualified" class="result qualified" :title="$t('finals.qualified')" data-testid="qualified">
+                  <span v-if="side.qualified && !spectators" class="result qualified" :title="$t('finals.qualified')" data-testid="qualified">
                     <span role="img" :aria-label="$t('finals.qualified')">✅</span>
                     <button
                       v-if="absentable"

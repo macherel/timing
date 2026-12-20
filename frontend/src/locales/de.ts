@@ -614,6 +614,8 @@ const de: Messages = {
     current: 'Aktuelle Runde: {round}',
     over: 'Die Finals sind beendet.',
     exempt: 'Freilos',
+    // A side of a duel without finalist: both of the duel before were disqualified (or forfeit)
+    nobody: 'Niemand',
     pending: 'Noch offen',
     forfeit: 'Verzicht',
     tieBreak: 'Gleichstand: je ein weiterer Lauf',

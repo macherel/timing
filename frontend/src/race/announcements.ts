@@ -24,7 +24,10 @@ export function duelsOnLines(finals: Finals, onLines: ReadonlySet<string>): Anno
     .map((duel) => ({ kind: 'versus', key: `versus\n${duel.id}`, duel, sides: duel.sides }));
 }
 
-/** The duels decided in `after` that were not in `before`, with their winner. */
+/**
+ * The duels decided in `after` that were not in `before`, with their winner. Not those won without a duel: against
+ * nobody (exempt, or both of the duel before disqualified), or without a run (qualified, or the other one forfeits).
+ */
 export function duelsJustWon(before: Finals, after: Finals): Announcement[] {
   const undecided = new Set(before.rounds.flatMap((round) => round.duels.filter((duel) => !duel.decided).map((duel) => duel.id)));
   return after.rounds.flatMap((round) =>
@@ -32,6 +35,7 @@ export function duelsJustWon(before: Finals, after: Finals): Announcement[] {
       const winner = duel.sides.find((side) => side.bib !== null && side.bib === duel.winner);
       const loser = duel.sides.find((side) => side !== winner);
       if (!duel.decided || !undecided.has(duel.id) || !winner || !loser) return [];
+      if (loser.bib === null || winner.results.length === 0) return [];
       return [{ kind: 'winner', key: `winner\n${duel.id}\n${winner.bib}`, duel, winner, loser }];
     }),
   );

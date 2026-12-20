@@ -32,8 +32,11 @@ export interface Bracket {
     ranking: FinalsRanking[];
 }
 
-/** Who is on a side of a duel: a finalist, the winner (or loser) of a duel not decided yet, or nobody. */
-type Slot = Finalist | 'pending' | 'empty';
+/**
+ * Who is on a side of a duel: a finalist, the winner (or loser) of a duel not decided yet, nobody (the other one is
+ * exempt), or nobody from a duel decided without winner (both disqualified, or both forfeit).
+ */
+type Slot = Finalist | 'pending' | 'empty' | 'none';
 
 /** The seeds of a bracket of `size` places (a power of two), from top to bottom: 1-8, 4-5, 2-7, 3-6 for 8. */
 export function seedOrder(size: number): number[] {
@@ -72,12 +75,12 @@ function sideOf(slot: Slot): DuelSide {
 
 /**
  * A duel, from the runs of the event. It is decided once both finalists had their runs: the best valid result wins,
- * and a finalist without a valid result loses. A tie (the same result, or no valid result on either side) is decided by
- * one more run each, as many times as needed; in a round robin, a duel without any valid result has no winner.
+ * and a finalist without a valid result loses. A tie (the same result) is decided by one more run each, as many times
+ * as needed. A duel without any valid result (both disqualified) has no winner: no one goes on from it.
  * A finalist who forfeits loses a duel that is not decided; one without opponent wins it. A finalist qualified in it
  * without a run wins it, whatever the runs.
  */
-function playDuel(id: string, slots: [Slot, Slot], runs: RunResult[], rules: BracketRules, roundRobin: boolean): Duel {
+function playDuel(id: string, slots: [Slot, Slot], runs: RunResult[], rules: BracketRules): Duel {
     const sides = slots.map(sideOf) as [DuelSide, DuelSide];
     const duel: Duel = { id, sides, decided: false, winner: null, tieBreak: false };
     const [a, b] = slots;
@@ -121,7 +124,7 @@ function playDuel(id: string, slots: [Slot, Slot], runs: RunResult[], rules: Bra
     if (!runsA.done || !runsB.done) return wait([!runsA.done, !runsB.done], [rules.attempts, rules.attempts], false);
     const winner = winnerOf(...planned);
     if (winner) return decide(winner);
-    if (roundRobin && planned[0] === null) return decide(null);
+    if (planned[0] === null) return decide(null);
     for (let n = 0; ; n++) {
         const [extraA, extraB] = [runsA.extra[n], runsB.extra[n]];
         if (extraA) show(sides[0], [extraA]);
@@ -156,27 +159,40 @@ function knockout(finalists: Finalist[], runs: RunResult[], rules: BracketRules)
     const place = (losers: Finalist[]) => {
         for (const loser of [...losers].sort((a, b) => b.seed - a.seed)) ranks.set(loser.bib, places--);
     };
+    // Both disqualified: neither goes on, to the small final either
+    const bothDisqualified = (duel: Duel) => duel.decided && duel.winner === null && duel.sides.every((side) => side.kind === 'finalist' && !side.forfeit);
     const losersOf = (duel: Duel) =>
         duel.decided ? duel.sides.flatMap((side) => (side.bib !== null && side.bib !== duel.winner ? [byBib.get(side.bib)!] : [])) : [];
-    const winnerOf = (duel: Duel): Slot => (!duel.decided ? 'pending' : duel.winner === null ? 'empty' : byBib.get(duel.winner)!);
+    const winnerOf = (duel: Duel): Slot => (!duel.decided ? 'pending' : duel.winner === null ? 'none' : byBib.get(duel.winner)!);
     // The places of the losers of a round are known once it is over, and those of the rounds before it
     let placing = true;
     const placeRound = (duels: Duel[], losers: Finalist[]) => {
         placing = placing && duels.every((duel) => duel.decided);
-        if (placing) place(losers);
+        if (!placing) return;
+        // Those disqualified both in their duel after those who lost theirs
+        const disqualified = new Set(duels.filter((duel) => bothDisqualified(duel)).flatMap((duel) => duel.sides.map((side) => side.bib)));
+        place(losers.filter((loser) => disqualified.has(loser.bib)));
+        place(losers.filter((loser) => !disqualified.has(loser.bib)));
     };
 
     let slots: Slot[] = seedOrder(size).map((seed) => finalists[seed - 1] ?? 'empty');
     for (let of = size; of >= 2; of /= 2) {
         const pairs = Array.from({ length: of / 2 }, (_, index) => [slots[2 * index], slots[2 * index + 1]] as [Slot, Slot]);
-        const duels = pairs.map((pair, index) => playDuel(of === 2 ? 'final' : `${ROUND_IDS[of] ?? `round-of-${of}`}-${index + 1}`, pair, runs, rules, false));
+        const duels = pairs.map((pair, index) => playDuel(of === 2 ? 'final' : `${ROUND_IDS[of] ?? `round-of-${of}`}-${index + 1}`, pair, runs, rules));
         slots = duels.map(winnerOf);
         if (of === 4 && rules.smallFinal) {
             rounds.push({ kind: 'knockout', of, duels });
-            // Both forfeit in a semifinal: the first of them by seed keeps the place in the small final
+            // Both forfeit in a semifinal: the first of them by seed keeps the place in the small final; both
+            // disqualified: none of them
             const losers = duels.map((duel) => losersOf(duel).sort((a, b) => a.seed - b.seed));
-            placeRound(duels, losers.flatMap((list) => list.slice(1)));
-            const third = playDuel('small-final', duels.map((duel, index): Slot => (duel.decided ? (losers[index][0] ?? 'empty') : 'pending')) as [Slot, Slot], runs, rules, false);
+            const toSmallFinal = (index: number) => !bothDisqualified(duels[index]);
+            placeRound(duels, losers.flatMap((list, index) => list.slice(toSmallFinal(index) ? 1 : 0)));
+            const third = playDuel(
+                'small-final',
+                duels.map((duel, index): Slot => (!duel.decided ? 'pending' : toSmallFinal(index) ? (losers[index][0] ?? 'empty') : 'none')) as [Slot, Slot],
+                runs,
+                rules,
+            );
             rounds.push({ kind: 'smallFinal', of: 2, duels: [third] });
             placeRound([third], losersOf(third));
             if (placing && third.winner !== null) place([byBib.get(third.winner)!]);
@@ -202,7 +218,7 @@ const ROUND_IDS: Record<number, string> = { 8: 'quarterfinal', 4: 'semifinal' };
 function roundRobin(finalists: Finalist[], runs: RunResult[], rules: BracketRules): Omit<Bracket, 'current'> {
     const [first, second, third] = finalists;
     const pairs: [Slot, Slot][] = [[second, third], [first, third], [first, second]];
-    const duels = pairs.map((pair, index) => playDuel(`round-robin-${index + 1}`, pair, runs, rules, true));
+    const duels = pairs.map((pair, index) => playDuel(`round-robin-${index + 1}`, pair, runs, rules));
     const over = duels.every((duel) => duel.decided);
     const standings = finalists.map((finalist) => {
         // Their result in each duel: the best of its planned runs (those that decide a tie are left out)

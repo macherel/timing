@@ -69,7 +69,9 @@ test('runs the rounds one after the other, the live page showing the bracket', a
   await page.goto('/CFM26/Finals/race');
   await chooseLine(page);
   await live.goto('/CFM26/Finals/live');
-  await expect(live.getByTestId('duel-quarterfinal-1')).toContainText('Exempt');
+  // A dash facing an exempt finalist on the live page, Exempt on the race page
+  await expect(live.getByTestId('duel-quarterfinal-1').locator('.side').nth(1)).toHaveText('–');
+  await expect(page.getByTestId('duel-quarterfinal-1').last()).toContainText('Exempt');
 
   // Only the participants of the current round: the first two are exempt
   await participantInput(page).click();
@@ -600,4 +602,30 @@ test('qualifies a finalist without a run from the bracket, and cancels it', asyn
   await duel.getByTestId('bracket-unqualify').click();
   await expect(duel.getByTestId('qualified')).toHaveCount(0);
   await expect(duel.getByTestId('bracket-qualify')).toHaveCount(2);
+});
+
+test('lets no one go on from a duel where both are disqualified, shown with dashes on the live page', async ({ page, request }) => {
+  await setup(request, 4, 'format: finals\nfinalsSource: 100m\nannouncements: false\n');
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  await page.goto('/CFM26/Finals/race');
+  await chooseLine(page, 'Line 1');
+  const duel = page.getByTestId('duel-semifinal-1').first();
+  for (const name of ['Rider 4', 'Rider 1']) {
+    page.once('dialog', (dialog) => dialog.accept());
+    await duel.locator('.side', { hasText: name }).getByTestId('bracket-absent').click();
+    await expect(duel.locator('.side', { hasText: name })).toContainText('Failed');
+  }
+  // No run left for either, no tie break
+  await expect(duel.getByTestId('bracket-absent')).toHaveCount(0);
+  await expect(duel.locator('.winner')).toHaveCount(0);
+  await expect(duel.locator('.tie')).toHaveCount(0);
+
+  // The live page: dashes where there will be no value, Nobody facing the winner of the other semifinal
+  const semifinal = live.getByTestId('duel-semifinal-1');
+  await expect(semifinal.locator('.result')).toHaveText(['–', '–']);
+  await expect(live.getByTestId('duel-final')).toContainText('–');
+  await expect(live.getByTestId('duel-final')).not.toContainText('Nobody');
+  await expect(page.getByTestId('duel-final').first()).toContainText('Nobody');
+  await live.screenshot({ path: test.info().outputPath('both-disqualified.png'), fullPage: true });
 });

@@ -3202,7 +3202,7 @@ components:
             type: object
             required: [kind, seed, bib, name, forfeit, results, canRun, allowed]
             properties:
-              kind: { type: string, enum: [finalist, pending, empty], description: 'pending: not known yet; empty: nobody, the other one is exempt' }
+              kind: { type: string, enum: [finalist, pending, empty, none], description: 'pending: not known yet; empty: nobody, the other one is exempt; none: nobody, from a duel without winner (both disqualified, or both forfeit), the other one wins' }
               seed: { type: [integer, 'null'] }
               bib: { type: [string, 'null'] }
               name: { type: string }
