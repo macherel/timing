@@ -185,9 +185,9 @@ const nobody = (side: DuelSide) =>
   flex-direction: column;
   /*
    * As large as the names fit in their column (about 15 characters per width of a column), and the duels of the first
-   * round in the height of the screen left under the title bar and the lines (a little less than 6em each)
+   * round in the height the page leaves it (--bracket-room; a little less than 6em each)
    */
-  font-size: clamp(0.95rem, min((100vw - 80px) / var(--columns) / 15, (90vh - 230px) / (var(--first-duels) * 5.8 + 3)), 2.4rem);
+  font-size: clamp(0.95rem, min((100vw - 80px) / var(--columns) / 15, var(--bracket-room, 90vh - 230px) / (var(--first-duels) * 5.8 + 3)), 2.4rem);
 }
 .spectators .rounds {
   flex: 1;

@@ -529,7 +529,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 </script>
 
 <template>
-  <main class="page live" :class="{ 'finals-live': finals && !finals.problem }">
+  <main class="page live" :class="{ 'finals-live': finals && !finals.problem, 'lane-portraits': finals && livePortraits }">
     <DuelAnnouncement
       v-if="finals && announcementsOn && announcements.length > 0"
       :key="announcements[0].key"
@@ -556,40 +556,42 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
           <div class="lane-row">
             <img v-if="lanePortrait(lane)" class="lane-portrait" :src="lanePortrait(lane)!" alt="" />
             <div class="lane-body">
-              <template v-for="state in [cardState(lane)]" :key="state.kind">
-                <template v-if="state.kind === 'running'">
-                  <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
-                  <template v-for="ms in [elapsed(lane.instance, state.startedAt)]" :key="state.startedAt">
-                    <div class="clock mono" :class="finals ? duelTrend(state.bib, state.duel, ms) : virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
-                    <div v-if="!finals" class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
+              <div class="lane-content">
+                <template v-for="state in [cardState(lane)]" :key="state.kind">
+                  <template v-if="state.kind === 'running'">
+                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                    <template v-for="ms in [elapsed(lane.instance, state.startedAt)]" :key="state.startedAt">
+                      <div class="clock mono" :class="finals ? duelTrend(state.bib, state.duel, ms) : virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
+                      <div v-if="!finals" class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
+                    </template>
+                    <div class="best">{{ bestText(state.bib, state.duel) }}</div>
                   </template>
-                  <div class="best">{{ bestText(state.bib, state.duel) }}</div>
-                </template>
-                <template v-else-if="state.kind === 'ready'">
-                  <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
-                  <template v-if="state.distanceCm !== null">
-                    <div class="clock mono pending">{{ showValue(state.distanceCm) }}</div>
-                    <div class="status-text">{{ $t('live.toValidate') }}</div>
+                  <template v-else-if="state.kind === 'ready'">
+                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                    <template v-if="state.distanceCm !== null">
+                      <div class="clock mono pending">{{ showValue(state.distanceCm) }}</div>
+                      <div class="status-text">{{ $t('live.toValidate') }}</div>
+                    </template>
+                    <div v-else class="status-text">{{ $t('live.ready') }}</div>
+                    <div v-if="state.waitingFor" class="status-text muted">{{ $t('finals.waitingFor', { who: waitedFor(state.waitingFor) }) }}</div>
+                    <div class="best">{{ bestText(state.bib, state.duel) }}</div>
                   </template>
-                  <div v-else class="status-text">{{ $t('live.ready') }}</div>
-                  <div v-if="state.waitingFor" class="status-text muted">{{ $t('finals.waitingFor', { who: waitedFor(state.waitingFor) }) }}</div>
-                  <div class="best">{{ bestText(state.bib, state.duel) }}</div>
+                  <template v-else-if="state.kind === 'selected'">
+                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                    <div class="status-text muted">{{ $t('live.nextUp') }}</div>
+                    <div class="best">{{ bestText(state.bib) }}</div>
+                  </template>
+                  <template v-else-if="state.kind === 'finished'">
+                    <div class="who"><span class="bib">{{ state.result.bib }}</span> {{ state.result.name }}</div>
+                    <div v-if="state.result.status === 'ok' && valueOfResult(state.result) !== null" class="clock mono done">
+                      {{ showValue(valueOfResult(state.result)!) }}
+                    </div>
+                    <div v-else class="status-text void">{{ $t(`common.status.${state.result.status}`) }}</div>
+                    <div class="best">{{ bestText(state.result.bib, state.result.duel) }}</div>
+                  </template>
+                  <div v-else class="status-text muted">{{ $t('live.waiting') }}</div>
                 </template>
-                <template v-else-if="state.kind === 'selected'">
-                  <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
-                  <div class="status-text muted">{{ $t('live.nextUp') }}</div>
-                  <div class="best">{{ bestText(state.bib) }}</div>
-                </template>
-                <template v-else-if="state.kind === 'finished'">
-                  <div class="who"><span class="bib">{{ state.result.bib }}</span> {{ state.result.name }}</div>
-                  <div v-if="state.result.status === 'ok' && valueOfResult(state.result) !== null" class="clock mono done">
-                    {{ showValue(valueOfResult(state.result)!) }}
-                  </div>
-                  <div v-else class="status-text void">{{ $t(`common.status.${state.result.status}`) }}</div>
-                  <div class="best">{{ bestText(state.result.bib, state.result.duel) }}</div>
-                </template>
-                <div v-else class="status-text muted">{{ $t('live.waiting') }}</div>
-              </template>
+              </div>
             </div>
           </div>
         </article>
@@ -661,6 +663,15 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 <style scoped>
 .live {
   font-size: 1.1em;
+  /*
+   * The room of a card of a line kept, with or without lines, so that what is below does not move when a line changes:
+   * that of a card running (its virtual rank included), and in finals that of a card with its portrait. In rem (the
+   * font of the page is 1.1rem), for the bracket of finals too, whose font is another
+   */
+  --lane-height: calc(13.6 * 1.1rem);
+}
+.live.lane-portraits {
+  --lane-height: calc(15 * 1.1rem);
 }
 /* Finals: the whole width of the screen, the bracket on the height left under the lines */
 .live.finals-live {
@@ -672,6 +683,8 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
   min-height: calc(100dvh - 56px);
   padding-inline: clamp(16px, 2vw, 40px);
   padding-bottom: 16px;
+  /* The height left to the bracket: under the title bar, the margins of the page, the lines and the space above it */
+  --bracket-room: calc(100dvh - 56px - 32px - 24px - var(--lane-height) - 8px);
 }
 .finals-live .finals {
   display: flex;
@@ -703,14 +716,20 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 16px;
   margin: 16px 0 8px;
+  min-height: var(--lane-height);
 }
 .empty {
   grid-column: 1 / -1;
+  align-self: center;
+  text-align: center;
 }
 .lane {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  /* As high as in its highest state, whatever its state */
+  min-height: var(--lane-height);
+  box-sizing: border-box;
   padding: 16px 20px;
   border: 1px solid var(--border);
   border-left: 8px solid var(--border);
@@ -721,8 +740,39 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
   min-width: 0;
+  container: lane-body / inline-size;
+}
+.lane-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* A wide card: the time on the right, larger, beside the name, the state and the best */
+@container lane-body (min-width: 420px) {
+  .lane-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+    row-gap: 6px;
+  }
+  .lane-content > * {
+    grid-column: 1;
+  }
+  .lane-content > .clock {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    font-size: 5em;
+  }
+  /* On the height of the lines beside it, whatever their number, those then in the middle of it */
+  .lane-content:has(> :last-child:nth-child(3)) > .clock {
+    grid-row: 1 / span 2;
+  }
+  .lane-content:has(> :last-child:nth-child(4)) > .clock {
+    grid-row: 1 / span 3;
+  }
 }
 /* The portrait of the finalist, on the whole height of the card, its face in view */
 .lane-row {
