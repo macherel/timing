@@ -79,7 +79,7 @@ const nobody = (side: DuelSide) =>
 </script>
 
 <template>
-  <div class="finals-bracket" :class="{ spectators }" :style="spectators ? { '--first-duels': firstDuels } : undefined">
+  <div class="finals-bracket" :class="{ spectators }" :style="spectators ? { '--first-duels': firstDuels, '--columns': columns.length } : undefined">
     <div class="rounds" :class="{ 'current-only': currentOnly }" data-testid="bracket">
       <div v-for="(column, position) in columns" :key="position" class="column">
         <section v-for="{ round, index } in column" :key="index" class="round" :class="{ current: isCurrent({ round, index }), small: round.kind === 'smallFinal' }">
@@ -176,21 +176,42 @@ const nobody = (side: DuelSide) =>
 
 <style scoped>
 /*
- * For the spectators (the live page): larger with the screen, on the space given, but no higher than some room around
- * each duel of the first round, so that those of the next rounds stay close to them
+ * For the spectators (the live page): larger with the screen, on the space given. --first-duels, the number of duels of
+ * the first round, lets the page give it no more than some room around each, so that those of the next rounds stay
+ * close to them
  */
 .spectators {
   display: flex;
   flex-direction: column;
-  max-height: calc(var(--first-duels) * 7em + 3em);
-  font-size: clamp(0.95rem, min(1.1vw, 1.9vh), 1.7rem);
+  /*
+   * As large as the names fit in their column (about 15 characters per width of a column), and the duels of the first
+   * round in the height of the screen left under the title bar and the lines (a little less than 6em each)
+   */
+  font-size: clamp(0.95rem, min((100vw - 80px) / var(--columns) / 15, (90vh - 230px) / (var(--first-duels) * 5.8 + 3)), 2.4rem);
 }
 .spectators .rounds {
   flex: 1;
   gap: clamp(20px, 2.5vw, 56px);
 }
+/* Narrow: the columns get narrower, their names on several lines, rather than scrolling sideways */
+.spectators .rounds {
+  overflow-x: visible;
+}
 .spectators .column {
-  min-width: 12em;
+  min-width: 0;
+}
+/* Very narrow (a phone): the rounds one under the other */
+.spectators {
+  container-type: inline-size;
+}
+@container (max-width: 640px) {
+  .spectators .rounds {
+    flex-direction: column;
+  }
+  .spectators .round,
+  .spectators .duels {
+    flex: none;
+  }
 }
 .spectators .duels {
   gap: 0.6em;
@@ -203,7 +224,7 @@ const nobody = (side: DuelSide) =>
   height: 1.9em;
 }
 .spectators h4 {
-  font-size: 1.05em;
+  font-size: 0.7em;
 }
 .rounds {
   display: flex;

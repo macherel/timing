@@ -678,8 +678,19 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
   flex: 1;
   flex-direction: column;
 }
+/*
+ * Apart from the lines: only the height the bracket leaves (it is given its own first), up to a tenth of the height of
+ * the screen, at least 8px
+ */
+.finals-live .finals::before {
+  content: '';
+  flex: 1 1 0;
+  min-height: 8px;
+  max-height: 10vh;
+}
 .finals-live .finals > .finals-bracket {
-  flex: 1;
+  /* No higher than some room around each duel of the first round (see FinalsBracket), unless it needs more */
+  flex: 0 1 calc(var(--first-duels) * 6em + 2.5em);
 }
 .choose {
   display: flex;
