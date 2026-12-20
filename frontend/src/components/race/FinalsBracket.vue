@@ -18,6 +18,8 @@ const props = defineProps<{
   currentOnly?: boolean;
   // Without the places (the results page has them in its table)
   withoutPlaces?: boolean;
+  // Without the ✅ of a finalist qualified without a run (the live page: the winner is highlighted)
+  withoutQualified?: boolean;
   // A click on a finalist selects them
   selectable?: boolean;
   // The finalists to highlight, by bib, in their duel with an opponent on another line
@@ -108,7 +110,7 @@ const nobody = (side: DuelSide) => t(side.kind === 'empty' ? 'finals.exempt' : '
                   >
                     <span aria-hidden="true">✅</span>
                   </button>
-                  <span v-if="side.qualified" class="result qualified" :title="$t('finals.qualified')" data-testid="qualified">
+                  <span v-if="side.qualified && !withoutQualified" class="result qualified" :title="$t('finals.qualified')" data-testid="qualified">
                     <span role="img" :aria-label="$t('finals.qualified')">✅</span>
                     <button
                       v-if="absentable"

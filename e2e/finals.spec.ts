@@ -588,7 +588,9 @@ test('qualifies a finalist without a run from the bracket, and cancels it', asyn
   await duel.locator('.side', { hasText: 'Rider 2' }).getByTestId('bracket-qualify').click();
   await expect(duel.locator('.winner')).toContainText('Rider 2');
   await expect(duel.getByTestId('qualified')).toHaveAttribute('title', 'Qualified');
-  await expect(live.getByTestId('duel-final').locator('.winner').getByTestId('qualified')).toBeVisible();
+  // The live page: the winner, without the ✅
+  await expect(live.getByTestId('duel-final').locator('.winner')).toContainText('Rider 2');
+  await expect(live.getByTestId('duel-final').getByTestId('qualified')).toHaveCount(0);
   await expect(duel.getByTestId('bracket-qualify')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('qualified.png'), fullPage: true });
 
