@@ -669,6 +669,9 @@ const de: Messages = {
       announcements: 'Jedes Duell und seinen Sieger im Vollbild auf der Live-Seite ankündigen',
       announcementsHint: 'Mit einer Animation: die beiden Finalisten einander gegenüber, wenn sie auf ihren Bahnen sind, dann der Sieger, mit Konfetti.',
       livePortraits: 'Die Porträts der Finalisten auf der Live-Seite zeigen',
+      bracketSeeds: 'Qualifikationsplätze im Turnierbaum',
+      bracketSeedsHint: 'Der Rang jedes Finalisten in der Rangliste, über die er sich qualifiziert hat, neben seinem Namen',
+      bracketSeedsChoices: { none: 'Nie', first: 'Nur in der ersten Runde', all: 'In jeder Runde' },
       portraitStyle: 'Stil der allgemeinen Porträts',
       portraitStyleHint: 'Für die Finalisten ohne Porträt. Jede Startnummer bekommt ihr eigenes, das sich mit dem Namen des Wettbewerbs ändert: jedes Jahr ein neues Aussehen.',
       portraitStyles: {

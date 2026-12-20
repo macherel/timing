@@ -801,10 +801,10 @@ onMounted(reload);
     <section v-else-if="finals" class="card" data-testid="finals">
       <h3 v-if="finals.current !== null">{{ finals.roundRobin ? $t('finals.roundRobin') : $t('finals.current', { round: roundLabel(finals.rounds[finals.current], finals.current, t) }) }}</h3>
       <p v-else>{{ $t('finals.over') }}</p>
-      <FinalsBracket v-if="finals.current !== null" :finals="finals" :measure="measure" :precision="settings.precision" current-only :highlighted="awaitedSides" :selectable="!locked" :absentable="!locked && !busy && !!line" @select="selectByBib" @absent="disqualifyAbsent" @qualify="qualify" @unqualify="(bib, duel) => qualify(bib, duel, true)" />
+      <FinalsBracket v-if="finals.current !== null" :seeds="settings.bracketSeeds" :finals="finals" :measure="measure" :precision="settings.precision" current-only :highlighted="awaitedSides" :selectable="!locked" :absentable="!locked && !busy && !!line" @select="selectByBib" @absent="disqualifyAbsent" @qualify="qualify" @unqualify="(bib, duel) => qualify(bib, duel, true)" />
       <details>
         <summary>{{ $t('finals.bracket') }}</summary>
-        <FinalsBracket :finals="finals" :measure="measure" :precision="settings.precision" :highlighted="awaitedSides" :selectable="!locked" :absentable="!locked && !busy && !!line" @select="selectByBib" @absent="disqualifyAbsent" @qualify="qualify" @unqualify="(bib, duel) => qualify(bib, duel, true)" />
+        <FinalsBracket :seeds="settings.bracketSeeds" :finals="finals" :measure="measure" :precision="settings.precision" :highlighted="awaitedSides" :selectable="!locked" :absentable="!locked && !busy && !!line" @select="selectByBib" @absent="disqualifyAbsent" @qualify="qualify" @unqualify="(bib, duel) => qualify(bib, duel, true)" />
       </details>
     </section>
 

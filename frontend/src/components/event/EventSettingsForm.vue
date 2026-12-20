@@ -6,7 +6,7 @@ export type SettingsSection = 'basic' | 'advanced' | 'lock' | 'export';
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { EventSettings, EventType, EventTypeSettings, CompetitionsResponse, UdaColumn, FinalsFilter } from '../../types';
+import type { BracketSeeds, EventSettings, EventType, EventTypeSettings, CompetitionsResponse, UdaColumn, FinalsFilter } from '../../types';
 import { fromLocalInput, toLocalInput } from '../../race/dateTime';
 import { DECIMALS, formatDuration } from '../../format';
 import { canTrigger, keyLabel } from '../../race/keys';
@@ -120,6 +120,7 @@ const finalsExcludedInput = ref<string[]>([]);
 const smallFinalInput = ref(false);
 const waitForOpponentInput = ref(true);
 const livePortraitsInput = ref(true);
+const bracketSeedsInput = ref<BracketSeeds>('first');
 const portraitStyleInput = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
 const announcementsInput = ref(true);
 // For a distance, the attempts at one same distance as typed, empty for unlimited
@@ -282,6 +283,7 @@ const fields = () =>
     smallFinalInput.value,
     waitForOpponentInput.value,
     livePortraitsInput.value,
+    bracketSeedsInput.value,
     portraitStyleInput.value,
     announcementsInput.value,
     String(attemptsInput.value ?? '').trim(),
@@ -384,6 +386,7 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   smallFinalInput.value = settings.smallFinal ?? false;
   waitForOpponentInput.value = settings.waitForOpponent ?? true;
   livePortraitsInput.value = settings.livePortraits ?? true;
+  bracketSeedsInput.value = settings.bracketSeeds ?? 'first';
   portraitStyleInput.value = portraitStyleOf(settings.portraitStyle);
   announcementsInput.value = settings.announcements ?? true;
   attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
@@ -552,6 +555,7 @@ async function save(): Promise<void> {
           smallFinal: smallFinalInput.value,
           waitForOpponent: waitForOpponentInput.value,
           livePortraits: livePortraitsInput.value,
+          bracketSeeds: bracketSeedsInput.value,
           portraitStyle: portraitStyleInput.value,
           announcements: announcementsInput.value,
           ...(props.forType ? {} : { finalsSource: finalsSourceInput.value || null, finalsExcluded: finalsExcludedInput.value }),
@@ -637,6 +641,7 @@ async function save(): Promise<void> {
           v-model:small-final="smallFinalInput"
           v-model:wait-for-opponent="waitForOpponentInput"
           v-model:live-portraits="livePortraitsInput"
+          v-model:bracket-seeds="bracketSeedsInput"
           v-model:portrait-style="portraitStyleInput"
           v-model:announcements="announcementsInput"
           :measure="measureInput"

@@ -629,3 +629,30 @@ test('lets no one go on from a duel where both are disqualified, shown with dash
   await expect(page.getByTestId('duel-final').first()).toContainText('Nobody');
   await live.screenshot({ path: test.info().outputPath('both-disqualified.png'), fullPage: true });
 });
+
+test('shows the qualification places in the first round of the brackets, in every round or in none', async ({ page, request }) => {
+  await setup(request, 6, 'format: finals\nfinalsSource: 100m\nfinalists: 6\n');
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  // The first two are exempt from the first round: 1 meets the winner of 4-5 in a semifinal
+  const seeds = (duel: string) => live.getByTestId(`duel-${duel}`).locator('.seed');
+  await expect(seeds('quarterfinal-2')).toHaveText(['4', '5']);
+  await expect(live.getByTestId('duel-semifinal-1')).toContainText('Rider 1');
+  await expect(seeds('semifinal-1')).toHaveCount(0);
+
+  await page.goto('/CFM26/Finals/config');
+  await expect(page.getByTestId('bracket-seeds')).toHaveValue('first');
+  await page.getByTestId('bracket-seeds').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('settings.png') });
+  await page.getByTestId('bracket-seeds').selectOption('all');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('bracketSeeds: all');
+  await expect(seeds('semifinal-1')).toHaveText(['1']);
+  await expect(seeds('quarterfinal-2')).toHaveText(['4', '5']);
+
+  // Saving goes back to the race page
+  await page.goto('/CFM26/Finals/config');
+  await page.getByTestId('bracket-seeds').selectOption('none');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(live.locator('.seed')).toHaveCount(0);
+});

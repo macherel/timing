@@ -60,6 +60,7 @@ const bestSetting = ref<EventSettings['best']>('shortest');
 const best = computed(() => bestRule({ measure: measure.value, best: bestSetting.value }));
 // Unit of the times (or distances): they are shown with as many decimals
 const precision = ref<EventSettings['precision']>('hundredth');
+const bracketSeeds = ref<EventSettings['bracketSeeds']>();
 // How many participants the ranking shows, the best first
 const rankingRowsSetting = ref(5);
 // How many seconds a participant who just ran stays highlighted in the ranking (and shown below the first ones)
@@ -439,6 +440,7 @@ async function loadResults(): Promise<void> {
     measure.value = 'time';
     bestSetting.value = 'shortest';
     precision.value = 'hundredth';
+    bracketSeeds.value = undefined;
     rankingRowsSetting.value = 5;
     highlightSecondsSetting.value = 15;
     highlightUntilNext.value = false;
@@ -464,6 +466,7 @@ async function loadResults(): Promise<void> {
     measure.value = participantsBody.settings?.measure ?? 'time';
     bestSetting.value = participantsBody.settings?.best ?? 'shortest';
     precision.value = participantsBody.settings?.precision ?? 'hundredth';
+    bracketSeeds.value = participantsBody.settings?.bracketSeeds;
     rankingRowsSetting.value = participantsBody.settings?.rankingRows ?? 5;
     highlightSecondsSetting.value = participantsBody.settings?.highlightSeconds ?? 15;
     highlightUntilNext.value = participantsBody.settings?.highlightUntilNext ?? false;
@@ -489,6 +492,7 @@ function onMessage(message: ServerMessage): void {
     measure.value = message.settings.measure ?? 'time';
     bestSetting.value = message.settings.best;
     precision.value = message.settings.precision;
+    bracketSeeds.value = message.settings.bracketSeeds;
     rankingRowsSetting.value = message.settings.rankingRows ?? 5;
     highlightSecondsSetting.value = message.settings.highlightSeconds ?? 15;
     highlightUntilNext.value = message.settings.highlightUntilNext ?? false;
@@ -588,7 +592,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
       <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
         <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
-        <FinalsBracket v-else spectators :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
+        <FinalsBracket v-else spectators :seeds="bracketSeeds" :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
         <p class="muted provisional">{{ $t('live.provisionalNote') }}</p>
       </section>
       <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">

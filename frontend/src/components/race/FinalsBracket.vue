@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { Duel, DuelSide, EventSettings, Finals, FinalsRound, Measure } from '../../types';
+import type { BracketSeeds, Duel, DuelSide, EventSettings, Finals, FinalsRound, Measure } from '../../types';
 import { formatValue } from '../../format';
 import { clockKey, roundLabel } from '../../race/finals';
 import { genericPortrait } from '../../race/genericPortrait';
@@ -27,6 +27,9 @@ const props = defineProps<{
   highlighted?: Map<string, DuelSide>;
   // The clock of the finalists running, by clockKey of their duel
   clocks?: Map<string, string>;
+  // The places of the finalists in the qualification beside them: in none of the rounds, the first one (the default,
+  // every duel of a round robin), or all
+  seeds?: BracketSeeds;
   // When given: the portrait of each finalist next to their name (by bib, else a generic one)
   portraits?: Map<string, string>;
   // The generic portrait of a finalist without one (else in the default style)
@@ -66,6 +69,8 @@ const ranked = computed(() => props.finals.ranking.filter(({ rank }) => props.fi
 const showValue = (value: number) => formatValue(value, props.measure, props.precision);
 const NO_VALUE = '–';
 const resultText = (side: DuelSide) => side.results.map(({ value }) => (value !== null ? showValue(value) : props.spectators ? NO_VALUE : t('common.status.dq'))).join(' / ');
+/** Whether the duels of a round show the places of their finalists in the qualification. */
+const showsSeeds = (index: number) => (props.seeds ?? 'first') === 'all' || ((props.seeds ?? 'first') === 'first' && (index === 0 || props.finals.roundRobin));
 // A dash facing an exempt finalist, as for nobody on the live page
 const nobody = (side: DuelSide) =>
   side.kind === 'empty' || (side.kind === 'none' && props.spectators) ? NO_VALUE : t(side.kind === 'none' ? 'finals.nobody' : 'finals.pending');
@@ -87,7 +92,8 @@ const nobody = (side: DuelSide) =>
                 :class="{ highlighted: isHighlighted(duel, side), winner: duel.decided && side.bib !== null && duel.winner === side.bib, loser: duel.decided && side.bib !== null && duel.winner !== side.bib }"
               >
                 <template v-if="side.bib !== null">
-                  <span class="seed" aria-hidden="true">{{ side.seed }}</span>
+                  <!-- Their place in the qualification -->
+                  <span v-if="showsSeeds(index)" class="seed" aria-hidden="true">{{ side.seed }}</span>
                   <img v-if="portraits" class="avatar" :class="{ generic: !portraits.has(side.bib) }" :src="portraits.get(side.bib) ?? (generic ?? genericPortrait)(side.bib)" alt="" />
                   <component :is="selectable ? 'button' : 'span'" :type="selectable ? 'button' : undefined" class="who" @click="selectable && $emit('select', side.bib, duel.id)">
                     <span class="bib">{{ side.bib }}</span> {{ side.name }}

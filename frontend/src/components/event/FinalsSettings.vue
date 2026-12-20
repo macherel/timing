@@ -5,7 +5,7 @@ import { usePortraits } from '../../composables/usePortraits';
 import { useRaceSocket } from '../../composables/useRaceSocket';
 import { genericPortrait, PORTRAIT_STYLES, type PortraitStyle } from '../../race/genericPortrait';
 import { portraitImage } from '../../race/portrait';
-import { passesFinalsFilter, type FinalsFilter } from '../../types';
+import { BRACKET_SEEDS, passesFinalsFilter, type BracketSeeds, type FinalsFilter } from '../../types';
 import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsResponse } from '../../types';
 
 /**
@@ -28,6 +28,8 @@ const smallFinal = defineModel<boolean>('smallFinal', { required: true });
 const waitForOpponent = defineModel<boolean>('waitForOpponent', { required: true });
 // On the live page: the portraits in the bracket and on the lines, the announcements on the whole screen
 const livePortraits = defineModel<boolean>('livePortraits', { required: true });
+// The places of the finalists in the qualification in the brackets: in none of their rounds, the first one, or all
+const bracketSeeds = defineModel<BracketSeeds>('bracketSeeds', { required: true });
 // The style of the generic portraits
 const portraitStyle = defineModel<PortraitStyle>('portraitStyle', { required: true });
 const announcements = defineModel<boolean>('announcements', { required: true });
@@ -262,6 +264,14 @@ async function restart(): Promise<void> {
         </ol>
       </template>
     </template>
+    <!-- After the list of the finalists, their places in it -->
+    <label class="field">
+      {{ $t('finals.settings.bracketSeeds') }}
+      <select v-model="bracketSeeds" data-testid="bracket-seeds">
+        <option v-for="choice in BRACKET_SEEDS" :key="choice" :value="choice">{{ $t(`finals.settings.bracketSeedsChoices.${choice}`) }}</option>
+      </select>
+    </label>
+    <p class="muted small">{{ $t('finals.settings.bracketSeedsHint') }}</p>
     <button v-if="started" type="button" class="danger" :disabled="restarting" data-testid="finals-restart" @click="restart">
       {{ $t('finals.settings.restart') }}
     </button>

@@ -34,6 +34,7 @@ const attempts = ref<number | null>(null);
 const measure = ref<NonNullable<EventSettings['measure']>>('time');
 const bestSetting = ref<EventSettings['best']>('shortest');
 const precision = ref<EventSettings['precision']>('hundredth');
+const bracketSeeds = ref<EventSettings['bracketSeeds']>();
 const error = ref<string | null>(null);
 const isDistance = computed(() => measure.value === 'distance');
 const best = computed(() => bestRule({ measure: measure.value, best: bestSetting.value }));
@@ -187,6 +188,7 @@ async function loadResults(): Promise<void> {
     measure.value = participantsBody.settings?.measure ?? 'time';
     bestSetting.value = participantsBody.settings?.best ?? 'shortest';
     precision.value = participantsBody.settings?.precision ?? 'hundredth';
+    bracketSeeds.value = participantsBody.settings?.bracketSeeds;
     error.value = null;
   } catch (e) {
     if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: e instanceof Error ? e.message : String(e) });
@@ -232,7 +234,7 @@ watch([competitionName, event, eventExists], () => {
     <template v-else-if="eventExists">
       <p v-if="finals?.problem" class="alert hint">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
       <template v-else-if="finals">
-        <FinalsBracket :finals="finals" :measure="measure" :precision="precision" without-places />
+        <FinalsBracket :finals="finals" :measure="measure" :precision="precision" :seeds="bracketSeeds" without-places />
         <FinalsExport :competition="competitionName" :event="event" :finals="finals" />
       </template>
       <div ref="head" class="head">
