@@ -461,8 +461,8 @@ td.time {
   box-shadow: inset 0 -1px 0 var(--border);
 }
 tr.found {
-  background: var(--accent-bg);
-  outline: 2px solid var(--accent);
+  background: var(--highlight-bg);
+  outline: 2px solid var(--highlight);
   outline-offset: -2px;
 }
 tr.no-time .time,

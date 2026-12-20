@@ -26,6 +26,7 @@ import DeviceEditor from '../components/config/DeviceEditor.vue';
 import LineEditor from '../components/config/LineEditor.vue';
 import WorkDirPanel from '../components/config/WorkDirPanel.vue';
 import SponsorEditor from '../components/SponsorEditor.vue';
+import ThemeEditor from '../components/ThemeEditor.vue';
 import ToastMessage from '../components/ToastMessage.vue';
 import PageTabs from '../components/PageTabs.vue';
 import { checkLock, unlockAdmin } from '../adminLock';
@@ -308,12 +309,13 @@ const route = useRoute();
 const router = useRouter();
 
 // Tabs, each with its URL: /config (lines), /config/devices, /config/network, /config/access, /config/folder,
-// /config/sponsors. The form stays whole across them: one save writes every tab. The folder tab is not part of the
-// form: the working directory holds config.yaml, so another one is chosen there even when config.yaml is invalid. Nor
-// is the sponsors tab: the sponsor images of every competition, each change saved at once
-const TABS = ['lines', 'devices', 'network', 'access', 'folder', 'sponsors'] as const;
+// /config/sponsors, /config/theme. The form stays whole across them: one save writes every tab. The folder tab is not
+// part of the form: the working directory holds config.yaml, so another one is chosen there even when config.yaml is
+// invalid. Nor are the sponsors tab (the sponsor images of every competition) and the theme tab (the general theme),
+// each change saved at once
+const TABS = ['lines', 'devices', 'network', 'access', 'folder', 'sponsors', 'theme'] as const;
 // The tabs that are not part of the form: their changes are saved at once
-const OWN_TABS: readonly Tab[] = ['folder', 'sponsors'];
+const OWN_TABS: readonly Tab[] = ['folder', 'sponsors', 'theme'];
 type Tab = (typeof TABS)[number];
 const tab = computed<Tab>(() => (TABS.find((name) => name !== 'lines' && name === route.params.tab) ?? 'lines'));
 const problemCount = (byIndex: Map<number, string[]>) => (validating.value ? 0 : [...byIndex.values()].reduce((sum, list) => sum + list.length, 0));
@@ -600,6 +602,9 @@ onUnmounted(() => {
         <h3>{{ $t('sponsors.folders.all') }}</h3>
         <p class="muted small">{{ $t('sponsors.hint') }}</p>
         <SponsorEditor scope="all" />
+      </section>
+      <section v-if="tab === 'theme'" id="panel-theme" role="tabpanel" aria-labelledby="tab-theme" class="card panel">
+        <ThemeEditor :competition="null" />
       </section>
     </template>
 

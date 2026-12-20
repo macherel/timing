@@ -220,15 +220,17 @@ h4 {
 .side + .side {
   border-top: 1px solid var(--border);
 }
+/* The opponent of the finalist chosen, in the main colour; the winner in that of the highlights of the theme */
 .side.highlighted {
-  background: var(--warn-bg);
-  box-shadow: inset 4px 0 0 var(--warn);
+  background: var(--accent-bg);
+  box-shadow: inset 4px 0 0 var(--accent);
 }
 .side.highlighted .who {
   font-weight: 700;
 }
 .side.winner {
-  background: var(--ok-bg);
+  background: var(--highlight-bg);
+  box-shadow: inset 4px 0 0 var(--highlight);
 }
 .side.winner .who {
   font-weight: 700;

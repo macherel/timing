@@ -262,7 +262,7 @@ async function restart(): Promise<void> {
         </ol>
       </template>
     </template>
-    <button v-if="started" type="button" class="secondary" :disabled="restarting" data-testid="finals-restart" @click="restart">
+    <button v-if="started" type="button" class="danger" :disabled="restarting" data-testid="finals-restart" @click="restart">
       {{ $t('finals.settings.restart') }}
     </button>
   </div>

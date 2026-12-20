@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { Finals, ParticipantsResponse } from '../../types';
 import { locale } from '../../i18n';
 import { finalsPdf, finalsPdfName } from '../../race/finalsPdf';
+import { currentTheme, customTheme, printAccent } from '../../theme';
 
 /** Downloads the bracket of finals as a PDF (see finalsPdf.ts), titled by the display name of the event, else its name. */
 const props = defineProps<{ competition: string; event: string; finals: Finals }>();
@@ -26,6 +27,8 @@ async function download(): Promise<void> {
       precision: settings.precision,
       locale: locale.value,
       t,
+      // The default PDF with the default theme
+      accent: customTheme.value ? printAccent(currentTheme.value) : undefined,
     });
     doc.save(finalsPdfName(props.competition, props.event));
   } catch (e) {

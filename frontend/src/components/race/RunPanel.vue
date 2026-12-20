@@ -693,10 +693,6 @@ tr.beyond td {
   background: var(--warn);
   border-color: var(--warn);
 }
-.status button.danger {
-  background: var(--error);
-  border-color: var(--error);
-}
 @media (max-width: 720px) {
   .run {
     grid-template-columns: 1fr;

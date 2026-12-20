@@ -14,6 +14,7 @@ import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPO
 import { configPath } from './hardware/deviceConfig.js';
 import { deleteRemovedPortraits, isPortraitName, PORTRAITS_DIR, PORTRAITS_FILE, portraitsDir, syncedPortraitFiles } from './portraits.js';
 import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
+import { THEME_FILE } from './theme.js';
 import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, refreshDuelStarts, releaseDuelStarts, writeUdaResults, type ResultRow } from './runService.js';
 
 const log = createLogger('Sync');
@@ -24,7 +25,8 @@ const log = createLogger('Sync');
  * - Discovery: every instance broadcasts an announcement on UDP port 41234 (its id, name, HTTP port and a hash of
  *   its key). Instances with the same key hash become peers; a peer that stops announcing is forgotten.
  * - Sync: each instance pulls from each peer, over HTTP: the list of competition files (participant CSVs, event
- *   config.yaml, results-reset.yaml and finals.yaml, the backups of the results and participants of an event) with their
+ *   config.yaml, results-reset.yaml and finals.yaml, the backups of the results and participants of an event, the
+ *   theme.yaml of the working directory and of a competition) with their
  *   modification time and hash, and the results file lines.
  *     - A file is copied when the peer's copy is newer; the copy keeps the peer's modification time, so it is not
  *       sent back.
@@ -331,7 +333,13 @@ function resultsDigest(rows: ResultRow[]): string {
 
 export async function buildManifest(): Promise<Manifest> {
     const manifest: Manifest = { protocol: PROTOCOL, serverTime: new Date().toISOString(), files: [], results: [] };
+    const generalTheme = path.join(getWorkDir(), THEME_FILE);
+    const generalStats = await fs.promises.stat(generalTheme).catch(() => null);
+    if (generalStats?.isFile()) manifest.files.push({ path: THEME_FILE, mtimeMs: generalStats.mtimeMs, hash: await fileHash(generalTheme, generalStats) });
     for (const competition of await visibleDirs(getWorkDir())) {
+        const theme = path.join(getWorkDir(), competition, THEME_FILE);
+        const themeStats = await fs.promises.stat(theme).catch(() => null);
+        if (themeStats?.isFile()) manifest.files.push({ path: `${competition}/${THEME_FILE}`, mtimeMs: themeStats.mtimeMs, hash: await fileHash(theme, themeStats) });
         for (const event of await visibleDirs(path.join(getWorkDir(), competition))) {
             const dir = path.join(getWorkDir(), competition, event);
             for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
@@ -403,11 +411,15 @@ function isSponsorPath(parts: string[]): boolean {
     );
 }
 
+/** Whether a synced path is the general theme, "theme.yaml", or that of a competition, "<competition>/theme.yaml". */
+const isThemePath = (parts: string[]) =>
+    parts[parts.length - 1] === THEME_FILE && (parts.length === 1 || (parts.length === 2 && parts[0].toLowerCase() !== SPONSORS_DIR));
+
 /** Whether a synced path is a file of the portraits folder of an event: "<competition>/<event>/portraits/<file>". */
 const isPortraitPath = (parts: string[]) => parts.length === 4 && parts[2] === PORTRAITS_DIR && (parts[3] === PORTRAITS_FILE || isPortraitName(parts[3]));
 
 /**
- * The absolute path of "<competition>/<event>/<file>", "<competition>/<event>/portraits/<file>", "<competition>/<event>/backup/<backup>/<file>" or of a file of
+ * The absolute path of "theme.yaml", "<competition>/theme.yaml", "<competition>/<event>/<file>", "<competition>/<event>/portraits/<file>", "<competition>/<event>/backup/<backup>/<file>" or of a file of
  * a sponsors folder in the working directory, or null when it is not a synced file name (so a peer cannot read or
  * write anything else, e.g. with "..").
  */
@@ -416,7 +428,7 @@ export function syncedFilePath(relative: unknown): string | null {
     const parts = relative.split('/');
     const validName = (name: string) => name !== '' && !name.startsWith('.') && !/[\\/:\0]/.test(name);
     if (!parts.every(validName)) return null;
-    if (isSponsorPath(parts)) return path.join(getWorkDir(), ...parts);
+    if (isSponsorPath(parts) || isThemePath(parts)) return path.join(getWorkDir(), ...parts);
     // A sponsors folder is not a competition nor an event
     if (parts.slice(0, -1).some((folder) => folder.toLowerCase() === SPONSORS_DIR)) return null;
     const synced =
@@ -504,6 +516,11 @@ async function pullOnce(peer: Peer): Promise<void> {
         log.info(`${remote.path} copied from "${peer.name}".`);
         if (isSponsorPath(remote.path.split('/'))) {
             sponsorsCopied = true;
+            continue;
+        }
+        if (isThemePath(remote.path.split('/'))) {
+            const parts = remote.path.split('/');
+            broadcastToUI({ type: 'THEME_UPDATE', competition: parts.length === 1 ? null : parts[0] });
             continue;
         }
         if (isPortraitPath(remote.path.split('/'))) {

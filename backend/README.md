@@ -299,8 +299,10 @@ The home page of the app lists the competitions found in the working directory. 
 ```
 <working directory>/
 ├── config.yaml
+├── theme.yaml                # optional general theme, written by the app
 ├── sponsors/                 # optional sponsor images of every competition
 ├── CFM26/
+│   ├── theme.yaml            # optional theme of the competition, written by the app
 │   ├── sponsors/             # optional sponsor images of the competition
 │   ├── 100m/
 │   │   ├── sponsors/         # optional sponsor images of the event
@@ -342,6 +344,36 @@ ID,LastName,FirstName,Country,Gender,Age Group
 - UTF-8 (with or without BOM) and Windows-1252 (Excel on Windows) are both read correctly.
 - Rows with a bib that is not a number, without a name, or with a bib already used in the event are skipped and listed on the race page.
 - Files are read on every request: reload the page after adding or editing them by hand.
+
+### Themes
+
+The colours and the mode of the pages. The general theme is that of every page; a competition can have its own, for the pages of its events (race, results, live and settings), the announcements of its finals and the PDF of their bracket. Unless the administration is locked, the general theme is changed on the _Theme_ tab of the Configuration page, and that of a competition on the _Theme_ tab of the settings of any of its events: a ready-made theme, or each colour chosen, and the mode; a preview shows it with the title of the event (on the Configuration page, of the first competition). Each change is shown at once, saved at once, followed by the open pages and synced. A competition uses the general theme until its own is changed, and goes back to it with _Use the general theme_.
+
+- **Main colour**: buttons, links, the first finalist (on the left) of the announcement of a duel, the PDF of finals. **Second colour**: the second finalist (on the right) of the announcement of a duel. With another theme than the default one, a band of both colours runs under the title bar. The icon of the app (the stopwatch of the menu button and of the browser tab) takes the main colour.
+- A colour too light (or too dark) for text is darkened on a light page, lightened on a dark one, its hue and saturation kept, until it is readable (a contrast of 4.5 at least); the large areas of colour take it as it is. The buttons and links take the main colour, else the second one, else a charcoal grey: the first that does not look red, as chosen or once made readable on the pages of the mode (a pink darkened for a light page turns red).
+- **Mode**: `auto` (that of the system, the default), `light` or `dark`.
+- **Page**: the background of the pages (the cards and the lines follow it), the colour of their text (kept readable on the background) the background of the title bar (its menus keep the colours of the page) and its text (automatic: white or black, whichever is readable; a colour chosen is adjusted to stay readable on the bar). Each is _Automatic_ (that of the mode), or a colour for the light pages and one for the dark pages: _Propose_ beside one gives it a colour from that of the other mode (a background or a text of the same hue with its lightness the other way round, a title bar darker for the dark pages, lighter for the light ones, the text of the title bar the same made readable on the other bar).
+- **Highlights**: the winner of a duel in the bracket, the run that just ended on the live page, the participant searched for in the results page: a tint and a line in the second colour (the default) or the main one, or a colour for the light pages and one for the dark pages, adjusted to stand out on the background (a contrast of 3 at least).
+- **Ready-made themes**: Violet, Ocean, Forest, Fire, Night (dark pages), Candy and CFM (the red and the pink of its logo), each with its two colours, its title bar and its background, light and dark.
+
+They are kept in a `theme.yaml`, in the working directory (the general theme) and in the competition folder (its own), written by the app:
+
+```yaml
+primary: '#0b6bcb'   # the main colour, #rrggbb
+secondary: '#f5a623' # the second colour
+mode: dark           # auto, light or dark
+background:          # auto, or a colour for each mode (one colour: for both)
+  light: '#f3f8fd'
+  dark: '#0b1622'
+text: auto
+titleBar:
+  light: '#0a3d6e'
+  dark: '#062440'
+titleBarText: auto   # auto (white or black), or a colour for each mode
+highlight: secondary # secondary or primary (that colour of the theme), or a colour for each mode
+```
+
+A setting missing or invalid is the one of the general theme (for a competition), else the default one (`#7a1fd1`, `#e8590c`, `auto`, the highlights in the second colour); what is invalid is shown on the _Theme_ tab. A competition back to the general theme keeps a `theme.yaml` without settings: a removed file would come back from a synced computer.
 
 ### Sponsors
 
@@ -553,8 +585,8 @@ sync:
 
 - Without a `sync` section, or without a key, sync is off. The file is read again every few seconds, so sync can be turned on or off without restarting.
 - **Discovery**: every instance announces itself every 3 s by UDP broadcast on port 41234 (its name, HTTP port and a hash of its key, never the key itself). The firewall must let UDP 41234 and the HTTP port (3001 by default) through; Windows asks the first time.
-- **What is synced**: everything in the competition folders, and the `sponsors` folders (of the working directory, the competitions and the events).
-  - Participant CSV files, event `config.yaml`, `results-reset.yaml` and `finals.yaml`, the backups of an event (`backup/<date>/`), and the sponsor images with their `sponsors.yaml`: the most recently modified copy wins, and keeps its modification time on the other computers.
+- **What is synced**: everything in the competition folders, the `sponsors` folders (of the working directory, the competitions and the events), and the `theme.yaml` of the working directory and of the competitions.
+  - Participant CSV files, event `config.yaml`, `results-reset.yaml` and `finals.yaml`, the backups of an event (`backup/<date>/`), the sponsor images with their `sponsors.yaml`, and the themes: the most recently modified copy wins, and keeps its modification time on the other computers.
   - The portraits of the finalists (`portraits/` of an event) likewise, a portrait removed in the app being listed in its `portraits.yaml`.
   - A sponsor image deleted or renamed in the app is listed in the `removed` of its `sponsors.yaml`, so the other computers delete it too, and do not send it back.
   - `<competition>-<event>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
@@ -612,6 +644,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 - `RESULT_UPDATE` `{ competition, event, result }`: the status of a saved run changed.
 - `SETTINGS_UPDATE` `{ competition, event, settings }`: the settings of an event were saved from the race page.
 - `PORTRAITS_UPDATE` `{ competition, event }`: the portraits of an event changed, from a page or by the sync.
+- `THEME_UPDATE` `{ competition }`: the theme of a competition, or the general one (`competition` null), changed, from a page or by the sync.
 - `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
 - `COMPETITIONS_UPDATE`: a competition or event was created from a page.
 - `SHUTDOWN`: the app is closed from a page and stops right after; the pages try to close their window, else say the app is stopped.

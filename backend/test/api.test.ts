@@ -608,6 +608,88 @@ describe('event settings', () => {
     });
 });
 
+describe('themes', () => {
+    const DEFAULT = { primary: '#7a1fd1', secondary: '#e8590c', mode: 'auto', background: null, text: null, titleBar: null, titleBarText: null, highlight: 'secondary' };
+
+    it('are the default one without theme.yaml', async () => {
+        expect(await call('GET', '/theme')).toEqual({ status: 200, body: { theme: DEFAULT, problems: [] } });
+        expect(await call('GET', '/competitions/CFM26/theme')).toEqual({ status: 200, body: { theme: DEFAULT, own: false, general: DEFAULT, problems: [] } });
+        expect((await call('GET', '/competitions/Nope/theme')).status).toBe(404);
+    });
+
+    it('saves the general theme, the colours in lowercase: the theme of the competitions without their own', async () => {
+        const saved = await call('PUT', '/theme', { primary: '#0B6BCB', secondary: '#fa3', mode: 'dark' });
+        const theme = { primary: '#0b6bcb', secondary: '#ffaa33', mode: 'dark', background: null, text: null, titleBar: null, titleBarText: null, highlight: 'secondary' };
+        expect(saved).toEqual({ status: 200, body: { theme, problems: [] } });
+        expect(readFile('theme.yaml')).toContain("primary: '#0b6bcb'");
+        expect((await call('GET', '/competitions/CFM26/theme')).body).toEqual({ theme, own: false, general: theme, problems: [] });
+    });
+
+    it('gives a competition its own theme, then takes it back to the general one', async () => {
+        // One colour: for both modes
+        await call('PUT', '/theme', { primary: '#111111', secondary: '#222222', mode: 'light', background: { light: '#FFF8E7', dark: '#1a1408' }, text: null, titleBar: '#111111', highlight: 'primary' });
+        const own = {
+            primary: '#0b6bcb',
+            secondary: '#ffaa33',
+            mode: 'dark',
+            background: null,
+            text: { light: '#222222', dark: '#eeeeee' },
+            titleBar: null,
+            titleBarText: { light: '#ffe066', dark: '#ffe066' },
+            highlight: { light: '#22c55e', dark: '#4ade80' },
+        };
+        const general = {
+            primary: '#111111',
+            secondary: '#222222',
+            mode: 'light',
+            background: { light: '#fff8e7', dark: '#1a1408' },
+            text: null,
+            titleBar: { light: '#111111', dark: '#111111' },
+            titleBarText: null,
+            highlight: 'primary',
+        };
+        expect((await call('PUT', '/competitions/CFM26/theme', own)).body).toEqual({ theme: own, own: true, general, problems: [] });
+        expect(readFile('CFM26/theme.yaml')).toContain("primary: '#0b6bcb'");
+        // Its auto colours are those of the mode, not those of the general theme
+        expect(readFile('CFM26/theme.yaml')).toContain('background: auto');
+        expect(readFile('CFM26/theme.yaml')).toContain("text:\n  light: '#222222'\n  dark: '#eeeeee'");
+        expect(readFile('CFM26/theme.yaml')).toContain("highlight:\n  light: '#22c55e'");
+        expect((await call('DELETE', '/competitions/CFM26/theme')).body).toEqual({ theme: general, own: false, general, problems: [] });
+        // Kept, without settings: removed, it would come back from a synced computer
+        expect(readFile('CFM26/theme.yaml')).not.toContain('primary:');
+    });
+
+    it('refuses an invalid theme, and an unknown competition', async () => {
+        const invalid = await call('PUT', '/competitions/CFM26/theme', { primary: 'blue', secondary: '#123', mode: 'night', font: 'x' });
+        expect(invalid.status).toBe(400);
+        expect(invalid.body.problems.join('\n')).toMatch(/primary.*mode.*font/s);
+        expect(fs.existsSync(path.join(workDir(), 'CFM26/theme.yaml'))).toBe(false);
+        expect((await call('PUT', '/theme', { primary: '#123456' })).status).toBe(400);
+        expect((await call('PUT', '/theme', { primary: '#123456', secondary: '#123', mode: 'auto', background: 'white' })).status).toBe(400);
+        expect((await call('PUT', '/theme', { primary: '#123456', secondary: '#123', mode: 'auto', background: { light: '#fff' } })).status).toBe(400);
+        expect((await call('PUT', '/theme', { primary: '#123456', secondary: '#123', mode: 'auto', highlight: 'green' })).status).toBe(400);
+        expect((await call('PUT', '/competitions/Nope/theme', { primary: '#123456', secondary: '#123', mode: 'auto' })).status).toBe(404);
+        expect((await call('DELETE', '/competitions/Nope/theme')).status).toBe(404);
+    });
+
+    it('takes the general one for what a theme.yaml written by hand does not set, or sets wrong', async () => {
+        writeFiles({ 'theme.yaml': 'mode: dark\ntitleBar: "#222"\n', 'CFM26/theme.yaml': 'primary: green\nsecondary: "#00ff00"\n' });
+        const { body } = await call('GET', '/competitions/CFM26/theme');
+        expect(body.theme).toEqual({
+            primary: '#7a1fd1',
+            secondary: '#00ff00',
+            mode: 'dark',
+            background: null,
+            text: null,
+            titleBar: { light: '#222222', dark: '#222222' },
+            titleBarText: null,
+            highlight: 'secondary',
+        });
+        expect(body.own).toBe(true);
+        expect(body.problems).toEqual(['theme.yaml: primary must be a colour such as #7a1fd1.']);
+    });
+});
+
 describe('a run with simulated gates', () => {
     const LINE = '/lines/Line%201';
 

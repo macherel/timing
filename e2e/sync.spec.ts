@@ -132,6 +132,24 @@ test('shares the sponsor images, their renaming and their deletion', async ({ pa
   await expect(page.getByTestId('sponsors-bottom').getByRole('img', { name: 'big bank' })).toBeVisible();
 });
 
+test('shares the general theme and that of a competition, followed by the open pages', async ({ page, request }) => {
+  for (const [file, content] of Object.entries(SAMPLE)) {
+    fs.mkdirSync(path.dirname(path.join(a.dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(a.dir, file), content);
+  }
+  await expect.poll(() => readFile('CFM26/100m/men.csv', b.dir), { timeout: 15_000 }).toBe(SAMPLE['CFM26/100m/men.csv']);
+  await page.goto(url(b, '/CFM26/100m/live'));
+  const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+
+  expect((await request.put(url(a, '/api/theme'), { data: { primary: '#1f7a3d', secondary: '#c9a227', mode: 'light' } })).status()).toBe(200);
+  await expect.poll(() => readFile('theme.yaml', b.dir), { timeout: 15_000 }).toContain("primary: '#1f7a3d'");
+  await expect.poll(accent, { timeout: 15_000 }).toBe('#1f7a3d');
+
+  expect((await request.put(url(a, '/api/competitions/CFM26/theme'), { data: { primary: '#c62828', secondary: '#f59e0b', mode: 'dark' } })).status()).toBe(200);
+  await expect.poll(accent, { timeout: 15_000 }).not.toBe('#1f7a3d');
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.mode), { timeout: 15_000 }).toBe('dark');
+});
+
 test('blocks the start of a finalist until their opponent is ready on the other computer', async ({ request }) => {
   const files = {
     'CFM26/200m/all.csv': 'bib;name\n1;Rider 1\n2;Rider 2\n',

@@ -6,6 +6,7 @@ import SyncIndicator from '../SyncIndicator.vue';
 import { adminLocked } from '../../adminLock';
 import { listTarget, pageLock } from '../../selection';
 import { quitApp } from '../../shutdown';
+import { barIcon } from '../../theme';
 
 const SECTIONS = ['race', 'admin'] as const;
 
@@ -70,7 +71,8 @@ async function openWithKeyboard(): Promise<void> {
       @click="toggle"
       @keydown.down.prevent="openWithKeyboard"
     >
-      <img src="/favicon.svg" class="logo" alt="" />
+      <!-- In the colour of the theme, readable on its title bar -->
+      <img :src="barIcon" class="logo" alt="" />
       <span v-if="syncKind === 'warn'" class="warn-dot" :title="$t('nav.syncProblem')" :aria-label="$t('nav.syncProblemLabel')"></span>
       <span class="caret" aria-hidden="true">▾</span>
     </button>
@@ -211,6 +213,11 @@ async function openWithKeyboard(): Promise<void> {
   font: inherit;
   text-align: left;
   color: var(--error);
+  font-weight: 600;
   cursor: pointer;
+}
+.item.quit::before {
+  content: '⏻' / '';
+  margin-right: 6px;
 }
 </style>

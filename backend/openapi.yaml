@@ -33,6 +33,10 @@ tags:
       event-types.yaml at the root of the working directory (not synced)
   - name: Sponsors
     description: The sponsor images of the working directory, the competitions and the events, and where the pages show them
+  - name: Themes
+    description: |
+      The colours and the mode of the pages: the general theme (theme.yaml of the working directory), and that of a
+      competition over it, for the pages of its events (theme.yaml of its folder); both synced
   - name: Results
     description: Saved runs of an event (<competition>-<event>-results.csv)
   - name: Run
@@ -97,6 +101,50 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HardwareStatus' }
+
+  /theme:
+    get:
+      tags: [Themes]
+      summary: Reads the general theme
+      description: >-
+        The theme of every page, but those of the events of a competition that has its own: the settings of the
+        theme.yaml of the working directory (synced), the default ones for what it does not set; and what is wrong in it.
+      operationId: getGeneralTheme
+      responses:
+        '200':
+          description: The general theme
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme, problems]
+                properties:
+                  theme: { $ref: '#/components/schemas/Theme' }
+                  problems: { type: array, items: { type: string }, description: What is wrong in theme.yaml }
+    put:
+      tags: [Themes]
+      summary: Changes the general theme
+      description: >-
+        Writes the theme.yaml of the working directory, the colours as #rrggbb in lowercase. Pages get a
+        `THEME_UPDATE` message (competition null), and the sync copies it to the other computers.
+      operationId: saveGeneralTheme
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Theme' }
+      responses:
+        '200':
+          description: The theme saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme, problems]
+                properties:
+                  theme: { $ref: '#/components/schemas/Theme' }
+                  problems: { type: array, items: { type: string }, maxItems: 0 }
+        '400': { $ref: '#/components/responses/BadRequest' }
 
   /competitions:
     get:
@@ -191,6 +239,61 @@ paths:
         '409': { $ref: '#/components/responses/Exists' }
         '422':
           description: Invalid name, or unknown event type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /competitions/{competition}/theme:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+    get:
+      tags: [Themes]
+      summary: Reads the theme of a competition
+      description: >-
+        The theme of the pages of the events of the competition, of the announcements of its finals and of the PDF of
+        their bracket: the settings of the theme.yaml of its folder (synced) over the general theme; with whether it
+        has its own, the general theme, and what is wrong in its theme.yaml.
+      operationId: getCompetitionTheme
+      responses:
+        '200': { $ref: '#/components/responses/CompetitionTheme' }
+        '404':
+          description: Unknown competition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    put:
+      tags: [Themes]
+      summary: Gives a competition its own theme
+      description: >-
+        Writes the theme.yaml of the competition folder, the colours as #rrggbb in lowercase. Pages get a
+        `THEME_UPDATE` message, and the sync copies it to the other computers. Only the pages hide it while the
+        administration is locked.
+      operationId: saveCompetitionTheme
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Theme' }
+            example: { primary: '#0b6bcb', secondary: '#f5a623', mode: dark }
+      responses:
+        '200': { $ref: '#/components/responses/CompetitionTheme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Unknown competition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+    delete:
+      tags: [Themes]
+      summary: Takes a competition back to the general theme
+      description: >-
+        Writes a theme.yaml without settings in the competition folder (a removed one would come back from a synced
+        computer). Pages get a `THEME_UPDATE` message.
+      operationId: resetCompetitionTheme
+      responses:
+        '200': { $ref: '#/components/responses/CompetitionTheme' }
+        '404':
+          description: Unknown competition
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -2257,6 +2360,18 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
+    CompetitionTheme:
+      description: The theme of the competition
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [theme, own, general, problems]
+            properties:
+              theme: { $ref: '#/components/schemas/Theme' }
+              own: { type: boolean, description: Whether the competition has its own theme (else it is the general one) }
+              general: { $ref: '#/components/schemas/Theme' }
+              problems: { type: array, items: { type: string }, description: What is wrong in its theme.yaml }
     BadRequest:
       description: Missing or wrong fields in the request
       content:
@@ -2432,6 +2547,69 @@ components:
       properties:
         file: { type: string, examples: [town.png] }
         created: { type: boolean, description: Whether the image is new }
+    Theme:
+      type: object
+      description: >-
+        In a request, background, text, titleBar and titleBarText can be left out (auto), and highlight (secondary); an answer has them all.
+      required: [primary, secondary, mode]
+      additionalProperties: false
+      properties:
+        primary:
+          type: string
+          pattern: '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$'
+          description: The main colour (buttons, links, highlights, the first finalist of a duel)
+          examples: ['#7a1fd1']
+        secondary:
+          type: string
+          pattern: '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$'
+          description: The second colour (the second finalist of a duel, the band under the title bar)
+          examples: ['#e8590c']
+        mode:
+          type: string
+          enum: [auto, light, dark]
+          description: Light or dark pages; auto, those of the system
+        background:
+          oneOf:
+            - { type: 'null' }
+            - $ref: '#/components/schemas/ModeColors'
+          description: The background of the pages, for each mode; null (auto), that of the mode
+          examples: [{ light: '#f3f8fd', dark: '#0b1a2b' }]
+        text:
+          oneOf:
+            - { type: 'null' }
+            - $ref: '#/components/schemas/ModeColors'
+          description: The colour of the text, for each mode, adjusted to stay readable; null (auto), that of the mode
+          examples: [{ light: '#1e293b', dark: '#e2e8f0' }]
+        titleBar:
+          oneOf:
+            - { type: 'null' }
+            - $ref: '#/components/schemas/ModeColors'
+          description: The background of the title bar, for each mode, its text in white or black; null (auto), that of the mode
+          examples: [{ light: '#0a3d6e', dark: '#062440' }]
+        titleBarText:
+          oneOf:
+            - { type: 'null' }
+            - $ref: '#/components/schemas/ModeColors'
+          description: The text of the title bar, for each mode, adjusted to stay readable on it; null (auto), white or black
+          examples: [{ light: '#ffe066', dark: '#ffe066' }]
+        highlight:
+          oneOf:
+            - { type: string, enum: [primary, secondary] }
+            - $ref: '#/components/schemas/ModeColors'
+          description: >-
+            The colour of what is highlighted (the winner of a duel in the bracket, a run that just ended, a participant
+            found): that colour of the theme (secondary by default), or a colour for each mode
+          examples: [secondary]
+
+    ModeColors:
+      type: object
+      description: A colour for the light pages and one for the dark pages (in a request, one colour is taken for both)
+      required: [light, dark]
+      additionalProperties: false
+      properties:
+        light: { type: string, pattern: '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$', examples: ['#f3f8fd'] }
+        dark: { type: string, pattern: '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$', examples: ['#0b1a2b'] }
+
     Problems:
       type: object
       required: [problems]

@@ -195,6 +195,12 @@ export interface SponsorsUpdateMessage {
     type: 'SPONSORS_UPDATE';
 }
 
+/** Sent to every frontend client when the theme of a competition, or the general one (null), changed (from a page, or copied by the sync). */
+export interface ThemeUpdateMessage {
+    type: 'THEME_UPDATE';
+    competition: string | null;
+}
+
 /** Sent to every frontend client when the portraits of an event changed (from a page, or copied by the sync). */
 export interface PortraitsUpdateMessage {
     type: 'PORTRAITS_UPDATE';
@@ -268,6 +274,7 @@ export type ServerMessage =
     | CompetitionsUpdateMessage
     | SponsorsUpdateMessage
     | PortraitsUpdateMessage
+    | ThemeUpdateMessage
     | WorkDirChangedMessage
     | ShutdownMessage
     | RaceUpdateMessage

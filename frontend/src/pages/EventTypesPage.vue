@@ -69,7 +69,7 @@ async function remove(type: EventType): Promise<void> {
           </div>
           <span class="buttons">
             <RouterLink :to="{ name: 'eventType', params: { type: type.name } }" class="button secondary">{{ $t('eventTypes.edit') }}</RouterLink>
-            <button type="button" class="secondary" :aria-label="$t('eventTypes.removeOf', { type: type.name })" @click="remove(type)">
+            <button type="button" class="danger" :aria-label="$t('eventTypes.removeOf', { type: type.name })" @click="remove(type)">
               {{ $t('eventTypes.remove') }}
             </button>
           </span>

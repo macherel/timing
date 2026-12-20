@@ -574,6 +574,11 @@ export async function createEvent(competition: string, name: string, type?: Part
  * Folder of an event, or null when the competition or event does not exist. The names are checked against the
  * directory listing, so a request cannot reach files outside the working directory.
  */
+/** The folder of a competition, or null when it does not exist. */
+export async function competitionDir(competition: string): Promise<string | null> {
+    return (await subdirectories(getWorkDir())).includes(competition) ? path.join(getWorkDir(), competition) : null;
+}
+
 export async function eventDir(competition: string, event: string): Promise<string | null> {
     if (!(await subdirectories(getWorkDir())).includes(competition)) return null;
     if (!(await subdirectories(path.join(getWorkDir(), competition))).includes(event)) return null;

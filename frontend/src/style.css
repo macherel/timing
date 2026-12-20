@@ -1,13 +1,27 @@
 :root {
-  --text: #2b2833;
-  --text-h: #08060d;
-  --text-muted: #6b6375;
-  --bg: #fff;
-  --surface: #faf9fb;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #7a1fd1;
-  --accent-bg: rgba(170, 59, 255, 0.1);
+  /* The colours of the theme of the page (theme.ts), else the default ones: the background and the text, then the
+     accent (text and lines, readable on the page), the second colour, and both as chosen, for large areas */
+  --text: var(--theme-text, #2b2833);
+  --text-h: var(--theme-text-h, #08060d);
+  --text-muted: var(--theme-text-muted, #6b6375);
+  --bg: var(--theme-bg, #fff);
+  --surface: var(--theme-surface, #faf9fb);
+  --border: var(--theme-border, #e5e4e7);
+  --code-bg: var(--theme-code-bg, #f4f3ec);
+  --accent: var(--theme-accent, #7a1fd1);
+  --accent-bg: var(--theme-accent-bg, rgba(170, 59, 255, 0.1));
+  --primary: var(--theme-primary, #7a1fd1);
+  --secondary: var(--theme-secondary, #e8590c);
+  --on-primary: var(--theme-on-primary, #fff);
+  --on-secondary: var(--theme-on-secondary, #fff);
+  /* What is highlighted (the winner of a duel, a run that just ended, a participant found): a line and a tint */
+  --highlight: var(--theme-highlight, #e8590c);
+  --highlight-bg: var(--theme-highlight-bg, rgba(232, 89, 12, 0.14));
+  /* The title bar of the theme, when it has one (its colour, its text, its muted text, a tint for its switches) */
+  --bar: var(--theme-bar);
+  --bar-text: var(--theme-bar-text);
+  --bar-muted: var(--theme-bar-muted);
+  --bar-tint: var(--theme-bar-tint);
   --ok: #17803d;
   --ok-bg: rgba(23, 128, 61, 0.12);
   --error: #c62828;
@@ -25,17 +39,25 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Dark: that of the system (mode auto), or the one of the theme (data-mode="dark"). The same variables twice: a media
+   query cannot be joined to a selector */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --text: #d1d5db;
-    --text-h: #f3f4f6;
-    --text-muted: #9ca3af;
-    --bg: #16171d;
-    --surface: #1d1e25;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
+  :root:not([data-mode='light']) {
+    --text: var(--theme-text-dark, #d1d5db);
+    --text-h: var(--theme-text-h-dark, #f3f4f6);
+    --text-muted: var(--theme-text-muted-dark, #9ca3af);
+    --bg: var(--theme-bg-dark, #16171d);
+    --surface: var(--theme-surface-dark, #1d1e25);
+    --border: var(--theme-border-dark, #2e303a);
+    --code-bg: var(--theme-code-bg-dark, #1f2028);
+    --accent: var(--theme-accent-dark, #c084fc);
+    --accent-bg: var(--theme-accent-bg-dark, rgba(192, 132, 252, 0.15));
+    --highlight: var(--theme-highlight-dark, #f76d1f);
+    --highlight-bg: var(--theme-highlight-bg-dark, rgba(232, 89, 12, 0.22));
+    --bar: var(--theme-bar-dark);
+    --bar-text: var(--theme-bar-text-dark);
+    --bar-muted: var(--theme-bar-muted-dark);
+    --bar-tint: var(--theme-bar-tint-dark);
     --ok: #4ade80;
     --ok-bg: rgba(74, 222, 128, 0.12);
     --error: #f87171;
@@ -43,6 +65,45 @@
     --warn: #fbbf24;
     --warn-bg: rgba(251, 191, 36, 0.12);
   }
+}
+:root[data-mode='dark'] {
+  --text: var(--theme-text-dark, #d1d5db);
+  --text-h: var(--theme-text-h-dark, #f3f4f6);
+  --text-muted: var(--theme-text-muted-dark, #9ca3af);
+  --bg: var(--theme-bg-dark, #16171d);
+  --surface: var(--theme-surface-dark, #1d1e25);
+  --border: var(--theme-border-dark, #2e303a);
+  --code-bg: var(--theme-code-bg-dark, #1f2028);
+  --accent: var(--theme-accent-dark, #c084fc);
+  --accent-bg: var(--theme-accent-bg-dark, rgba(192, 132, 252, 0.15));
+  --highlight: var(--theme-highlight-dark, #f76d1f);
+  --highlight-bg: var(--theme-highlight-bg-dark, rgba(232, 89, 12, 0.22));
+  --bar: var(--theme-bar-dark);
+  --bar-text: var(--theme-bar-text-dark);
+  --bar-muted: var(--theme-bar-muted-dark);
+  --bar-tint: var(--theme-bar-tint-dark);
+  --ok: #4ade80;
+  --ok-bg: rgba(74, 222, 128, 0.12);
+  --error: #f87171;
+  --error-bg: rgba(248, 113, 113, 0.12);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.12);
+  color-scheme: dark;
+}
+:root[data-mode='light'] {
+  color-scheme: light;
+}
+/* Those of the page, for what a title bar of another colour holds but shows on the page (its menus) */
+:root {
+  --page-text: var(--text);
+  --page-text-h: var(--text-h);
+  --page-text-muted: var(--text-muted);
+  --page-bg: var(--bg);
+  --page-surface: var(--surface);
+  --page-border: var(--border);
+  --page-code-bg: var(--code-bg);
+  --page-accent: var(--accent);
+  --page-accent-bg: var(--accent-bg);
 }
 
 /* Full screen (F11, or the Fullscreen API on the page): only what the public should see, e.g. the title of the event
@@ -159,6 +220,22 @@ button.secondary {
   background: transparent;
   color: var(--accent);
 }
+/* A risky action (disqualify, delete, start over): told apart by its shape and pictogram, not only by its colour,
+   whatever the theme: outlined in the red of the errors (never that of a theme, see theme.ts), thicker, with ⚠ */
+button.danger {
+  border: 2px solid var(--error);
+  background: transparent;
+  color: var(--error);
+  font-weight: 600;
+}
+button.danger::before {
+  content: '⚠\FE0E' / '';
+  margin-right: 6px;
+}
+button.danger:hover:not(:disabled) {
+  background: var(--error);
+  color: var(--bg);
+}
 
 .card {
   background: var(--surface);
@@ -260,7 +337,8 @@ input.short {
 input.tiny {
   width: 4.5em;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   accent-color: var(--accent);
   width: 16px;
   height: 16px;
@@ -271,7 +349,17 @@ button.icon {
   color: var(--text);
   border-color: var(--border);
 }
+/* The ✕ of a line or a device: an icon, red */
+button.icon.danger {
+  border-width: 1px;
+  color: var(--error);
+  font-weight: normal;
+}
+button.icon.danger::before {
+  content: none;
+}
 button.icon.danger:hover:not(:disabled) {
+  background: transparent;
   color: var(--error);
   border-color: var(--error);
 }

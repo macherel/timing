@@ -12,12 +12,13 @@ import ResultFiles from '../components/event/ResultFiles.vue';
 import BackupFiles from '../components/event/BackupFiles.vue';
 import PageTabs from '../components/PageTabs.vue';
 import SponsorEditor from '../components/SponsorEditor.vue';
+import ThemeEditor from '../components/ThemeEditor.vue';
 import { useFinals } from '../composables/useFinals';
 import { event, eventExists, competitionName, competitionsLoaded, leaveSettings, loadCompetitions } from '../selection';
 
 /**
  * The settings page of an event (/<competition>/<event>/config), hidden while the administration is locked, in
- * five tabs, each with its URL. The first four are the sections of one form, saved together:
+ * seven tabs, each with its URL. The first four are the sections of one form, saved together:
  * - settings (…/config): the basic settings, what triggers the runs, attempts and best time;
  * - advanced (…/config/advanced): precision and rounding of the times, last runs shown;
  * - lock (…/config/lock): period and access;
@@ -25,10 +26,11 @@ import { event, eventExists, competitionName, competitionsLoaded, leaveSettings,
  *   Saving or cancelling goes back to the page of the event it came from, as the gear beside the title does;
  *   leaving another way with unsaved changes asks first. Switching tabs keeps them;
  * - sponsors (…/config/sponsors): the sponsor images of its competition and of itself, each change saved at once;
+ * - theme (…/config/theme): the theme of its competition, each change saved at once;
  * - data (…/config/data): its participant files, to download, replace or add, and its participants, to change by hand (folded at first); its results file and their UDA export,
  *   to download; and the backups of its results made when its participants changed, to download.
  */
-const TABS = ['settings', 'advanced', 'lock', 'export', 'data', 'sponsors'] as const;
+const TABS = ['settings', 'advanced', 'lock', 'export', 'data', 'sponsors', 'theme'] as const;
 type Tab = (typeof TABS)[number];
 // The tabs of the settings form, and its section on each
 const SECTIONS: Partial<Record<Tab, SettingsSection>> = { settings: 'basic', advanced: 'advanced', lock: 'lock', export: 'export' };
@@ -169,6 +171,9 @@ if (!competitionsLoaded.value) loadCompetitions();
           </template>
         </i18n-t>
       </section>
+      <section v-else-if="tab === 'theme'" id="panel-theme" role="tabpanel" aria-labelledby="tab-theme" class="card">
+        <ThemeEditor :competition="competitionName" :event="event" />
+      </section>
       <section v-else-if="!section" :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="card">
         <p v-if="filesError" class="alert error">{{ filesError }}</p>
         <section v-if="!finals" aria-labelledby="data-participants">
@@ -213,8 +218,8 @@ if (!competitionsLoaded.value) loadCompetitions();
   display: inline;
 }
 .settings-page {
-  /* Wide enough for its six tabs on one line */
-  max-width: 880px;
+  /* Wide enough for its seven tabs on one line */
+  max-width: 960px;
 }
 .choose {
   display: flex;

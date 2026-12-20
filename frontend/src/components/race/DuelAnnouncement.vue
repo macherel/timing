@@ -51,8 +51,9 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey);
 });
 
-// Confetti for a winner: always the same, spread over the width, falling at different speeds
-const CONFETTI_COLORS = ['#f5c542', '#ffffff', '#c084fc', '#7a1fd1', '#f59e0b', '#22c55e'];
+// Confetti for a winner: always the same, spread over the width, falling at different speeds, in gold, white and the
+// colours of the theme
+const CONFETTI_COLORS = ['#f5c542', '#ffffff', 'color-mix(in srgb, var(--primary) 50%, #fff)', 'var(--primary)', 'var(--secondary)', '#22c55e'];
 const confetti = computed(() =>
   props.announcement.kind !== 'winner'
     ? []
@@ -118,8 +119,9 @@ const confetti = computed(() =>
 
 <style scoped>
 .announcement {
-  --violet: #7a1fd1;
-  --orange: #e8590c;
+  /* The colours of the theme: the first finalist on the left, the second on the right */
+  --violet: var(--primary);
+  --orange: var(--secondary);
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -129,7 +131,7 @@ const confetti = computed(() =>
   justify-content: center;
   overflow: hidden;
   color: #fff;
-  background: radial-gradient(circle at 50% 45%, #2a0f4d 0%, #0b0613 75%);
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--violet) 35%, #0b0613) 0%, #0b0613 75%);
   cursor: pointer;
   animation: fade-in 0.35s ease-out both;
   user-select: none;
@@ -198,12 +200,12 @@ const confetti = computed(() =>
   inset: 0;
 }
 .half.left {
-  background: linear-gradient(120deg, #4c0f8f 0%, var(--violet) 70%);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--violet) 65%, #000) 0%, var(--violet) 70%);
   clip-path: polygon(0 0, 56% 0, 44% 100%, 0 100%);
   animation: from-left 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .half.right {
-  background: linear-gradient(240deg, #8a2a00 0%, var(--orange) 70%);
+  background: linear-gradient(240deg, color-mix(in srgb, var(--orange) 60%, #000) 0%, var(--orange) 70%);
   clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%);
   animation: from-right 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -223,11 +225,13 @@ const confetti = computed(() =>
   min-width: 0;
 }
 .fighter.left {
+  color: var(--on-primary);
   grid-column: 1;
   grid-row: 1;
   animation: from-left 0.8s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .fighter.right {
+  color: var(--on-secondary);
   grid-column: 3;
   grid-row: 1;
   animation: from-right 0.8s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -292,7 +296,12 @@ const confetti = computed(() =>
 
 /* The winner: light rays turning behind them, and confetti */
 .winner {
-  background: radial-gradient(circle at 50% 40%, #6d1bc0 0%, #2a0a4f 45%, #0b0613 85%);
+  background: radial-gradient(
+    circle at 50% 40%,
+    color-mix(in srgb, var(--violet) 90%, #000) 0%,
+    color-mix(in srgb, var(--violet) 35%, #0b0613) 45%,
+    #0b0613 85%
+  );
 }
 .rays {
   position: absolute;

@@ -20,6 +20,8 @@ export interface FinalsPdfOptions {
   precision: EventSettings['precision'];
   locale: Locale;
   t: Translate;
+  /** The accent colour, #rrggbb (that of the theme of the competition, readable on white); the violet of the app when not given. */
+  accent?: string;
 }
 
 // The sizes are those of an A4 page, in points: a larger page scales them
@@ -37,7 +39,7 @@ type Color = [number, number, number];
 const INK: Color = [24, 20, 33];
 const MUTED: Color = [112, 104, 124];
 const BORDER: Color = [212, 208, 219];
-// The accent colour of the app, and its tint
+// The accent colour of the app, and its tint, unless the options give another one
 const ACCENT: Color = [122, 31, 209];
 const TINT: Color = [243, 234, 252];
 const WHITE: Color = [255, 255, 255];
@@ -70,7 +72,7 @@ export async function finalsPdf(finals: Finals, options: FinalsPdfOptions): Prom
   const page = new Page(doc, options);
   const { scale } = page;
   const maxWidth = page.width - 2 * MARGIN * scale;
-  page.text(options.competition, MARGIN * scale, 44 * scale, { size: 12 * scale, maxWidth, bold: true, color: ACCENT });
+  page.text(options.competition, MARGIN * scale, 44 * scale, { size: 12 * scale, maxWidth, bold: true, color: page.accent });
   page.text(options.title, MARGIN * scale, 73 * scale, { size: TITLE_SIZE * scale, maxWidth, bold: true });
   page.line(MARGIN * scale, 90 * scale, page.width - MARGIN * scale, 90 * scale);
   if (finals.roundRobin) drawRoundRobin(page, finals);
@@ -92,6 +94,9 @@ class Page {
   readonly height: number;
   readonly scale: number;
   readonly options: FinalsPdfOptions;
+  // The accent colour, and its tint (a tenth of it on white)
+  readonly accent: Color;
+  readonly tint: Color;
   private readonly doc: jsPDF;
 
   constructor(doc: jsPDF, options: FinalsPdfOptions) {
@@ -100,6 +105,9 @@ class Page {
     this.width = doc.internal.pageSize.getWidth();
     this.height = doc.internal.pageSize.getHeight();
     this.scale = this.width / A4_WIDTH;
+    const accent = options.accent?.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    this.accent = accent ? (accent.slice(1).map((hex) => parseInt(hex, 16)) as Color) : ACCENT;
+    this.tint = accent ? (this.accent.map((value) => Math.round(255 - (255 - value) * 0.1)) as Color) : TINT;
     doc.setLineCap('round');
     doc.setLineJoin('round');
   }
@@ -124,7 +132,7 @@ class Page {
 
   /** The line from a duel to the next one, with rounded corners: across to `turn`, up or down, then across. */
   connector(x1: number, y1: number, turn: number, x2: number, y2: number, won: boolean): void {
-    this.doc.setDrawColor(...(won ? ACCENT : BORDER));
+    this.doc.setDrawColor(...(won ? this.accent : BORDER));
     this.doc.setLineWidth((won ? 1.6 : 1) * this.scale);
     const radius = Math.min(6 * this.scale, Math.abs(y2 - y1) / 2, turn - x1, x2 - turn);
     const down = Math.sign(y2 - y1) * radius;
@@ -182,13 +190,13 @@ class Page {
       const bold = duel.decided && side.bib !== null && side.bib === duel.winner;
       const color = duel.decided && !bold ? MUTED : INK;
       if (bold) {
-        this.doc.setFillColor(...TINT);
+        this.doc.setFillColor(...this.tint);
         this.doc.roundedRect(x + inset, top + inset, width - 2 * inset, rowHeight - 2 * inset, corner - inset, corner - inset, 'F');
       }
       const result = this.result(side, duel);
       const resultWidth = result ? this.text(result, x + width - padding, baseline, { size, bold, color, maxWidth: width * 0.4, align: 'right' }) + padding : 0;
       if (side.bib !== null) {
-        this.text(side.bib, x + padding, baseline, { size: size * 0.85, bold: true, color: bold ? ACCENT : MUTED, maxWidth: bibWidth - padding * 0.4 });
+        this.text(side.bib, x + padding, baseline, { size: size * 0.85, bold: true, color: bold ? this.accent : MUTED, maxWidth: bibWidth - padding * 0.4 });
       }
       const name = side.bib !== null ? side.name : side.kind === 'empty' ? this.options.t('finals.exempt', {}) : '';
       const left = side.bib !== null ? padding + bibWidth : padding;
@@ -231,7 +239,7 @@ function drawBracket(page: Page, finals: Finals): void {
     const { duels } = shown.round;
     const isFinal = column === knockout.length - 1;
     // That of the final is just above it: the podium is at the top of the column
-    if (isFinal) page.heading(label(shown), x(column), aboveDuel(middle(1, 0)), width, ACCENT);
+    if (isFinal) page.heading(label(shown), x(column), aboveDuel(middle(1, 0)), width, page.accent);
     else page.heading(label(shown), x(column), HEADING_Y * page.scale, width);
     if (!isFinal) {
       // The lines of the winners last, over the others
@@ -282,7 +290,7 @@ function drawRoundRobin(page: Page, finals: Finals): void {
   const right = x(finals.rounds.length - 1) + width;
   // The right edge of the columns of numbers
   const numbers = [right - 270, right - 130, right - 14];
-  page.heading(t('finals.ranking', {}), left, 248, width, ACCENT);
+  page.heading(t('finals.ranking', {}), left, 248, width, page.accent);
   page.heading(t('live.name', {}), left + 78, 272, numbers[0] - left - 190);
   [t('finals.wins', {}), t('finals.valid', {}), t('finals.average', {})].forEach((title, index) =>
     page.text(title.toLocaleUpperCase(page.options.locale), numbers[index], 272, { size: HEADING_SIZE, maxWidth: 115, bold: true, color: MUTED, align: 'right' }),
@@ -294,7 +302,7 @@ function drawRoundRobin(page: Page, finals: Finals): void {
     const style = { size: 14, bold: first };
     const baseline = middle + 5;
     page.place(entry.rank, left + 17, middle, 10.5);
-    page.text(entry.bib, left + 42, baseline, { size: 12, bold: true, color: first ? ACCENT : MUTED, maxWidth: 30 });
+    page.text(entry.bib, left + 42, baseline, { size: 12, bold: true, color: first ? page.accent : MUTED, maxWidth: 30 });
     page.text(entry.name, left + 78, baseline, { ...style, maxWidth: numbers[0] - left - 190 });
     const average = entry.average == null ? '—' : page.value(Math.round(entry.average));
     [String(entry.wins ?? 0), String(entry.valid ?? 0), average].forEach((cell, n) => page.text(cell, numbers[n], baseline, { ...style, maxWidth: 110, align: 'right' }));

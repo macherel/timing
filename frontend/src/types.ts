@@ -240,6 +240,12 @@ export interface SponsorsUpdateMessage {
   type: 'SPONSORS_UPDATE';
 }
 
+/** The theme of a competition, or the general one (null), changed (from a page, or copied by the sync) */
+export interface ThemeUpdateMessage {
+  type: 'THEME_UPDATE';
+  competition: string | null;
+}
+
 /**
  * The participants of the source of finals whose category (column "category"), or the cell of another column of their
  * file, contains, starts with, ends with or is the value, case sensitive.
@@ -347,6 +353,7 @@ export type ServerMessage =
   | CompetitionsUpdateMessage
   | SponsorsUpdateMessage
   | PortraitsUpdateMessage
+  | ThemeUpdateMessage
   | WorkDirChangedMessage
   | ShutdownMessage
   | RaceUpdateMessage

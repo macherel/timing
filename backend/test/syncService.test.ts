@@ -79,6 +79,23 @@ describe('portraits', () => {
     });
 });
 
+describe('themes', () => {
+    beforeEach(resetWorkDir);
+
+    it('allows the theme.yaml of the working directory and of a competition, and lists them', async () => {
+        expect(syncedFilePath('theme.yaml')).toBe(`${workDir()}/theme.yaml`);
+        expect(syncedFilePath('CFM26/theme.yaml')).toBe(`${workDir()}/CFM26/theme.yaml`);
+        for (const path of ['sponsors/theme.yaml', 'CFM26/other.yaml', 'CFM26/.theme.yaml', '../theme.yaml']) {
+            expect(syncedFilePath(path), path).toBeNull();
+        }
+        writeFiles({ 'theme.yaml': 'mode: light\n', 'CFM26/100m/men.csv': '1;Hugo', 'CFM26/theme.yaml': 'mode: dark\n', 'CFM26/other.yaml': 'not synced' });
+        const paths = (await buildManifest()).files.map((file) => file.path);
+        expect(paths).toContain('theme.yaml');
+        expect(paths).toContain('CFM26/theme.yaml');
+        expect(paths).not.toContain('CFM26/other.yaml');
+    });
+});
+
 describe('sponsors folders', () => {
     beforeEach(resetWorkDir);
 

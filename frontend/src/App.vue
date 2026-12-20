@@ -7,7 +7,8 @@ import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import LanguageSwitch from './components/nav/LanguageSwitch.vue';
 import SponsorStrip from './components/SponsorStrip.vue';
-import { competitionName, event, eventExists, switchesPage, usesSelection } from './selection';
+import { competitionName, currentCompetition, event, eventExists, switchesPage, usesSelection } from './selection';
+import { applyTheme, currentTheme, customTheme, fetchTheme } from './theme';
 import { useRaceSocket } from './composables/useRaceSocket';
 import { DEFAULT_ZONES, type EventSettings, type Placement, type ServerMessage, type Sponsor, type ZonesSettings } from './types';
 import { appStopped } from './shutdown';
@@ -80,6 +81,21 @@ const layoutStyle = computed(() => ({
   '--right-sponsors-width': `${sponsorZones.value.right.size + 32}px`,
 }));
 
+// The theme of the page: that of the competition on the pages of its events (race, results, live, settings), its own
+// or the general one; the general one elsewhere
+const themedCompetition = computed(() => (usesSelection(route) && currentCompetition.value ? competitionName.value : null));
+let themeRequest = 0;
+async function loadTheme(): Promise<void> {
+  const request = ++themeRequest;
+  try {
+    const theme = await fetchTheme(themedCompetition.value);
+    if (request === themeRequest) applyTheme(theme);
+  } catch {
+    // Kept as it is: the theme shown before, or the default one
+  }
+}
+watch(themedCompetition, loadTheme, { immediate: true });
+
 // Every page hears that the app is closed (SHUTDOWN) or uses another working directory, even without a socket of its
 // own; and the settings of the event changed (its display name)
 useRaceSocket({
@@ -88,11 +104,14 @@ useRaceSocket({
       displayName.value = message.settings.displayName ?? '';
     } else if (message.type === 'SPONSORS_UPDATE') {
       loadSponsors();
+    } else if (message.type === 'THEME_UPDATE' && (message.competition === null || message.competition === themedCompetition.value)) {
+      loadTheme();
     }
   },
   onConnect: () => {
     loadDisplayName();
     loadSponsors();
+    loadTheme();
   },
 });
 </script>
@@ -101,7 +120,7 @@ useRaceSocket({
   <!-- In full screen (see style.css), only the title: no menu nor buttons, and no bar at all without a title -->
   <!-- The sponsors of the event, on its public pages: in the title bar on the left and the right of the title, in
        columns on the left and the right of the page, and in a band at the bottom -->
-  <nav ref="nav" class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route) }">
+  <nav ref="nav" class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route), themed: customTheme, 'colored-bar': currentTheme.titleBar || currentTheme.titleBarText }">
     <div class="nav-start">
       <NavMenu class="hide-in-fullscreen" />
       <SponsorStrip v-if="topLeft.length > 0" class="top-sponsors" :style="sizeOf('top-left')" v-bind="scrollOf('top-left')" :sponsors="topLeft" direction="row" data-testid="sponsors-top-left" />
@@ -172,6 +191,38 @@ useRaceSocket({
 }
 .competition-title {
   grid-column: 2;
+}
+/* Another theme than the default one: a band of its two colours under the title bar */
+.nav.themed {
+  border-bottom: 4px solid transparent;
+  border-image: linear-gradient(90deg, var(--primary), var(--secondary)) 1;
+}
+/* A title bar of the colour of the theme: its text, its buttons and its switches in white or black, whichever is
+   readable on it; its menus and panels as the page */
+.nav.colored-bar {
+  --text: var(--bar-text);
+  --text-h: var(--bar-text);
+  --text-muted: var(--bar-muted);
+  --bg: var(--bar);
+  --surface: var(--bar);
+  --border: var(--bar-tint);
+  --code-bg: var(--bar-tint);
+  --accent: var(--bar-text);
+  --accent-bg: var(--bar-tint);
+  background: var(--bar);
+  color: var(--text);
+}
+.nav.colored-bar :deep(:is([role='menu'], [role='dialog'])) {
+  --text: var(--page-text);
+  --text-h: var(--page-text-h);
+  --text-muted: var(--page-text-muted);
+  --bg: var(--page-bg);
+  --surface: var(--page-surface);
+  --border: var(--page-border);
+  --code-bg: var(--page-code-bg);
+  --accent: var(--page-accent);
+  --accent-bg: var(--page-accent-bg);
+  color: var(--text);
 }
 /* At the left: the menu, then the sponsors on the left of the title */
 .nav-start {

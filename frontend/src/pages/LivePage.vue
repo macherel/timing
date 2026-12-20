@@ -804,7 +804,8 @@ tr.gap td {
   line-height: 1;
 }
 tr.recent {
-  background: var(--accent-bg);
+  background: var(--highlight-bg);
+  box-shadow: inset 4px 0 0 var(--highlight);
 }
 /* The run that just ended, for information, beside the best when it is not the best */
 .current-run {
