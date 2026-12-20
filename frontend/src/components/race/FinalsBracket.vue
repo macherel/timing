@@ -66,8 +66,9 @@ const ranked = computed(() => props.finals.ranking.filter(({ rank }) => props.fi
 const showValue = (value: number) => formatValue(value, props.measure, props.precision);
 const NO_VALUE = '–';
 const resultText = (side: DuelSide) => side.results.map(({ value }) => (value !== null ? showValue(value) : props.spectators ? NO_VALUE : t('common.status.dq'))).join(' / ');
+// A dash facing an exempt finalist, as for nobody on the live page
 const nobody = (side: DuelSide) =>
-  side.kind !== 'pending' && props.spectators ? NO_VALUE : t(side.kind === 'empty' ? 'finals.exempt' : side.kind === 'none' ? 'finals.nobody' : 'finals.pending');
+  side.kind === 'empty' || (side.kind === 'none' && props.spectators) ? NO_VALUE : t(side.kind === 'none' ? 'finals.nobody' : 'finals.pending');
 </script>
 
 <template>

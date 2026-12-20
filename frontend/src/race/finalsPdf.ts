@@ -198,7 +198,7 @@ class Page {
       if (side.bib !== null) {
         this.text(side.bib, x + padding, baseline, { size: size * 0.85, bold: true, color: bold ? this.accent : MUTED, maxWidth: bibWidth - padding * 0.4 });
       }
-      const name = side.bib !== null ? side.name : side.kind === 'empty' ? this.options.t('finals.exempt', {}) : side.kind === 'none' ? this.options.t('finals.nobody', {}) : '';
+      const name = side.bib !== null ? side.name : side.kind === 'empty' ? '–' : side.kind === 'none' ? this.options.t('finals.nobody', {}) : '';
       const left = side.bib !== null ? padding + bibWidth : padding;
       if (name) this.text(name, x + left, baseline, { size, bold, color: side.kind === 'empty' || side.kind === 'none' ? MUTED : color, maxWidth: width - left - padding - resultWidth });
     });

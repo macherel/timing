@@ -613,7 +613,6 @@ const de: Messages = {
     roundRobinDuel: 'Duell {n} von 3',
     current: 'Aktuelle Runde: {round}',
     over: 'Die Finals sind beendet.',
-    exempt: 'Freilos',
     // A side of a duel without finalist: both of the duel before were disqualified (or forfeit)
     nobody: 'Niemand',
     pending: 'Noch offen',

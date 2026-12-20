@@ -617,7 +617,6 @@ export default {
     roundRobinDuel: 'Duel {n} of 3',
     current: 'Current round: {round}',
     over: 'The finals are over.',
-    exempt: 'Exempt',
     // A side of a duel without finalist: both of the duel before were disqualified (or forfeit)
     nobody: 'Nobody',
     pending: 'To be decided',

@@ -69,9 +69,9 @@ test('runs the rounds one after the other, the live page showing the bracket', a
   await page.goto('/CFM26/Finals/race');
   await chooseLine(page);
   await live.goto('/CFM26/Finals/live');
-  // A dash facing an exempt finalist on the live page, Exempt on the race page
+  // A dash facing an exempt finalist, on the live and the race pages
   await expect(live.getByTestId('duel-quarterfinal-1').locator('.side').nth(1)).toHaveText('–');
-  await expect(page.getByTestId('duel-quarterfinal-1').last()).toContainText('Exempt');
+  await expect(page.getByTestId('duel-quarterfinal-1').last().locator('.side').nth(1)).toHaveText('–');
 
   // Only the participants of the current round: the first two are exempt
   await participantInput(page).click();

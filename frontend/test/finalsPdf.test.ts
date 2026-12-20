@@ -61,7 +61,7 @@ describe('finalsPdf', () => {
     }
   });
 
-  it('leaves what is not known blank, and shows the exempt, the failed and the runs of a tie', async () => {
+  it('leaves what is not known blank, and shows a dash facing the exempt, the failed and the runs of a tie', async () => {
     const { text } = await pdf(
       'partial',
       finalsOf([
@@ -74,7 +74,7 @@ describe('finalsPdf', () => {
       ]),
       'A very long name of an event that would not fit on the width of the page at this size',
     );
-    for (const shown of ['Exempt', '1:02.34 / 1:01.00', 'Failed', 'SMALL FINAL']) expect(text).toContain(`(${shown}) Tj`);
+    for (const shown of ['\x96', '1:02.34 / 1:01.00', 'Failed', 'SMALL FINAL']) expect(text).toContain(`(${shown}) Tj`);
     expect(text).toContain('(Lukasz Dvor\xe1k) Tj');
     expect(text).not.toContain('To be decided');
   });
