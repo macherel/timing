@@ -726,6 +726,52 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
 
+  /competitions/{competition}/{event}/finals/duels/{duel}/qualified:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+      - { name: duel, in: path, required: true, schema: { type: string }, example: semifinal-1 }
+    post:
+      tags: [Competitions]
+      summary: Qualifies a finalist in their duel without a run
+      description: |
+        E.g. when their opponent does not show up: they win the duel at once, whatever its runs. Only for a duel not
+        decided yet of the current round, while none of its finalists is ready or running. Saved as a row of the results
+        file with `qualified: yes` (no run: not in the results nor the rankings). Pages get a `SYNC_UPDATE` message.
+      operationId: qualifyFinalist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bib]
+              properties:
+                bib: { type: string }
+                line: { type: string, description: The line it is done from }
+      responses:
+        '200':
+          description: The finals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinalsResponse' }
+        '400': { description: No bib, content: { application/json: { schema: { $ref: '#/components/schemas/Problems' } } } }
+        '404': { description: 'Unknown event, not finals, or not a finalist of the duel', content: { application/json: { schema: { $ref: '#/components/schemas/Problems' } } } }
+        '409': { description: 'The duel is decided or not of the current round, a finalist of it is ready or running, or the event is closed', content: { application/json: { schema: { $ref: '#/components/schemas/Problems' } } } }
+    delete:
+      tags: [Competitions]
+      summary: Cancels the qualification without a run in a duel
+      description: Its finalists run it again. Pages get a `SYNC_UPDATE` message.
+      operationId: cancelQualification
+      responses:
+        '200':
+          description: The finals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinalsResponse' }
+        '404': { description: Nobody is qualified without a run in the duel, content: { application/json: { schema: { $ref: '#/components/schemas/Problems' } } } }
+        '409': { description: The event is closed, content: { application/json: { schema: { $ref: '#/components/schemas/Problems' } } } }
+
   /competitions/{competition}/{event}/files:
     parameters:
       - $ref: '#/components/parameters/Competition'
@@ -1590,6 +1636,45 @@ paths:
         '200': { $ref: '#/components/responses/Idle' }
         '404': { $ref: '#/components/responses/UnknownLine' }
         '409': { $ref: '#/components/responses/NoRun' }
+
+  /lines/{line}/disqualify-absent:
+    parameters:
+      - $ref: '#/components/parameters/Line'
+    post:
+      tags: [Run]
+      summary: Disqualifies a finalist without a run, e.g. absent at their start
+      description: |
+        Only in finals. Saves a run disqualified (DQ) for them, without start crossing nor finish: it is their run in
+        their duel (`duel` when chosen, else as for a run made ready), so their opponent
+        no longer waits for them. Only while nobody is ready or running on the line, which shows it as its last result.
+      operationId: disqualifyAbsent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [competition, event, bib]
+              properties:
+                competition: { type: string }
+                event: { type: string }
+                bib: { type: string }
+                duel: { type: string, description: 'In a round robin, the duel of the run' }
+            example: { competition: CFM26, event: Finals, bib: '7' }
+      responses:
+        '200': { $ref: '#/components/responses/Idle' }
+        '404':
+          description: Unknown line, competition, event or participant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '409':
+          description: |
+            Somebody is ready or running on the line, the finalist is ready or running on another one, the event is not
+            finals or is closed, or they have no run left in the current round
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
 
   /lines/{line}/key:
     parameters:
@@ -2515,10 +2600,20 @@ components:
         name: { type: string, examples: [Long jump] }
         settings: { $ref: '#/components/schemas/EventTypeSettings' }
 
+    PortraitStyle:
+      type: string
+      enum: [creature, robot, animal, pixel, hero, fruit, abstract, silhouette, helmet, crest, poster, neon, origami, astronaut, medal, landscape]
+      description: |
+        In finals, the style of the generic portraits of the finalists without one (creature by default): a creature, a
+        robot, an animal, a pixel art character, a masked superhero, a fruit, a face of geometric shapes, a faceless
+        silhouette under floodlights, a racing helmet, the crest of a club, a graphic poster, a neon sign, an origami
+        animal, an astronaut, a medal or a landscape on a travel poster. Each one comes
+        from the name of the competition and the bib, so a bib has another one in another competition
+
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition, and its display name
-      required: [measure, format, finalists, smallFinal, waitForOpponent, livePortraits, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalists, smallFinal, waitForOpponent, livePortraits, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         format: { $ref: '#/components/schemas/EventSettings/properties/format' }
@@ -2526,6 +2621,7 @@ components:
         smallFinal: { $ref: '#/components/schemas/EventSettings/properties/smallFinal' }
         waitForOpponent: { $ref: '#/components/schemas/EventSettings/properties/waitForOpponent' }
         livePortraits: { $ref: '#/components/schemas/EventSettings/properties/livePortraits' }
+        portraitStyle: { $ref: '#/components/schemas/EventSettings/properties/portraitStyle' }
         announcements: { $ref: '#/components/schemas/EventSettings/properties/announcements' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
         attemptsPerDistance: { $ref: '#/components/schemas/EventSettings/properties/attemptsPerDistance' }
@@ -2563,7 +2659,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, smallFinal, waitForOpponent, livePortraits, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, smallFinal, waitForOpponent, livePortraits, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         format:
@@ -2590,6 +2686,7 @@ components:
         smallFinal: { type: boolean, description: 'Whether the losers of the semifinals meet, before the final' }
         waitForOpponent: { type: boolean, description: 'In finals that measure a time, whether a finalist can only start once their opponent is ready too' }
         livePortraits: { type: boolean, description: 'In finals, whether the live page shows the portraits of the finalists, in the bracket and on the lines' }
+        portraitStyle: { $ref: '#/components/schemas/PortraitStyle' }
         announcements: { type: boolean, description: 'In finals, whether the live page announces each duel and its winner on the whole screen' }
         attempts:
           type: [integer, 'null']
@@ -2811,6 +2908,7 @@ components:
         smallFinal: { type: boolean }
         waitForOpponent: { type: boolean, description: true by default }
         livePortraits: { type: boolean, description: true by default }
+        portraitStyle: { $ref: '#/components/schemas/PortraitStyle' }
         announcements: { type: boolean, description: true by default }
         attempts: { type: [integer, 'null'], minimum: 1 }
         attemptsPerDistance: { type: [integer, 'null'], minimum: 1 }
@@ -2942,6 +3040,7 @@ components:
                     dq: { type: boolean, description: No valid result }
               canRun: { type: boolean, description: Has a run left in this duel of the current round }
               allowed: { type: [integer, 'null'], description: Runs allowed in the duel so far. null when not limited or decided }
+              qualified: { type: boolean, description: Qualified in this duel without a run (its winner) }
         decided: { type: boolean }
         winner: { type: [string, 'null'], description: Bib of the winner }
         tieBreak: { type: boolean, description: Waiting for a run that decides a tie }

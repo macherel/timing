@@ -16,6 +16,7 @@ import RankingColumnsEditor from './RankingColumnsEditor.vue';
 import { defaultRankingColumns, sameColumns, type RankingPage } from '../../race/rankingColumns';
 import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
 import { loadEventTypes } from '../../eventTypes';
+import { DEFAULT_PORTRAIT_STYLE, portraitStyleOf, type PortraitStyle } from '../../race/genericPortrait';
 
 /**
  * Edits an event's config.yaml, in three sections shown one at a time (the tabs of the settings page) and saved
@@ -119,6 +120,7 @@ const finalsExcludedInput = ref<string[]>([]);
 const smallFinalInput = ref(false);
 const waitForOpponentInput = ref(true);
 const livePortraitsInput = ref(true);
+const portraitStyleInput = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
 const announcementsInput = ref(true);
 // For a distance, the attempts at one same distance as typed, empty for unlimited
 const attemptsPerDistanceInput = ref<string | number>('');
@@ -280,6 +282,7 @@ const fields = () =>
     smallFinalInput.value,
     waitForOpponentInput.value,
     livePortraitsInput.value,
+    portraitStyleInput.value,
     announcementsInput.value,
     String(attemptsInput.value ?? '').trim(),
     String(attemptsPerDistanceInput.value ?? '').trim(),
@@ -381,6 +384,7 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   smallFinalInput.value = settings.smallFinal ?? false;
   waitForOpponentInput.value = settings.waitForOpponent ?? true;
   livePortraitsInput.value = settings.livePortraits ?? true;
+  portraitStyleInput.value = portraitStyleOf(settings.portraitStyle);
   announcementsInput.value = settings.announcements ?? true;
   attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
   attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
@@ -548,6 +552,7 @@ async function save(): Promise<void> {
           smallFinal: smallFinalInput.value,
           waitForOpponent: waitForOpponentInput.value,
           livePortraits: livePortraitsInput.value,
+          portraitStyle: portraitStyleInput.value,
           announcements: announcementsInput.value,
           ...(props.forType ? {} : { finalsSource: finalsSourceInput.value || null, finalsExcluded: finalsExcludedInput.value }),
           attempts,
@@ -632,6 +637,7 @@ async function save(): Promise<void> {
           v-model:small-final="smallFinalInput"
           v-model:wait-for-opponent="waitForOpponentInput"
           v-model:live-portraits="livePortraitsInput"
+          v-model:portrait-style="portraitStyleInput"
           v-model:announcements="announcementsInput"
           :measure="measureInput"
           :competition="forType ? null : (competition ?? null)"

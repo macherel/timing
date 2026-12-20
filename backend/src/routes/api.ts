@@ -46,6 +46,9 @@ import {
     resetRuns,
     isAnyRunActive,
     prepareRun,
+    disqualifyAbsent,
+    qualifyFinalist,
+    cancelQualification,
     readResultRows,
     resetResults,
     RUN_STATUSES,
@@ -442,6 +445,30 @@ function sendPortraitError(res: Response, error: unknown): void {
     throw error;
 }
 
+// Race page: qualifies a finalist in their duel without a run (e.g. their opponent is absent): they win it at once.
+// `line`, where it is done from. DELETE cancels it
+router.post('/competitions/:competition/:event/finals/duels/:duel/qualified', async (req: Request, res: Response) => {
+    const { bib, line } = req.body ?? {};
+    if (typeof bib !== 'string' || bib === '') {
+        res.status(400).json({ problems: ['bib must be the bib of a finalist of the duel.'] });
+        return;
+    }
+    const problem = await qualifyFinalist(String(req.params.competition), String(req.params.event), String(req.params.duel), bib, typeof line === 'string' ? line : null);
+    if (problem) {
+        res.status(problem.status).json({ problems: [problem.problem] });
+        return;
+    }
+    res.json({ finals: await loadFinals(String(req.params.competition), String(req.params.event)) });
+});
+router.delete('/competitions/:competition/:event/finals/duels/:duel/qualified', async (req: Request, res: Response) => {
+    const problem = await cancelQualification(String(req.params.competition), String(req.params.event), String(req.params.duel));
+    if (problem) {
+        res.status(problem.status).json({ problems: [problem.problem] });
+        return;
+    }
+    res.json({ finals: await loadFinals(String(req.params.competition), String(req.params.event)) });
+});
+
 // Settings page of finals: starts them over. Their runs are saved in a backup, then dropped, and the finalists follow the
 // ranking of their source again. 409 while a participant is ready or running in them
 router.post('/competitions/:competition/:event/finals/restart', async (req: Request, res: Response) => {
@@ -790,6 +817,32 @@ router.post('/lines/:line/validate', (req: Request, res: Response) => {
     const target = lineRun(req, res);
     if (!target) return;
     const problem = validateRun(target.line);
+    if (problem) {
+        res.status(409).json({ problems: [problem] });
+        return;
+    }
+    res.json(getRunState(target.line));
+});
+
+// Race page of finals: a finalist disqualified without a run, e.g. absent at their start (`bib`, in `competition` and
+// `event`; `duel` when chosen): a DQ run is saved for them in their duel. Only while nobody is ready or running on the
+// line
+router.post('/lines/:line/disqualify-absent', async (req: Request, res: Response) => {
+    const target = lineRun(req, res);
+    if (!target) return;
+    const { competition, event, bib, duel } = req.body ?? {};
+    const list = typeof competition === 'string' && typeof event === 'string' ? await loadEventParticipants(competition, event) : null;
+    const participant = list?.participants.find((p) => p.bib === String(bib));
+    if (!participant) {
+        res.status(404).json({ problems: ['Unknown competition, event or participant.'] });
+        return;
+    }
+    const elsewhere = peerRunOf(competition, event, participant.bib);
+    if (elsewhere) {
+        res.status(409).json({ problems: [`${participant.bib} ${participant.name} is already ${elsewhere.status} on ${elsewhere.line} of ${elsewhere.computer}.`] });
+        return;
+    }
+    const problem = await disqualifyAbsent(target.line, competition, event, participant, duel);
     if (problem) {
         res.status(409).json({ problems: [problem] });
         return;

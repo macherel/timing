@@ -3,7 +3,7 @@ import { computed, onMounted, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePortraits } from '../../composables/usePortraits';
 import { useRaceSocket } from '../../composables/useRaceSocket';
-import { genericPortrait } from '../../race/genericPortrait';
+import { genericPortrait, PORTRAIT_STYLES, type PortraitStyle } from '../../race/genericPortrait';
 import { portraitImage } from '../../race/portrait';
 import { passesFinalsFilter, type FinalsFilter } from '../../types';
 import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsResponse } from '../../types';
@@ -16,7 +16,7 @@ import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsRe
  * kept since their first run, who can only forfeit, until the finals are started over (at once, not with the form). For
  * a type of event (no competition): no event nor participants.
  * Each finalist can have a portrait, saved at once (not with the form), shown by the live page; without one, a generic one
- * is shown.
+ * is shown, in the style chosen, different for each bib and each competition.
  */
 const props = defineProps<{ competition: string | null; event: string | null; measure: Measure }>();
 const source = defineModel<string>('source', { required: true });
@@ -28,6 +28,8 @@ const smallFinal = defineModel<boolean>('smallFinal', { required: true });
 const waitForOpponent = defineModel<boolean>('waitForOpponent', { required: true });
 // On the live page: the portraits in the bracket and on the lines, the announcements on the whole screen
 const livePortraits = defineModel<boolean>('livePortraits', { required: true });
+// The style of the generic portraits
+const portraitStyle = defineModel<PortraitStyle>('portraitStyle', { required: true });
 const announcements = defineModel<boolean>('announcements', { required: true });
 
 const { t } = useI18n();
@@ -39,6 +41,10 @@ const error = ref<string | null>(null);
 const restarting = ref(false);
 const started = computed(() => current.value?.started ?? false);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// The generic portrait of a bib in the style chosen
+const generic = (bib: string) => genericPortrait(bib, props.competition ?? '', portraitStyle.value);
+// Some generic portraits in the style chosen, to see it: those that do not fit the width are hidden
+const PREVIEW_BIBS = Array.from({ length: 24 }, (_, index) => String(index + 1));
 const pathOf = (event: string) => `/api/competitions/${encodeURIComponent(props.competition ?? '')}/${encodeURIComponent(event)}`;
 
 async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -213,6 +219,16 @@ async function restart(): Promise<void> {
       <input v-model="livePortraits" type="checkbox" data-testid="live-portraits" />
       {{ $t('finals.settings.livePortraits') }}
     </label>
+    <label class="field">
+      {{ $t('finals.settings.portraitStyle') }}
+      <select v-model="portraitStyle" data-testid="portrait-style">
+        <option v-for="style in PORTRAIT_STYLES" :key="style" :value="style">{{ $t(`finals.settings.portraitStyles.${style}`) }}</option>
+      </select>
+    </label>
+    <div class="style-preview" aria-hidden="true" data-testid="portrait-style-preview">
+      <img v-for="bib in PREVIEW_BIBS" :key="bib" :src="generic(bib)" alt="" />
+    </div>
+    <p class="muted small">{{ $t('finals.settings.portraitStyleHint') }}</p>
     <p v-if="error" class="alert error">{{ error }}</p>
     <template v-if="started || (competition !== null && loaded)">
       <h6>{{ $t('finals.settings.list') }}</h6>
@@ -225,7 +241,7 @@ async function restart(): Promise<void> {
             <span class="seed">{{ row.seed ?? '–' }}</span>
             <span v-if="event !== null" class="portrait" :class="{ busy: portraitBusy === row.bib }">
               <label class="photo" :title="$t(portraits.has(row.bib) ? 'finals.settings.changePortrait' : 'finals.settings.addPortrait')" data-testid="portrait">
-                <img :src="portraits.get(row.bib) ?? genericPortrait(row.bib)" alt="" :class="{ generic: !portraits.has(row.bib) }" />
+                <img :src="portraits.get(row.bib) ?? generic(row.bib)" alt="" :class="{ generic: !portraits.has(row.bib) }" />
                 <input type="file" accept="image/*" :aria-label="`${$t(portraits.has(row.bib) ? 'finals.settings.changePortrait' : 'finals.settings.addPortrait')} · ${row.bib} ${row.name}`" @change="choosePortrait(row.bib, $event.target as HTMLInputElement)" />
               </label>
               <button
@@ -253,6 +269,21 @@ async function restart(): Promise<void> {
 </template>
 
 <style scoped>
+.style-preview {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+  max-width: 100%;
+  overflow: hidden;
+}
+.style-preview img {
+  flex: none;
+  width: 48px;
+  height: 64px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
 .finals-settings {
   margin: 12px 0;
   padding-left: 14px;

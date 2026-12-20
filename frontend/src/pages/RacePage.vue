@@ -560,6 +560,54 @@ async function postRun(action: 'ready' | 'validate' | 'cancel' | 'invalidate' | 
   }
 }
 
+/**
+ * A participant is disqualified without a run, e.g. absent at their start, after a confirmation: the one selected, or a
+ * finalist of the bracket in their duel. A failed run is saved for them (one of their attempts; in finals, their run in
+ * their duel), and they are no longer selected.
+ */
+async function disqualifyAbsent(bib?: string, duelId?: string): Promise<void> {
+  const name = line.value?.line;
+  const participant = bib === undefined ? selected.value : participants.value.find((p) => p.bib === bib);
+  if (!name || !participant || !confirm(t('run.absentConfirm', { bib: participant.bib, name: participant.name }))) return;
+  busy.value = true;
+  try {
+    const duel = duelId ?? (selectedDuel.value?.side.canRun ? selectedDuel.value.duel.id : undefined);
+    await getJson<RunState>(`/api/lines/${encodeURIComponent(name)}/disqualify-absent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ competition: competitionName.value, event: event.value, bib: participant.bib, duel }),
+    });
+    if (selected.value?.bib === participant.bib) selected.value = null;
+    loadError.value = null;
+  } catch (e) {
+    loadError.value = t('race.errors.absent', { error: errorText(e) });
+  } finally {
+    busy.value = false;
+  }
+}
+
+/**
+ * A finalist is qualified in their duel without a run, e.g. when their opponent does not show up, after a confirmation:
+ * the one selected, or one of the bracket. They win the duel at once. With cancel, the qualification of a duel is
+ * cancelled: its finalists run it again.
+ */
+async function qualify(bib?: string, duelId?: string, cancel = false): Promise<void> {
+  const participant = bib === undefined ? selected.value : participants.value.find((p) => p.bib === bib);
+  const duel = duelId ?? (selectedDuel.value?.side.canRun ? selectedDuel.value.duel.id : undefined);
+  if (!participant || !duel) return;
+  if (!confirm(t(cancel ? 'finals.cancelQualifiedConfirm' : 'run.qualifyConfirm', { bib: participant.bib, name: participant.name }))) return;
+  busy.value = true;
+  try {
+    const path = `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/finals/duels/${encodeURIComponent(duel)}/qualified`;
+    await getJson(path, cancel ? { method: 'DELETE' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bib: participant.bib, line: line.value?.line }) });
+    loadError.value = null;
+  } catch (e) {
+    loadError.value = t('race.errors.qualify', { error: errorText(e) });
+  } finally {
+    busy.value = false;
+  }
+}
+
 // Only a participant ready to start: a run started ends invalidated or disqualified
 function cancel(): void {
   postRun('cancel');
@@ -753,10 +801,10 @@ onMounted(reload);
     <section v-else-if="finals" class="card" data-testid="finals">
       <h3 v-if="finals.current !== null">{{ finals.roundRobin ? $t('finals.roundRobin') : $t('finals.current', { round: roundLabel(finals.rounds[finals.current], finals.current, t) }) }}</h3>
       <p v-else>{{ $t('finals.over') }}</p>
-      <FinalsBracket v-if="finals.current !== null" :finals="finals" :measure="measure" :precision="settings.precision" current-only :highlighted="awaitedSides" :selectable="!locked" @select="selectByBib" />
+      <FinalsBracket v-if="finals.current !== null" :finals="finals" :measure="measure" :precision="settings.precision" current-only :highlighted="awaitedSides" :selectable="!locked" :absentable="!locked && !busy && !!line" @select="selectByBib" @absent="disqualifyAbsent" @qualify="qualify" @unqualify="(bib, duel) => qualify(bib, duel, true)" />
       <details>
         <summary>{{ $t('finals.bracket') }}</summary>
-        <FinalsBracket :finals="finals" :measure="measure" :precision="settings.precision" :highlighted="awaitedSides" :selectable="!locked" @select="selectByBib" />
+        <FinalsBracket :finals="finals" :measure="measure" :precision="settings.precision" :highlighted="awaitedSides" :selectable="!locked" :absentable="!locked && !busy && !!line" @select="selectByBib" @absent="disqualifyAbsent" @qualify="qualify" @unqualify="(bib, duel) => qualify(bib, duel, true)" />
       </details>
     </section>
 
@@ -825,6 +873,8 @@ onMounted(reload);
       :line="line?.line ?? null"
       :key-label="triggerKeyLabel"
       :start-blocked="startBlocked ?? selectedTaken ?? finalsBlocked ?? duelBlocked"
+      :absentable="!!finals"
+      :absent-blocked="selectedTaken ?? finalsBlocked"
       :attempts="selectedAttempts"
       :best="settings.best"
       :precision="settings.precision"
@@ -846,6 +896,8 @@ onMounted(reload);
       @cancel="cancel"
       @invalidate="voidRun('invalidate')"
       @disqualify="voidRun('disqualify')"
+      @absent="disqualifyAbsent()"
+      @qualify="qualify()"
       @set-status="setStatus"
       @resize-results="(rows) => (resultRowsOverride = rows === settingsResultRows ? null : rows)"
     />

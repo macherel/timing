@@ -161,6 +161,8 @@ export interface EventSettings {
     smallFinal: boolean;
     waitForOpponent: boolean;
     livePortraits: boolean;
+    // The style of the generic portraits, for the finalists without one
+    portraitStyle: PortraitStyle;
     announcements: boolean;
     attempts: number | null; // Runs allowed per participant (invalid runs do not count); the best result is among the first ones only. null: unlimited
     // For a distance: runs allowed at one same distance (invalid runs do not count). A participant who used them all at
@@ -252,6 +254,10 @@ export const ACCESS_VALUES: Access[] = ['auto', 'open', 'locked'];
 export type Format = 'ranking' | 'finals';
 export const FORMAT_VALUES: Format[] = ['ranking', 'finals'];
 
+// The styles of the generic portraits of finalists (drawn by the frontend, from the competition and the bib)
+export type PortraitStyle = 'creature' | 'robot' | 'animal' | 'pixel' | 'hero' | 'fruit' | 'abstract' | 'silhouette' | 'helmet' | 'crest' | 'poster' | 'neon' | 'origami' | 'astronaut' | 'medal' | 'landscape';
+export const PORTRAIT_STYLES: PortraitStyle[] = ['creature', 'robot', 'animal', 'pixel', 'hero', 'fruit', 'abstract', 'silhouette', 'helmet', 'crest', 'poster', 'neon', 'origami', 'astronaut', 'medal', 'landscape'];
+
 /**
  * Which participants of the source can be finalists: those whose category, or the cell of another column of their file
  * (by its title), contains, starts with, ends with or is the value, case sensitive (spaces around ignored).
@@ -308,6 +314,7 @@ export const DEFAULT_SETTINGS: EventSettings = {
     smallFinal: false,
     waitForOpponent: true,
     livePortraits: true,
+    portraitStyle: 'creature',
     announcements: true,
     attempts: null,
     attemptsPerDistance: null,
@@ -824,6 +831,9 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'livePortraits') {
             if (typeof value === 'boolean') settings.livePortraits = value;
             else if (value !== null) problems.push(`${source}: livePortraits must be true or false (the live page shows the portraits)`);
+        } else if (key === 'portraitStyle') {
+            if (PORTRAIT_STYLES.includes(value as PortraitStyle)) settings.portraitStyle = value as PortraitStyle;
+            else if (value !== null) problems.push(`${source}: portraitStyle must be ${PORTRAIT_STYLES.join(', ')} (creatures)`);
         } else if (key === 'announcements') {
             if (typeof value === 'boolean') settings.announcements = value;
             else if (value !== null) problems.push(`${source}: announcements must be true or false (duels are announced)`);
@@ -1002,6 +1012,7 @@ export function validateEventSettings(settings: any): string[] {
         smallFinal = DEFAULT_SETTINGS.smallFinal,
         waitForOpponent = DEFAULT_SETTINGS.waitForOpponent,
         livePortraits = DEFAULT_SETTINGS.livePortraits,
+        portraitStyle = DEFAULT_SETTINGS.portraitStyle,
         announcements = DEFAULT_SETTINGS.announcements,
         attempts = null,
         attemptsPerDistance = null,
@@ -1041,6 +1052,7 @@ export function validateEventSettings(settings: any): string[] {
     if (typeof smallFinal !== 'boolean') problems.push('smallFinal must be true or false');
     if (typeof waitForOpponent !== 'boolean') problems.push('waitForOpponent must be true or false');
     if (typeof livePortraits !== 'boolean') problems.push('livePortraits must be true or false');
+    if (!PORTRAIT_STYLES.includes(portraitStyle)) problems.push(`portraitStyle must be ${PORTRAIT_STYLES.join(', ')}`);
     if (typeof announcements !== 'boolean') problems.push('announcements must be true or false');
     if (attempts !== null && !(Number.isInteger(attempts) && attempts >= 1)) {
         problems.push('attempts must be a whole number from 1, or null for unlimited attempts');
@@ -1089,7 +1101,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, format, finalsSource = null, finalists, finalsExcluded, finalsFilter = null, smallFinal, waitForOpponent, livePortraits, announcements, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, format, finalsSource = null, finalists, finalsExcluded, finalsFilter = null, smallFinal, waitForOpponent, livePortraits, portraitStyle, announcements, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         format: format ?? DEFAULT_SETTINGS.format,
@@ -1100,6 +1112,7 @@ export function normalizeEventSettings(input: any): EventSettings {
         smallFinal: smallFinal ?? DEFAULT_SETTINGS.smallFinal,
         waitForOpponent: waitForOpponent ?? DEFAULT_SETTINGS.waitForOpponent,
         livePortraits: livePortraits ?? DEFAULT_SETTINGS.livePortraits,
+        portraitStyle: portraitStyle ?? DEFAULT_SETTINGS.portraitStyle,
         announcements: announcements ?? DEFAULT_SETTINGS.announcements,
         attempts,
         attemptsPerDistance,
@@ -1141,7 +1154,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, finalsFilter: _finalsFilter, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, livePortraits: _livePortraits, announcements: _announcements, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, finalsFilter: _finalsFilter, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, livePortraits: _livePortraits, portraitStyle: _portraitStyle, announcements: _announcements, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -1163,7 +1176,10 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# file contains, startsWith, endsWith or equals the value (case sensitive); smallFinal, whether the losers of the',
         '# semifinals meet before the final; waitForOpponent, whether a finalist can only start once their opponent is',
         '# ready too, on another line; livePortraits, whether the live page shows the portraits of the finalists, in the',
-        '# bracket and on the lines; announcements, whether the live page announces each duel and its winner on the whole screen.',
+        '# bracket and on the lines; portraitStyle, the style of the generic portraits of the finalists without one: creature,',
+        '# robot, animal, pixel, hero, fruit, abstract, silhouette, helmet, crest, poster, neon, origami, astronaut, medal',
+        '# or landscape (they change with the name of the competition); announcements, whether the live page announces',
+        '# each duel and its winner on the whole screen.',
         '# attempts below is then for each duel (1 when not set).',
         `format: ${settings.format}`,
         settings.finalsSource === null ? '#finalsSource: Qualification' : `finalsSource: ${JSON.stringify(settings.finalsSource)}`,
@@ -1173,6 +1189,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         `smallFinal: ${settings.smallFinal}`,
         `waitForOpponent: ${settings.waitForOpponent}`,
         `livePortraits: ${settings.livePortraits}`,
+        `portraitStyle: ${settings.portraitStyle}`,
         `announcements: ${settings.announcements}`,
         '',
         '# Runs allowed per participant (invalid runs do not count). The best result is among the first ones only (a run',

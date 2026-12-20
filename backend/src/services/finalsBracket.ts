@@ -21,6 +21,8 @@ export interface BracketRules {
     best: 'shortest' | 'longest';
     measure: 'time' | 'distance';
     smallFinal: boolean;
+    // The finalist qualified without a run in a duel, by id of the duel (see qualifyFinalist)
+    qualified?: ReadonlyMap<string, string>;
 }
 
 export interface Bracket {
@@ -72,7 +74,8 @@ function sideOf(slot: Slot): DuelSide {
  * A duel, from the runs of the event. It is decided once both finalists had their runs: the best valid result wins,
  * and a finalist without a valid result loses. A tie (the same result, or no valid result on either side) is decided by
  * one more run each, as many times as needed; in a round robin, a duel without any valid result has no winner.
- * A finalist who forfeits loses a duel that is not decided; one without opponent wins it.
+ * A finalist who forfeits loses a duel that is not decided; one without opponent wins it. A finalist qualified in it
+ * without a run wins it, whatever the runs.
  */
 function playDuel(id: string, slots: [Slot, Slot], runs: RunResult[], rules: BracketRules, roundRobin: boolean): Duel {
     const sides = slots.map(sideOf) as [DuelSide, DuelSide];
@@ -84,6 +87,12 @@ function playDuel(id: string, slots: [Slot, Slot], runs: RunResult[], rules: Bra
         return { ...duel, decided: true, winner: winner && isFinalist(winner) ? winner.bib : null, tieBreak: false };
     };
     if (!isFinalist(a) || !isFinalist(b)) return decide(isFinalist(a) ? a : b);
+    const qualified = rules.qualified?.get(id);
+    if (qualified === a.bib || qualified === b.bib) {
+        const decided = decide(qualified === a.bib ? a : b);
+        decided.sides[qualified === a.bib ? 0 : 1].qualified = true;
+        return decided;
+    }
 
     const [runsA, runsB] = [a, b].map((finalist) =>
         splitRuns(runs.filter((run) => run.duel === id && run.bib === finalist.bib && countsAsAttempt(run)), rules),

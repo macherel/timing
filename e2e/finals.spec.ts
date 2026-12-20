@@ -1,7 +1,7 @@
 import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { WORK_DIR } from './env';
+import { PORT, WORK_DIR } from './env';
 import { chooseLine, cross, participantInput, readFile, resetServer, resetWorkDir } from './helpers';
 
 const START = '2026-11-05T10:00:00Z';
@@ -333,7 +333,7 @@ test('clears the participants once their duel is over, and highlights the oppone
   await choose(page, '1');
   const highlighted = other.getByTestId('bracket').first().locator('.highlighted');
   await expect(highlighted).toHaveText(/Rider 4/);
-  await highlighted.getByRole('button').click();
+  await highlighted.locator('button.who').click();
   await expect(participantInput(other)).toHaveValue('4 · Rider 4');
   await expect(highlighted).toHaveCount(0);
 
@@ -379,7 +379,13 @@ test('unblocks the start of a finalist whose page gets its own answer after the 
   await page.route('**/ready', async (route) => {
     const response = await route.fetch();
     expect((await response.json()).waitingFor).toMatchObject({ bib: '2' });
-    expect((await request.post('/api/lines/Line%202/ready', { data: { competition: 'CFM26', event: 'Finals', bib: '2' } })).ok()).toBe(true);
+    // Not with the request of Playwright: it waits for the route callback to end
+    const ready = await fetch(`http://localhost:${PORT}/api/lines/Line%202/ready`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ competition: 'CFM26', event: 'Finals', bib: '2' }),
+    });
+    expect(ready.ok).toBe(true);
     await page.waitForTimeout(300);
     await route.fulfill({ response });
   });
@@ -391,6 +397,8 @@ test('unblocks the start of a finalist whose page gets its own answer after the 
 });
 
 test('announces a duel and its winner on the whole screen of the live page, with the portraits', async ({ page, request }) => {
+  // Twice the announcement of the duel, then that of its winner
+  test.setTimeout(60_000);
   await setup(request, 2, 'format: finals\nfinalsSource: 100m\n');
   // A portrait added in the settings: a small red PNG, made smaller and sent as a JPEG
   await page.goto('/CFM26/Finals/config');
@@ -522,4 +530,72 @@ test('only takes the participants of the source whose category matches the filte
   await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('finalsFilter: {"column":"category","match":"endsWith","value":"F"}');
   const { finals } = await (await request.get('/api/competitions/CFM26/Finals/finals')).json();
   expect(finals.finalists.map((finalist: { bib: string }) => finalist.bib)).toEqual(['1', '3', '5']);
+});
+
+test('disqualifies a finalist absent at their start: their opponent runs alone and wins', async ({ page, request }) => {
+  await setup(request, 2, 'format: finals\nfinalsSource: 100m\nannouncements: false\n');
+  const other = await page.context().newPage();
+  for (const [tab, line, bib] of [[page, 'Line 1', '1'], [other, 'Line 2', '2']] as const) {
+    await tab.goto('/CFM26/Finals/race');
+    await chooseLine(tab, line);
+    await participantInput(tab).fill(bib);
+    await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+  }
+  await other.screenshot({ path: test.info().outputPath('absent.png') });
+  other.once('dialog', (dialog) => dialog.accept());
+  await other.getByTestId('absent').click();
+  await expect(participantInput(other)).toHaveValue('');
+  await expect(other.getByTestId('duel-final').first()).toContainText('Failed');
+
+  // Nobody to wait for: Rider 1 runs alone
+  await page.getByRole('button', { name: 'Ready to start' }).click();
+  await expect(page.getByText('Waiting for the start…')).toBeVisible();
+  await cross(request, 'start', undefined, 'Line 1');
+  await expect(page.getByRole('timer')).toBeVisible();
+  await cross(request, 'finish', undefined, 'Line 1');
+  await expect(page.getByTestId('duel-final').first().locator('.winner')).toContainText('Rider 1');
+});
+
+test('disqualifies a finalist absent at their start from the bracket, without selecting them', async ({ page, request }) => {
+  await setup(request, 2, 'format: finals\nfinalsSource: 100m\nannouncements: false\n');
+  await page.goto('/CFM26/Finals/race');
+  await chooseLine(page, 'Line 1');
+  await participantInput(page).fill('1');
+  await page.getByRole('option', { name: 'Rider 1' }).click();
+  const duel = page.getByTestId('duel-final').first();
+  await expect(duel.getByTestId('bracket-absent')).toHaveCount(2);
+  page.once('dialog', (dialog) => dialog.accept());
+  await duel.locator('.side', { hasText: 'Rider 2' }).getByTestId('bracket-absent').click();
+  await expect(duel).toContainText('Failed');
+  // Rider 1 stays selected, and runs alone
+  await expect(participantInput(page)).toHaveValue('1 · Rider 1');
+  await expect(duel.getByTestId('bracket-absent')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Ready to start' }).click();
+  await cross(request, 'start', undefined, 'Line 1');
+  await expect(page.getByRole('timer')).toBeVisible();
+  await cross(request, 'finish', undefined, 'Line 1');
+  await expect(duel.locator('.winner')).toContainText('Rider 1');
+});
+
+test('qualifies a finalist without a run from the bracket, and cancels it', async ({ page, request }) => {
+  await setup(request, 2, 'format: finals\nfinalsSource: 100m\nannouncements: false\n');
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  await page.goto('/CFM26/Finals/race');
+  await chooseLine(page, 'Line 1');
+  const duel = page.getByTestId('duel-final').first();
+  page.once('dialog', (dialog) => dialog.accept());
+  await duel.locator('.side', { hasText: 'Rider 2' }).getByTestId('bracket-qualify').click();
+  await expect(duel.locator('.winner')).toContainText('Rider 2');
+  await expect(duel.getByTestId('qualified')).toHaveAttribute('title', 'Qualified');
+  await expect(live.getByTestId('duel-final').locator('.winner').getByTestId('qualified')).toBeVisible();
+  await expect(duel.getByTestId('bracket-qualify')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('qualified.png'), fullPage: true });
+
+  // The finals are over: the whole bracket has it
+  await page.getByTestId('finals').locator('details summary').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await duel.getByTestId('bracket-unqualify').click();
+  await expect(duel.getByTestId('qualified')).toHaveCount(0);
+  await expect(duel.getByTestId('bracket-qualify')).toHaveCount(2);
 });

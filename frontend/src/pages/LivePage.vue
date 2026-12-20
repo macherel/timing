@@ -24,7 +24,7 @@ import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf
 import FinalsBracket from '../components/race/FinalsBracket.vue';
 import DuelAnnouncement from '../components/race/DuelAnnouncement.vue';
 import { usePortraits } from '../composables/usePortraits';
-import { genericPortrait } from '../race/genericPortrait';
+import { DEFAULT_PORTRAIT_STYLE, genericPortrait, portraitStyleOf, type PortraitStyle } from '../race/genericPortrait';
 import { duelsJustWon, duelsOnLines, type Announcement } from '../race/announcements';
 import { takenParticipants } from '../race/takenParticipants';
 import { useFinals } from '../composables/useFinals';
@@ -70,6 +70,8 @@ const highlightUntilNext = ref(false);
 const virtualRanking = ref(false);
 // For finals: the portraits in the bracket and on the lines, the announcements on the whole screen
 const livePortraits = ref(true);
+// The style of the generic portraits, for the finalists without one
+const portraitStyle = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
 const announcementsOn = ref(true);
 // The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
 const liveColumns = ref<UdaColumn[] | null>(null);
@@ -298,12 +300,14 @@ const { portraits, onPortraitsMessage } = usePortraits(
   computed(() => (eventExists.value ? event.value : null)),
 );
 const announcements = ref<Announcement[]>([]);
+/** The generic portrait of a finalist without one, in the style of the settings, another one each competition. */
+const genericOf = (bib: string) => genericPortrait(bib, competitionName.value ?? '', portraitStyle.value);
 /** The portrait of the finalist on the card of a line (else a generic one), or null: nobody, or not shown. */
 function lanePortrait(lane: Lane): string | null {
   if (!finals.value || !livePortraits.value) return null;
   const state = cardState(lane);
   const bib = state.kind === 'finished' ? state.result.bib : state.kind === 'waiting' ? null : state.bib;
-  return bib === null ? null : (portraits.value.get(bib) ?? genericPortrait(bib));
+  return bib === null ? null : (portraits.value.get(bib) ?? genericOf(bib));
 }
 // The winners announced
 const announced = new Set<string>();
@@ -440,6 +444,7 @@ async function loadResults(): Promise<void> {
     highlightUntilNext.value = false;
     virtualRanking.value = false;
     livePortraits.value = true;
+    portraitStyle.value = DEFAULT_PORTRAIT_STYLE;
     announcementsOn.value = true;
     liveColumns.value = null;
     standings.value = emptyStandings();
@@ -464,6 +469,7 @@ async function loadResults(): Promise<void> {
     highlightUntilNext.value = participantsBody.settings?.highlightUntilNext ?? false;
     virtualRanking.value = participantsBody.settings?.virtualRanking ?? false;
     livePortraits.value = participantsBody.settings?.livePortraits ?? true;
+    portraitStyle.value = portraitStyleOf(participantsBody.settings?.portraitStyle);
     announcementsOn.value = participantsBody.settings?.announcements ?? true;
     liveColumns.value = participantsBody.settings?.liveColumns ?? null;
     error.value = null;
@@ -488,6 +494,7 @@ function onMessage(message: ServerMessage): void {
     highlightUntilNext.value = message.settings.highlightUntilNext ?? false;
     virtualRanking.value = message.settings.virtualRanking ?? false;
     livePortraits.value = message.settings.livePortraits ?? true;
+    portraitStyle.value = portraitStyleOf(message.settings.portraitStyle);
     announcementsOn.value = message.settings.announcements ?? true;
     liveColumns.value = message.settings.liveColumns ?? null;
     // The times depend on the precision and rounding
@@ -520,6 +527,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
       :announcement="announcements[0]"
       :label="duelLabel(finals, announcements[0].duel.id, t)"
       :portraits="livePortraits ? portraits : undefined"
+      :generic="genericOf"
       :result="announcedResult"
       @done="announcements.shift()"
     />
@@ -580,7 +588,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
       <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
         <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
-        <FinalsBracket v-else :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" />
+        <FinalsBracket v-else :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
         <p class="muted provisional">{{ $t('live.provisionalNote') }}</p>
       </section>
       <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">

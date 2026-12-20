@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { DuelSide } from '../../types';
 import { VERSUS_MS, WINNER_MS, type Announcement } from '../../race/announcements';
-import { genericPortrait } from '../../race/genericPortrait';
 
 /**
  * An announcement of the live page of finals, on the whole screen, for the spectators: the two finalists of a duel about
@@ -15,13 +14,15 @@ const props = defineProps<{
   label: string;
   // The portrait of each finalist that has one, by bib; undefined: no portrait shown, not even a generic one
   portraits?: Map<string, string>;
+  // The generic portrait of a finalist without one
+  generic: (bib: string) => string;
   // The result of a finalist in the duel, e.g. "10.58", or "" for none
   result: (side: DuelSide) => string;
 }>();
 const emit = defineEmits<{ done: [] }>();
 
 // The portrait of a finalist, or a generic one
-const photo = (bib: string) => props.portraits?.get(bib) ?? genericPortrait(bib);
+const photo = (bib: string) => props.portraits?.get(bib) ?? props.generic(bib);
 const isGeneric = (bib: string) => !props.portraits?.has(bib);
 
 const DURATIONS = { versus: VERSUS_MS, winner: WINNER_MS };

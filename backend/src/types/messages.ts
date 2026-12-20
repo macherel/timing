@@ -73,6 +73,8 @@ export interface DuelSide {
     canRun: boolean;
     // How many runs they are allowed in the duel so far, those that decide a tie included (null: not limited, or decided)
     allowed: number | null;
+    // Qualified in this duel without a run: its winner
+    qualified?: boolean;
 }
 
 /** Two finalists, the best result wins. */
@@ -177,7 +179,7 @@ export interface SettingsUpdateMessage {
     event: string;
     settings: { measure: 'time' | 'distance'; attempts: number | null; attemptsPerDistance: number | null; minDistance: number | null; allowDistanceChange: boolean; start: string | null; end: string | null; access: 'auto' | 'open' | 'locked'; best: 'shortest' | 'longest';
         precision: 'second' | 'tenth' | 'hundredth' | 'thousandth'; rounding: 'truncate' | 'nearest' | 'up'; recentRuns: number; resultRows: number; rankingRows: number; highlightSeconds: number; highlightUntilNext: boolean; virtualRanking: boolean; liveColumns: { title: string; value: string }[] | null; resultsColumns: { title: string; value: string }[] | null; displayName: string;
-        format: 'ranking' | 'finals'; finalsSource: string | null; finalists: number; finalsExcluded: string[]; smallFinal: boolean; waitForOpponent: boolean; livePortraits: boolean; announcements: boolean;
+        format: 'ranking' | 'finals'; finalsSource: string | null; finalists: number; finalsExcluded: string[]; smallFinal: boolean; waitForOpponent: boolean; livePortraits: boolean; portraitStyle: 'creature' | 'robot' | 'animal' | 'pixel' | 'hero' | 'fruit' | 'abstract' | 'silhouette' | 'helmet' | 'crest' | 'poster' | 'neon' | 'origami' | 'astronaut' | 'medal' | 'landscape'; announcements: boolean;
         trigger: 'gates' | 'keyboard'; triggerKey: string; focusFlash: boolean; focusSound: boolean; udaHeader: boolean; udaColumns: { title: string; value: string }[] | null; udaSeparator: string; udaSort: string };
 }
 

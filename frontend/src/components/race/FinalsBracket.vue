@@ -26,8 +26,13 @@ const props = defineProps<{
   clocks?: Map<string, string>;
   // When given: the portrait of each finalist next to their name (by bib, else a generic one)
   portraits?: Map<string, string>;
+  // The generic portrait of a finalist without one (else in the default style)
+  generic?: (bib: string) => string;
+  // Buttons on the finalists of the duels of the current round: to disqualify one who has a run left without a run
+  // (absent at their start), to qualify one without a run, and to cancel such a qualification
+  absentable?: boolean;
 }>();
-defineEmits<{ select: [bib: string, duel: string] }>();
+defineEmits<{ select: [bib: string, duel: string]; absent: [bib: string, duel: string]; qualify: [bib: string, duel: string]; unqualify: [bib: string, duel: string] }>();
 
 const { t } = useI18n();
 
@@ -77,11 +82,45 @@ const nobody = (side: DuelSide) => t(side.kind === 'empty' ? 'finals.exempt' : '
               >
                 <template v-if="side.bib !== null">
                   <span class="seed" aria-hidden="true">{{ side.seed }}</span>
-                  <img v-if="portraits" class="avatar" :class="{ generic: !portraits.has(side.bib) }" :src="portraits.get(side.bib) ?? genericPortrait(side.bib)" alt="" />
+                  <img v-if="portraits" class="avatar" :class="{ generic: !portraits.has(side.bib) }" :src="portraits.get(side.bib) ?? (generic ?? genericPortrait)(side.bib)" alt="" />
                   <component :is="selectable ? 'button' : 'span'" :type="selectable ? 'button' : undefined" class="who" @click="selectable && $emit('select', side.bib, duel.id)">
                     <span class="bib">{{ side.bib }}</span> {{ side.name }}
                   </component>
-                  <span v-if="!duel.decided && clocks?.has(clockKey(duel.id, side.bib))" class="result mono clock">{{ clocks.get(clockKey(duel.id, side.bib)) }}</span>
+                  <button
+                    v-if="absentable && side.canRun && !duel.decided"
+                    type="button"
+                    class="absent"
+                    :title="$t('run.absentOf', { bib: side.bib, name: side.name })"
+                    :aria-label="$t('run.absentOf', { bib: side.bib, name: side.name })"
+                    data-testid="bracket-absent"
+                    @click="$emit('absent', side.bib, duel.id)"
+                  >
+                    <span aria-hidden="true">🚫</span>
+                  </button>
+                  <button
+                    v-if="absentable && !duel.decided && duel.sides.some((other) => other.canRun)"
+                    type="button"
+                    class="qualify"
+                    :title="$t('run.qualifyOf', { bib: side.bib, name: side.name })"
+                    :aria-label="$t('run.qualifyOf', { bib: side.bib, name: side.name })"
+                    data-testid="bracket-qualify"
+                    @click="$emit('qualify', side.bib, duel.id)"
+                  >
+                    <span aria-hidden="true">✅</span>
+                  </button>
+                  <span v-if="side.qualified" class="result qualified" :title="$t('finals.qualified')" data-testid="qualified">
+                    <span role="img" :aria-label="$t('finals.qualified')">✅</span>
+                    <button
+                      v-if="absentable"
+                      type="button"
+                      class="unqualify"
+                      :title="$t('finals.cancelQualified', { bib: side.bib, name: side.name })"
+                      :aria-label="$t('finals.cancelQualified', { bib: side.bib, name: side.name })"
+                      data-testid="bracket-unqualify"
+                      @click="$emit('unqualify', side.bib, duel.id)"
+                    >×</button>
+                  </span>
+                  <span v-else-if="!duel.decided && clocks?.has(clockKey(duel.id, side.bib))" class="result mono clock">{{ clocks.get(clockKey(duel.id, side.bib)) }}</span>
                   <span v-else-if="side.results.length > 0" class="result mono">{{ resultText(side) }}</span>
                   <span v-else-if="side.forfeit && duel.winner !== side.bib" class="result muted">{{ $t('finals.forfeit') }}</span>
                 </template>
@@ -200,6 +239,55 @@ h4 {
 }
 .side:has(.avatar) {
   align-items: center;
+}
+/* Disqualifies a finalist absent at their start, or qualifies one without a run: an icon, the text in its title */
+.absent,
+.qualify {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 0.8em;
+  line-height: 1;
+  cursor: pointer;
+}
+.absent:hover {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+.qualify:hover {
+  border-color: var(--ok);
+  background: var(--accent-bg);
+}
+.qualified {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ok);
+  font-weight: 600;
+}
+.unqualify {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.unqualify:hover {
+  color: var(--error);
+  border-color: var(--error);
 }
 /* The portrait, its face in the round */
 .avatar {

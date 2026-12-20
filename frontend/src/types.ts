@@ -3,6 +3,8 @@
  * Keep in sync with backend/src/types/messages.ts and HardwareStatus in backend/src/services/hardwareService.ts.
  */
 
+import type { PortraitStyle } from './race/genericPortrait';
+
 export type Gate = 'start' | 'finish';
 
 /** A gate of a line was crossed (whether or not a run uses it) */
@@ -76,6 +78,8 @@ export interface DuelSide {
   canRun: boolean;
   // How many runs they are allowed in the duel so far, those that decide a tie included (null: not limited, or decided)
   allowed: number | null;
+  // Qualified in this duel without a run: its winner
+  qualified?: boolean;
 }
 
 /** Two finalists, the best result wins. */
@@ -567,6 +571,8 @@ export interface EventSettings {
   // For finals, on the live page: the portraits of the finalists in the bracket and on the lines, and the announcements on the whole
   // screen of each duel and its winner. Missing from a server of an older version
   livePortraits?: boolean;
+  // The style of the generic portraits of the finalists without one. Missing from a server of an older version: creature
+  portraitStyle?: PortraitStyle;
   announcements?: boolean;
   // Runs allowed per participant (invalid runs do not count). null: unlimited
   attempts: number | null;

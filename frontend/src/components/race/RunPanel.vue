@@ -33,6 +33,10 @@ const props = defineProps<{
   closed: string | null;
   // Why no run can start on the line (not ready or disabled), or null; its results can still be changed
   startBlocked?: string | null;
+  // In finals: the buttons to disqualify the finalist as absent and to qualify them without a run, and why they cannot
+  // be used (taken elsewhere, no run left), or null
+  absentable?: boolean;
+  absentBlocked?: string | null;
   // Runs allowed per participant, from config.yaml (in the event folder). null: unlimited
   attempts: number | null;
   // Which time is the best, from config.yaml: shortest, or longest for a slow race
@@ -58,6 +62,9 @@ const emit = defineEmits<{
   cancel: [];
   invalidate: [];
   disqualify: [];
+  // In finals: disqualified without a run, e.g. absent at their start; qualified without a run
+  absent: [];
+  qualify: [];
   setStatus: [result: RunResult, status: RunStatus];
   // For now only: the settings of the event are not changed
   resizeResults: [rows: number];
@@ -156,6 +163,12 @@ const readyTitle = computed(() => {
   if (noAttemptLeft.value) return t('run.noAttemptLeft');
   return undefined;
 });
+
+// Whether the participant selected can be disqualified as absent: as for getting ready, whatever the devices of the
+// line or their opponent
+const absentDisabled = computed(
+  () => props.busy || props.line === null || !!props.absentBlocked || props.run.status !== 'idle' || noAttemptLeft.value || props.closed !== null,
+);
 
 // The distance as typed, in centimetres (Vue gives a number input's value as a number)
 const distanceInput = ref<number | string>('');
@@ -350,6 +363,14 @@ const elapsed = computed(() => (props.run.status === 'running' ? now.value - par
         <button v-else type="button" class="ready" :disabled="readyBlocked" :title="readyTitle" @click="ready">
           {{ $t('run.ready') }}
         </button>
+        <template v-if="absentable">
+          <button type="button" class="absent icon-only" :disabled="absentDisabled" :title="$t('run.absentTitle')" :aria-label="$t('run.absentTitle')" data-testid="absent" @click="$emit('absent')">
+            <span aria-hidden="true">🚫</span>
+          </button>
+          <button type="button" class="qualify icon-only" :disabled="absentDisabled" :title="$t('run.qualifyTitle')" :aria-label="$t('run.qualifyTitle')" data-testid="qualify" @click="$emit('qualify')">
+            <span aria-hidden="true">✅</span>
+          </button>
+        </template>
         <p v-if="isDistance && startedDistance !== null && !noAttemptLeft" class="started muted" data-testid="started-distance">
           {{
             attemptsPerDistance
@@ -562,6 +583,30 @@ const elapsed = computed(() => (props.run.status === 'running' ? now.value - par
 button.ready {
   font-size: 1.2em;
   padding: 10px 24px;
+}
+/* Apart from getting ready, saved at once: an icon, the text in its title */
+button.icon-only {
+  display: inline-grid;
+  place-items: center;
+  width: 2.4em;
+  height: 2.4em;
+  padding: 0;
+  border-color: var(--border);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 1em;
+  line-height: 1;
+}
+button.absent:hover:not(:disabled) {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+button.qualify:hover:not(:disabled) {
+  border-color: var(--ok);
+  background: var(--accent-bg);
+}
+button.icon-only:disabled {
+  opacity: 0.4;
 }
 .other,
 .results {

@@ -17,7 +17,7 @@ import {
     type ParticipantList,
 } from './competitionService.js';
 import { buildBracket } from './finalsBracket.js';
-import { participantLines, readRows, toResult, type ResultRow } from './runService.js';
+import { isQualification, participantLines, readRows, toResult, type ResultRow } from './runService.js';
 
 /**
  * Finals: an event (format: finals) whose participants are the first ones of the ranking of another event of its
@@ -110,7 +110,14 @@ function bracketOf({ finalists, started, problem }: Awaited<ReturnType<typeof re
         }
     };
     const runs = rows.flatMap((row) => toResult(row, settings) ?? []).sort((a, b) => start(a) - start(b));
-    return { ...base, ...buildBracket(finalists, runs, settings) };
+    // The last qualification of each duel, those cancelled (INVALID) left out
+    const qualified = new Map(
+        rows
+            .filter((row) => isQualification(row) && row.duel !== '' && row.status.toUpperCase() === 'OK')
+            .sort((a, b) => a.start.localeCompare(b.start))
+            .map((row) => [row.duel, row.bib] as const)
+    );
+    return { ...base, ...buildBracket(finalists, runs, { ...settings, qualified }) };
 }
 
 /** The finals of an event, null when it is won by its ranking; undefined when it does not exist. */

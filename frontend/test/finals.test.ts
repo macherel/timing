@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { awaitedOpponents, duelJustOver, duelSide, openDuels } from '../src/race/finals';
 import { duelsJustWon, duelsOnLines } from '../src/race/announcements';
-import { genericFeatures, genericPortrait, genericPortraitSvg } from '../src/race/genericPortrait';
+import { genericPortrait, genericPortraitSvg, PORTRAIT_STYLES, portraitStyleOf } from '../src/race/genericPortrait';
 import type { Duel, DuelSide, Finals } from '../src/types';
 
 const side = (bib: string, canRun: boolean): DuelSide => ({ kind: 'finalist', seed: 1, bib, name: `P${bib}`, forfeit: false, canRun, allowed: 1, results: [] });
@@ -56,16 +56,38 @@ describe('announcements', () => {
     expect(duelsJustWon(robin([], [], ['1', '2']), robin([], [], ['1', '2']))).toEqual([]);
   });
 
-  it('gives the same generic portrait to a bib, and different ones to different bibs', () => {
-    expect(genericPortrait('12')).toBe(genericPortrait('12'));
-    expect(genericPortrait('12')).toMatch(/^data:image\/svg\+xml/);
-    const looks = new Set(Array.from({ length: 30 }, (_, n) => JSON.stringify(genericFeatures(String(n + 1)))));
-    expect(looks.size).toBe(30);
+  // The drawing of a portrait without its bib
+  const look = (svg: string) => svg.replace(/<text[^>]*>[^<]*<\/text>/, '');
+
+  it('gives the same generic portrait to a bib in a competition, and different ones to different bibs', () => {
+    expect(genericPortrait('12', 'Cup 2026')).toBe(genericPortrait('12', 'Cup 2026'));
+    expect(genericPortrait('12', 'Cup 2026')).toMatch(/^data:image\/svg\+xml/);
+    for (const style of PORTRAIT_STYLES) {
+      const looks = new Set(Array.from({ length: 30 }, (_, n) => look(genericPortraitSvg(String(n + 1), 'Cup 2026', style))));
+      expect(looks.size, style).toBeGreaterThanOrEqual(28);
+    }
+  });
+
+  it('gives a bib another generic portrait in another competition', () => {
+    for (const style of PORTRAIT_STYLES) {
+      const changed = ['1', '2', '3', '4', '5'].filter((bib) => look(genericPortraitSvg(bib, 'Cup 2026', style)) !== look(genericPortraitSvg(bib, 'Cup 2027', style)));
+      expect(changed.length, style).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('draws each style differently, the default one for an unknown style', () => {
+    expect(new Set(PORTRAIT_STYLES.map((style) => genericPortraitSvg('12', 'Cup', style))).size).toBe(PORTRAIT_STYLES.length);
+    expect(portraitStyleOf('robot')).toBe('robot');
+    expect(portraitStyleOf('cartoon')).toBe('creature');
+    expect(portraitStyleOf(undefined)).toBe('creature');
+    expect(genericPortraitSvg('12', 'Cup', 'cartoon' as never)).toBe(genericPortraitSvg('12', 'Cup', 'creature'));
   });
 
   it('writes the bib on the jersey of a generic portrait, escaped and narrowed when long', () => {
-    expect(genericPortraitSvg('7')).toContain('>7</text>');
-    expect(genericPortraitSvg('<A&B>')).toContain('&#60;A&#38;B&#62;');
-    expect(genericPortraitSvg('1234567890')).toMatch(/textLength="74"[^>]*>123456…<\/text>/);
+    for (const style of PORTRAIT_STYLES) {
+      expect(genericPortraitSvg('7', 'Cup', style)).toContain('>7</text>');
+      expect(genericPortraitSvg('<A&B>', 'Cup', style)).toContain('&#60;A&#38;B&#62;');
+      expect(genericPortraitSvg('1234567890', 'Cup', style)).toMatch(/textLength="74"[^>]*>123456…<\/text>/);
+    }
   });
 });

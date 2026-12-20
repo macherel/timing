@@ -167,7 +167,7 @@ function setRun(line: string, next: RunState): void {
  * finalist once that one is ready.
  */
 export function refreshDuelStarts(): void {
-    for (const [line, { run, opponents }] of lineStates) {
+    for (const [line, { run, opponents, readyAt }] of lineStates) {
         const current = run.status === 'ready' ? opponents?.duels.find(({ duel }) => duel === run.duel) : undefined;
         if (run.status !== 'ready' || !opponents || !current) continue;
         const lanes = getLive().flatMap((instance) => instance.lines.map((lane) => ({ instance: instance.id, ...lane })));
@@ -202,6 +202,17 @@ export function refreshDuelStarts(): void {
             const last = lanes.find((other) => other.instance === instance && other.line === at)?.lastResult?.result;
             opponents.finished = last?.bib === current.bib && last.duel === current.duel && countsAsAttempt(last);
             opponents.lane = null;
+        } else if (!opponents.finished && readyAt) {
+            // Disqualified without a run (absent) since this one got ready, on any line: nobody to wait for any more
+            opponents.finished = lanes.some(
+                ({ lastResult: last }) =>
+                    last?.competition === run.competition &&
+                    last.event === run.event &&
+                    last.result.bib === current.bib &&
+                    last.result.duel === current.duel &&
+                    countsAsAttempt(last.result) &&
+                    Date.parse(last.endedAt) >= Date.parse(readyAt)
+            );
         }
         const waits = opponents.required && !active && !opponents.finished;
         if (waits === (waitingFor !== undefined)) continue;
@@ -510,6 +521,132 @@ export function voidRun(line: string, status: 'invalid' | 'dq'): string | null {
     return null;
 }
 
+/**
+ * Saves a run disqualified (DQ) for a finalist who did not run it, e.g. absent at their start: no start crossing, no
+ * finish. Only in finals: it is their run in their duel (the one asked for, else as for prepareRun), so their opponent
+ * no longer waits for them. Only while nobody is ready or running on the line, which
+ * shows it as its last result. Returns a problem when it cannot be saved.
+ */
+export async function disqualifyAbsent(line: string, competition: string, event: string, participant: Participant, duel?: unknown): Promise<string | null> {
+    if (!isLine(line)) return unknownLine(line);
+    if (stateOf(line).run.status !== 'idle') return `A participant is ready or running on ${line}.`;
+    const dir = await eventDir(competition, event);
+    if (!dir) return 'Unknown competition or event.';
+    const { settings } = await loadEventSettings(dir);
+    if (settings.format !== 'finals') return `${competition} / ${event} is not finals: only a finalist can be absent.`;
+    const closed = closedReason(settings);
+    if (closed) return `${competition} / ${event} is closed: ${closed}.`;
+    await writesDone();
+    const finals = await finalsOfEvent(dir, settings);
+    const duels = finalsRunDuels(finals, participant.bib);
+    const onLine = new Set(
+        getLive().flatMap(({ lines }) => lines.flatMap(({ run }) => (run.status !== 'idle' && run.competition === competition && run.event === event ? [run.participant.bib] : [])))
+    );
+    if (onLine.has(participant.bib)) return `${participant.bib} ${participant.name} is ready or running on a line.`;
+    const finalsRun = chooseRunDuel(duels, duel, (bib) => onLine.has(bib));
+    if (!finalsRun) return `${participant.bib} ${participant.name} has no run left in the current round of the finals.`;
+    const attempts = finalsRun.allowed;
+    if (attempts !== null) {
+        const used = ((await loadResults(competition, event)) ?? []).filter(
+            (result) => result.bib === participant.bib && countsAsAttempt(result) && result.duel === finalsRun.duel
+        );
+        if (used.length >= attempts) return `${participant.bib} ${participant.name} has used all ${attempts} attempt(s).`;
+    }
+    const result: RunResult = {
+        bib: participant.bib,
+        name: participant.name,
+        start: Temporal.Now.instant().toString(),
+        finish: null,
+        timeMs: null,
+        distanceCm: null,
+        status: 'dq',
+        computer: computerName(),
+        line,
+        duel: finalsRun.duel,
+    };
+    log.info(`${participant.bib} ${participant.name} disqualified without a run on ${line} (${competition} / ${event}).`);
+    stateOf(line).lastResult = { competition, event, result, endedAt: new Date().toISOString() };
+    notifyActivityChange();
+    await saveResult(competition, event, result, finals.finalists);
+    broadcastToUI({ type: 'RUN_RESULT', line, competition, event, result });
+    refreshDuelStarts();
+    return null;
+}
+
+/**
+ * Qualifies a finalist in their duel without a run, e.g. when their opponent does not show up: they win it at once,
+ * whatever the runs (a row of the results file with `qualified`, see COLUMNS). Only for a duel not decided yet of the
+ * current round, while none of its finalists is ready or running. `line`: where it is done from, written in the row.
+ * Returns the HTTP status and why when it cannot be done.
+ */
+export async function qualifyFinalist(competition: string, event: string, duelId: string, bib: string, line: string | null): Promise<{ status: 404 | 409; problem: string } | null> {
+    const dir = await eventDir(competition, event);
+    if (!dir) return { status: 404, problem: 'Unknown competition or event.' };
+    const { settings } = await loadEventSettings(dir);
+    if (settings.format !== 'finals') return { status: 404, problem: `${competition} / ${event} is not finals.` };
+    const closed = closedReason(settings);
+    if (closed) return { status: 409, problem: `${competition} / ${event} is closed: ${closed}.` };
+    await writesDone();
+    const finals = await finalsOfEvent(dir, settings);
+    const duel = finals.rounds.flatMap((round) => round.duels).find((candidate) => candidate.id === duelId);
+    const side = duel?.sides.find((candidate) => candidate.kind === 'finalist' && candidate.bib === bib);
+    if (!duel || !side) return { status: 404, problem: `${bib} is not a finalist of the duel ${duelId}.` };
+    if (duel.decided || !duel.sides.some((other) => other.canRun)) return { status: 409, problem: `The duel ${duelId} is decided, or not of the current round.` };
+    const onLine = getLive().some(({ lines }) =>
+        lines.some(({ run }) => run.status !== 'idle' && run.competition === competition && run.event === event && duel.sides.some((other) => other.bib === run.participant.bib))
+    );
+    if (onLine) return { status: 409, problem: `A finalist of the duel ${duelId} is ready or running.` };
+
+    const now = nowText();
+    const row: Row = {
+        bib,
+        name: side.name,
+        start: Temporal.Now.instant().toString(),
+        finish: '',
+        distance: '',
+        status: 'OK',
+        computer: computerName(),
+        line: line ?? '',
+        updated: now,
+        duel: duelId,
+        qualified: 'yes',
+    };
+    await enqueueWrite(async () => {
+        const file = resultsFile(dir);
+        // From its first change, the finals keep their finalists
+        await recordFinalists(dir, finals.finalists);
+        await writeRows(file, [...(await readRows(file)), row]);
+    });
+    log.info(`${bib} ${side.name} qualified without a run in the duel ${duelId} (${competition} / ${event}).`);
+    notifyLocalChange(competition, event);
+    broadcastToUI({ type: 'SYNC_UPDATE', competition, event });
+    return null;
+}
+
+/** Cancels the qualification without a run in a duel (see qualifyFinalist): its finalists run it again. */
+export async function cancelQualification(competition: string, event: string, duelId: string): Promise<{ status: 404 | 409; problem: string } | null> {
+    const dir = await eventDir(competition, event);
+    if (!dir) return { status: 404, problem: 'Unknown competition or event.' };
+    const { settings } = await loadEventSettings(dir);
+    const closed = closedReason(settings);
+    if (closed) return { status: 409, problem: `${competition} / ${event} is closed: ${closed}.` };
+    const found = await enqueueWrite(async () => {
+        const file = resultsFile(dir);
+        const rows = await readRows(file);
+        const qualifications = rows.filter((row) => isQualification(row) && row.duel === duelId && row.status.toUpperCase() === 'OK');
+        if (qualifications.length === 0) return false;
+        const now = nowText();
+        for (const row of qualifications) Object.assign(row, { status: STATUS_TEXT.invalid, updated: now });
+        await writeRows(file, rows);
+        return true;
+    });
+    if (!found) return { status: 404, problem: `Nobody is qualified without a run in the duel ${duelId}.` };
+    log.info(`Qualification without a run in the duel ${duelId} cancelled (${competition} / ${event}).`);
+    notifyLocalChange(competition, event);
+    broadcastToUI({ type: 'SYNC_UPDATE', competition, event });
+    return null;
+}
+
 function endRun(line: string, outcome: Pick<RunResult, 'finish' | 'timeMs' | 'distanceCm' | 'status'>): void {
     const state = stateOf(line);
     const { run } = state;
@@ -542,9 +679,11 @@ function formatSeconds(timeMs: number): string {
 // and `line` are the computer and the timing line of the run (empty for runs saved before these columns). `updated` is
 // when the line was last changed (UTC), so the sync keeps the latest change of a line edited on two computers.
 // `duel` is the duel of the run in finals (see finalsBracket.ts): the column is written only when a run has one.
+// `qualified` is "yes" on a row that qualifies a finalist in their duel without a run (see qualifyFinalist): no start
+// crossing nor finish, only the finals read it; INVALID once cancelled. The column is written only when a row has it.
 // Columns are found by their header name, so files with older layouts (with a time column, without distance, status,
 // computer, line or updated) are read too, and are rewritten in this layout on their next write.
-const COLUMNS = ['bib', 'name', 'start', 'finish', 'distance', 'status', 'computer', 'line', 'updated', 'duel'] as const;
+const COLUMNS = ['bib', 'name', 'start', 'finish', 'distance', 'status', 'computer', 'line', 'updated', 'duel', 'qualified'] as const;
 export type ResultRow = Record<(typeof COLUMNS)[number], string>;
 type Row = ResultRow;
 
@@ -615,6 +754,7 @@ function parseRows(text: string): Row[] {
                 line: cell('line').trim(),
                 updated: cell('updated').trim(),
                 duel: cell('duel').trim(),
+                qualified: cell('qualified').trim().toLowerCase(),
             };
         });
 }
@@ -647,7 +787,7 @@ async function writeRows(file: string, rows: Row[]): Promise<void> {
 /** Rows in the layout of the results file. */
 function resultsText(rows: Row[]): string {
     const csvCell = (value: string) => (/[;"\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
-    const columns = rows.some((row) => row.duel !== '') ? COLUMNS : COLUMNS.filter((column) => column !== 'duel');
+    const columns = COLUMNS.filter((column) => (column !== 'duel' && column !== 'qualified') || rows.some((row) => row[column] !== ''));
     const lines = rows.map((row) => columns.map((column) => csvCell(row[column])).join(';'));
     return `${[columns.join(';'), ...lines].join('\n')}\n`;
 }
@@ -823,6 +963,7 @@ export function participantLines(
     const bestOf = new Map<string, RunResult | null | undefined>(listed.map((p) => [p.bib, undefined]));
     // The runs of each bib, by start
     const runsOf = new Map<string, Row[]>();
+    rows = rows.filter((row) => !isQualification(row));
     for (const row of rows) {
         runsOf.set(row.bib, [...(runsOf.get(row.bib) ?? []), row]);
         if (!byBib.has(row.bib)) byBib.set(row.bib, exportParticipant(row.bib, row.name));
@@ -978,8 +1119,12 @@ function toRow(result: RunResult): Row {
         line: result.line ?? '',
         updated: nowText(),
         duel: result.duel ?? '',
+        qualified: '',
     };
 }
+
+/** Whether a row qualifies a finalist without a run (see qualifyFinalist): it is no run. */
+export const isQualification = (row: Row) => row.qualified === 'yes';
 
 /** When a line was last changed. Lines written before the updated column count as changed at their start. */
 function updatedAt(row: Row): Temporal.Instant {
@@ -998,6 +1143,7 @@ function updatedAt(row: Row): Temporal.Instant {
  * null for a valid run without a time (finish missing or unreadable), or without a distance.
  */
 export function toResult(row: Row, rule: MeasureRule): RunResult | null {
+    if (isQualification(row)) return null;
     const status = RUN_STATUSES.find((s) => STATUS_TEXT[s] === row.status.toUpperCase()) ?? 'ok';
     const finish = row.finish || null;
     const distance = rule.measure === 'distance';
