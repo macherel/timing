@@ -669,6 +669,7 @@ const de: Messages = {
       announcements: 'Jedes Duell und seinen Sieger im Vollbild auf der Live-Seite ankündigen',
       announcementsHint: 'Mit einer Animation: die beiden Finalisten einander gegenüber, wenn sie auf ihren Bahnen sind, dann der Sieger, mit Konfetti.',
       livePortraits: 'Die Porträts der Finalisten auf der Live-Seite zeigen',
+      livePlaces: 'Die Rangliste des Finales auf der Live-Seite zeigen',
       bracketSeeds: 'Qualifikationsplätze im Turnierbaum',
       bracketSeedsHint: 'Der Rang jedes Finalisten in der Rangliste, über die er sich qualifiziert hat, neben seinem Namen',
       bracketSeedsChoices: { none: 'Nie', first: 'Nur in der ersten Runde', all: 'In jeder Runde' },

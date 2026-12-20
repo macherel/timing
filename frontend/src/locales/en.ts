@@ -673,6 +673,7 @@ export default {
       announcements: 'Announce each duel and its winner on the whole screen of the live page',
       announcementsHint: 'With an animation: the two finalists face to face when they are on their lines, then the winner, with confetti.',
       livePortraits: 'Show the portraits of the finalists on the live page',
+      livePlaces: 'Show the ranking of the finals on the live page',
       bracketSeeds: 'Qualification places in the brackets',
       bracketSeedsHint: 'The rank of each finalist in the ranking that qualified them, beside their name',
       bracketSeedsChoices: { none: 'Never', first: 'In the first round only', all: 'In every round' },

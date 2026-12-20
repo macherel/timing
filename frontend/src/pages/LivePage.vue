@@ -61,6 +61,8 @@ const best = computed(() => bestRule({ measure: measure.value, best: bestSetting
 // Unit of the times (or distances): they are shown with as many decimals
 const precision = ref<EventSettings['precision']>('hundredth');
 const bracketSeeds = ref<EventSettings['bracketSeeds']>();
+// The ranking of the finals under the bracket
+const livePlaces = ref(false);
 // How many participants the ranking shows, the best first
 const rankingRowsSetting = ref(5);
 // How many seconds a participant who just ran stays highlighted in the ranking (and shown below the first ones)
@@ -441,6 +443,7 @@ async function loadResults(): Promise<void> {
     bestSetting.value = 'shortest';
     precision.value = 'hundredth';
     bracketSeeds.value = undefined;
+    livePlaces.value = false;
     rankingRowsSetting.value = 5;
     highlightSecondsSetting.value = 15;
     highlightUntilNext.value = false;
@@ -467,6 +470,7 @@ async function loadResults(): Promise<void> {
     bestSetting.value = participantsBody.settings?.best ?? 'shortest';
     precision.value = participantsBody.settings?.precision ?? 'hundredth';
     bracketSeeds.value = participantsBody.settings?.bracketSeeds;
+    livePlaces.value = participantsBody.settings?.livePlaces ?? false;
     rankingRowsSetting.value = participantsBody.settings?.rankingRows ?? 5;
     highlightSecondsSetting.value = participantsBody.settings?.highlightSeconds ?? 15;
     highlightUntilNext.value = participantsBody.settings?.highlightUntilNext ?? false;
@@ -493,6 +497,7 @@ function onMessage(message: ServerMessage): void {
     bestSetting.value = message.settings.best;
     precision.value = message.settings.precision;
     bracketSeeds.value = message.settings.bracketSeeds;
+    livePlaces.value = message.settings.livePlaces ?? false;
     rankingRowsSetting.value = message.settings.rankingRows ?? 5;
     highlightSecondsSetting.value = message.settings.highlightSeconds ?? 15;
     highlightUntilNext.value = message.settings.highlightUntilNext ?? false;
@@ -524,7 +529,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 </script>
 
 <template>
-  <main class="page live">
+  <main class="page live" :class="{ 'finals-live': finals && !finals.problem }">
     <DuelAnnouncement
       v-if="finals && announcementsOn && announcements.length > 0"
       :key="announcements[0].key"
@@ -592,8 +597,8 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
       <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
         <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
-        <FinalsBracket v-else spectators :seeds="bracketSeeds" :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
-        <p class="muted provisional">{{ $t('live.provisionalNote') }}</p>
+        <FinalsBracket v-else spectators :without-places="!livePlaces" :seeds="bracketSeeds" :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
+        <p v-if="livePlaces" class="muted provisional">{{ $t('live.provisionalNote') }}</p>
       </section>
       <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">
         <h2>{{ $t('live.provisionalRanking') }}</h2>
@@ -656,6 +661,25 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 <style scoped>
 .live {
   font-size: 1.1em;
+}
+/* Finals: the whole width of the screen, the bracket on the height left under the lines */
+.live.finals-live {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  box-sizing: border-box;
+  /* Under the title bar */
+  min-height: calc(100dvh - 56px);
+  padding-inline: clamp(16px, 2vw, 40px);
+  padding-bottom: 16px;
+}
+.finals-live .finals {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.finals-live .finals > .finals-bracket {
+  flex: 1;
 }
 .choose {
   display: flex;

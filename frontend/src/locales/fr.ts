@@ -665,6 +665,7 @@ const fr: Messages = {
       announcements: 'Annoncer chaque duel et son vainqueur en plein écran sur la page de direct',
       announcementsHint: 'Avec une animation : les deux finalistes face à face quand ils sont sur leurs lignes, puis le vainqueur, avec des confettis.',
       livePortraits: 'Afficher les portraits des finalistes sur la page de direct',
+      livePlaces: 'Afficher le classement des finales sur la page de direct',
       bracketSeeds: 'Places de qualification dans les tableaux',
       bracketSeedsHint: 'Le rang de chaque finaliste dans le classement qui les a qualifiés, à côté de son nom',
       bracketSeedsChoices: { none: 'Jamais', first: 'Au premier tour seulement', all: 'À tous les tours' },

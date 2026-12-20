@@ -583,6 +583,8 @@ export interface EventSettings {
   // For finals, on the live page: the portraits of the finalists in the bracket and on the lines, and the announcements on the whole
   // screen of each duel and its winner. Missing from a server of an older version
   livePortraits?: boolean;
+  // For finals, on the live page: their ranking under the bracket. Missing from a server of an older version: false
+  livePlaces?: boolean;
   // For finals: the places of the finalists in the qualification beside them in the brackets, in none of their rounds,
   // the first one or all. Missing from a server of an older version: first
   bracketSeeds?: BracketSeeds;

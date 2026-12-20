@@ -55,6 +55,8 @@ const columns = computed<ShownRound[][]>(() => {
     .filter(({ round }) => round.kind !== 'smallFinal')
     .map((item) => (item.round.kind === 'knockout' && item.round.of === 2 ? [item, ...small] : [item]));
 });
+// The duels of the first round: the height the bracket takes for the spectators depends on it
+const firstDuels = computed(() => (props.finals.roundRobin ? 1 : (props.finals.rounds[0]?.duels.length ?? 1)));
 const showPlaces = computed(
   () => !props.currentOnly && !props.withoutPlaces && (props.finals.roundRobin || props.finals.ranking.some(({ rank }) => rank !== null)),
 );
@@ -77,7 +79,7 @@ const nobody = (side: DuelSide) =>
 </script>
 
 <template>
-  <div class="finals-bracket">
+  <div class="finals-bracket" :class="{ spectators }" :style="spectators ? { '--first-duels': firstDuels } : undefined">
     <div class="rounds" :class="{ 'current-only': currentOnly }" data-testid="bracket">
       <div v-for="(column, position) in columns" :key="position" class="column">
         <section v-for="{ round, index } in column" :key="index" class="round" :class="{ current: isCurrent({ round, index }), small: round.kind === 'smallFinal' }">
@@ -173,6 +175,36 @@ const nobody = (side: DuelSide) =>
 </template>
 
 <style scoped>
+/*
+ * For the spectators (the live page): larger with the screen, on the space given, but no higher than some room around
+ * each duel of the first round, so that those of the next rounds stay close to them
+ */
+.spectators {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--first-duels) * 7em + 3em);
+  font-size: clamp(0.95rem, min(1.1vw, 1.9vh), 1.7rem);
+}
+.spectators .rounds {
+  flex: 1;
+  gap: clamp(20px, 2.5vw, 56px);
+}
+.spectators .column {
+  min-width: 12em;
+}
+.spectators .duels {
+  gap: 0.6em;
+}
+.spectators .side {
+  padding: 0.25em 0.7em;
+}
+.spectators .avatar {
+  width: 1.9em;
+  height: 1.9em;
+}
+.spectators h4 {
+  font-size: 1.05em;
+}
 .rounds {
   display: flex;
   gap: 20px;

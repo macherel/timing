@@ -59,7 +59,7 @@ describe('competitions and participants', () => {
         const { status, body } = await call('GET', '/competitions/CFM26/100m/participants');
         expect(status).toBe(200);
         expect(body.participants.map((p: any) => p.bib)).toEqual(['7', '12']);
-        expect(body.settings).toEqual({ measure: 'time', format: 'ranking', finalsSource: null, finalists: 8, finalsExcluded: [], finalsFilter: null, smallFinal: false, waitForOpponent: true, livePortraits: true, bracketSeeds: 'first', portraitStyle: 'creature', announcements: true, attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
+        expect(body.settings).toEqual({ measure: 'time', format: 'ranking', finalsSource: null, finalists: 8, finalsExcluded: [], finalsFilter: null, smallFinal: false, waitForOpponent: true, livePortraits: true, livePlaces: false, bracketSeeds: 'first', portraitStyle: 'creature', announcements: true, attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
         expect((await call('GET', '/competitions/CFM26/nope/participants')).status).toBe(404);
     });
 });
@@ -159,6 +159,7 @@ describe('event types', () => {
                 smallFinal: false,
                 waitForOpponent: true,
                 livePortraits: true,
+                livePlaces: false,
                 bracketSeeds: 'first',
                 portraitStyle: 'creature',
                 announcements: true,
@@ -479,6 +480,7 @@ describe('event settings', () => {
             smallFinal: false,
             waitForOpponent: true,
             livePortraits: true,
+            livePlaces: false,
             bracketSeeds: 'first',
             portraitStyle: 'creature',
             announcements: true,

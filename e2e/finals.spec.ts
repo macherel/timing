@@ -64,7 +64,7 @@ test('makes an event finals from its settings, with a participant set aside', as
 });
 
 test('runs the rounds one after the other, the live page showing the bracket', async ({ page, request }) => {
-  await setup(request, 6, 'format: finals\nfinalsSource: 100m\nfinalists: 6\nsmallFinal: true\nwaitForOpponent: false\n');
+  await setup(request, 6, 'format: finals\nfinalsSource: 100m\nfinalists: 6\nsmallFinal: true\nwaitForOpponent: false\nlivePlaces: true\n');
   const live = await page.context().newPage();
   await page.goto('/CFM26/Finals/race');
   await chooseLine(page);
@@ -128,7 +128,7 @@ test('runs the rounds one after the other, the live page showing the bracket', a
 });
 
 test('has three finalists meet each other', async ({ page, request }) => {
-  await setup(request, 3, 'format: finals\nfinalsSource: 100m\nwaitForOpponent: false\n');
+  await setup(request, 3, 'format: finals\nfinalsSource: 100m\nwaitForOpponent: false\nlivePlaces: true\n');
   const live = await page.context().newPage();
   await live.goto('/CFM26/Finals/live');
   await page.goto('/CFM26/Finals/race');
@@ -214,7 +214,10 @@ test('has two of three finalists meet as soon as both are ready, in any order', 
   await duels('1', '2');
   await duels('1', '3');
   await duels('2', '3');
-  await expect(live.getByTestId('finals-places').locator('tbody tr').first()).toContainText('Rider 1');
+  // The ranking of the finals is on the results page, not on the live page unless its setting asks for it
+  await expect(live.getByTestId('duel-round-robin-1').locator('.winner')).toHaveCount(1);
+  await expect(live.getByTestId('finals-places')).toHaveCount(0);
+  await expect(live.getByText('For information only')).toHaveCount(0);
 });
 
 test('blocks the start of a finalist until their opponent is ready too', async ({ page, request }) => {

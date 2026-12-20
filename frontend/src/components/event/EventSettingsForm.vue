@@ -120,6 +120,7 @@ const finalsExcludedInput = ref<string[]>([]);
 const smallFinalInput = ref(false);
 const waitForOpponentInput = ref(true);
 const livePortraitsInput = ref(true);
+const livePlacesInput = ref(false);
 const bracketSeedsInput = ref<BracketSeeds>('first');
 const portraitStyleInput = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
 const announcementsInput = ref(true);
@@ -283,6 +284,7 @@ const fields = () =>
     smallFinalInput.value,
     waitForOpponentInput.value,
     livePortraitsInput.value,
+    livePlacesInput.value,
     bracketSeedsInput.value,
     portraitStyleInput.value,
     announcementsInput.value,
@@ -386,6 +388,7 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   smallFinalInput.value = settings.smallFinal ?? false;
   waitForOpponentInput.value = settings.waitForOpponent ?? true;
   livePortraitsInput.value = settings.livePortraits ?? true;
+  livePlacesInput.value = settings.livePlaces ?? false;
   bracketSeedsInput.value = settings.bracketSeeds ?? 'first';
   portraitStyleInput.value = portraitStyleOf(settings.portraitStyle);
   announcementsInput.value = settings.announcements ?? true;
@@ -555,6 +558,7 @@ async function save(): Promise<void> {
           smallFinal: smallFinalInput.value,
           waitForOpponent: waitForOpponentInput.value,
           livePortraits: livePortraitsInput.value,
+          livePlaces: livePlacesInput.value,
           bracketSeeds: bracketSeedsInput.value,
           portraitStyle: portraitStyleInput.value,
           announcements: announcementsInput.value,
@@ -641,6 +645,7 @@ async function save(): Promise<void> {
           v-model:small-final="smallFinalInput"
           v-model:wait-for-opponent="waitForOpponentInput"
           v-model:live-portraits="livePortraitsInput"
+          v-model:live-places="livePlacesInput"
           v-model:bracket-seeds="bracketSeedsInput"
           v-model:portrait-style="portraitStyleInput"
           v-model:announcements="announcementsInput"
