@@ -309,6 +309,16 @@ export default {
     noCompetitionThen: 'Then reload the page.',
   },
 
+  markdownEditor: {
+    mode: 'Editing mode',
+    modes: { wysiwyg: 'Formatted', text: 'Markdown' },
+    wysiwyg: 'Formatted text',
+    loading: 'Loading the editor…',
+    error: 'The formatted editor could not be loaded: {error}',
+    toolbar: { label: 'Formatting', title: 'Title', bold: 'Bold', italic: 'Italic', list: 'List', numbered: 'Numbered list', link: 'Link', table: 'Table' },
+    syntax: 'Markdown syntax',
+    preview: 'Preview',
+  },
   rules: {
     title: 'Rules',
     hint: 'The rules of the event, which its race page shows (the Rules button beside the line): a text written in Markdown, or a PDF. Saved at once, on the synced computers too.',
@@ -317,11 +327,8 @@ export default {
     none: 'This event has no rules yet.',
     replacesPdf: 'The rules are a PDF for now: saving a text replaces it.',
     replacesText: 'The rules are a text for now: choosing a PDF replaces it.',
-    toolbar: { label: 'Formatting', title: 'Title', bold: 'Bold', italic: 'Italic', list: 'List', numbered: 'Numbered list', link: 'Link', table: 'Table' },
-    syntax: 'Markdown syntax',
     text: 'Text of the rules, in Markdown',
     placeholder: '## Article 1\nEach participant has one run…',
-    preview: 'Preview',
     save: 'Save the rules',
     remove: 'Remove the rules',
     removeConfirm: 'Remove the rules of this event, on every synced computer?',

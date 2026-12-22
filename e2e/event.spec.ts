@@ -320,16 +320,34 @@ test('writes the rules of an event in Markdown or gives them as a PDF, shown fro
 
   await page.goto('/CFM26/100m/config/rules');
   await expect(page.getByTestId('rules-none')).toBeVisible();
-  const editor = page.getByTestId('rules-editor');
+  // Formatted (WYSIWYG) by default: typed as shown, saved in Markdown
+  const wysiwyg = page.getByTestId('markdown-wysiwyg').locator('.ProseMirror');
+  await wysiwyg.click();
+  await page.keyboard.type('## Article 0');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('First ');
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.keyboard.type('bold');
+  await expect(wysiwyg.getByRole('heading', { name: 'Article 0' })).toBeVisible();
+  await expect(wysiwyg.locator('strong')).toHaveText('bold');
+  await page.screenshot({ path: test.info().outputPath('rules-wysiwyg.png'), fullPage: true });
+  await page.getByTestId('rules-save').click();
+  await expect(page.getByTestId('rules-status')).toHaveText('Rules saved.');
+  expect(readFile('CFM26/100m/rules.md')).toMatch(/^## Article 0\n\nFirst \*\*bold\*\*\n?$/);
+
+  // The text itself, with its toolbar and its preview
+  await page.getByTestId('markdown-mode-text').check({ force: true });
+  const editor = page.getByTestId('markdown-text');
+  await expect(editor).toHaveValue(/^## Article 0\n\nFirst \*\*bold\*\*/);
   await editor.fill('Article 1');
   await editor.selectText();
-  await page.getByTestId('rules-tool-title').click();
+  await page.getByTestId('markdown-tool-title').click();
   await editor.press('End');
   await editor.pressSequentially('\nEach participant has ');
-  await page.getByTestId('rules-tool-bold').click();
+  await page.getByTestId('markdown-tool-bold').click();
   await expect(editor).toHaveValue('## Article 1\nEach participant has **Bold**');
   await editor.fill('## Article 1\nEach participant has **one** run.\n\n<script>alert(1)</script>');
-  const preview = page.getByTestId('rules-preview');
+  const preview = page.getByTestId('markdown-preview');
   await expect(preview.getByRole('heading', { name: 'Article 1' })).toBeVisible();
   await expect(preview.locator('strong')).toHaveText('one');
   await expect(preview).toContainText('<script>alert(1)</script>');
@@ -337,6 +355,13 @@ test('writes the rules of an event in Markdown or gives them as a PDF, shown fro
   await page.getByTestId('rules-save').click();
   await expect(page.getByTestId('rules-status')).toHaveText('Rules saved.');
   expect(readFile('CFM26/100m/rules.md')).toContain('Each participant has **one** run.');
+  // Kept on this browser; the WYSIWYG editor shows the text saved
+  await page.reload();
+  await expect(page.getByTestId('markdown-text')).toHaveValue(/Each participant has \*\*one\*\* run\./);
+  await page.getByTestId('markdown-mode-wysiwyg').check({ force: true });
+  await expect(wysiwyg.getByRole('heading', { name: 'Article 1' })).toBeVisible();
+  await expect(wysiwyg.locator('strong')).toHaveText('one');
+  await expect(page.getByTestId('rules-save')).toBeDisabled();
 
   // Shown at once on the race page
   await race.getByTestId('rules-button').click();

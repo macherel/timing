@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, toRef, watch } from 'vue';
+import { computed, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRaceSocket } from '../../composables/useRaceSocket';
 import { useRules } from '../../composables/useRules';
 import RulesView from '../race/RulesView.vue';
+import MarkdownEditor from './MarkdownEditor.vue';
 
 /**
- * The rules of an event, which its race page shows: a text written in Markdown, with a toolbar and a preview, saved with
+ * The rules of an event, which its race page shows: a text written in Markdown (see MarkdownEditor.vue), saved with
  * its button; or a PDF, saved as soon as it is chosen. Saving one kind replaces the other. Followed when they change on
  * another page or computer, unless the text is being changed here.
  */
@@ -23,7 +24,6 @@ const changed = computed(() => text.value !== saved.value);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const status = ref<string | null>(null);
-const editor = ref<HTMLTextAreaElement | null>(null);
 const pdfInput = ref<HTMLInputElement | null>(null);
 const base = computed(() => `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/rules`);
 
@@ -78,37 +78,6 @@ async function remove(): Promise<void> {
   }
 }
 
-/** Puts Markdown around the text selected, or at the start of its lines, then selects it again. */
-async function format(action: 'title' | 'bold' | 'italic' | 'list' | 'numbered' | 'link' | 'table'): Promise<void> {
-  const area = editor.value;
-  if (!area) return;
-  const { selectionStart: start, selectionEnd: end, value } = area;
-  const selected = value.slice(start, end);
-  let replacement: string;
-  if (action === 'bold' || action === 'italic') {
-    const mark = action === 'bold' ? '**' : '*';
-    replacement = `${mark}${selected || t(`rules.toolbar.${action}`)}${mark}`;
-  } else if (action === 'link') {
-    replacement = `[${selected || t('rules.toolbar.link')}](https://)`;
-  } else if (action === 'table') {
-    replacement = `${start > 0 && value[start - 1] !== '\n' ? '\n\n' : ''}| A | B |\n| --- | --- |\n| 1 | 2 |\n`;
-  } else {
-    // At the start of each line of the selection
-    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-    const lines = value.slice(lineStart, end).split('\n');
-    const prefixed = lines.map((line, index) => (action === 'title' ? '## ' : action === 'list' ? '- ' : `${index + 1}. `) + line.replace(/^(#+ |- |\d+\. )/, ''));
-    area.setRangeText(prefixed.join('\n'), lineStart, end, 'select');
-    text.value = area.value;
-    area.focus();
-    return;
-  }
-  area.setRangeText(replacement, start, end, 'select');
-  text.value = area.value;
-  await nextTick();
-  area.focus();
-}
-
-const TOOLS = ['title', 'bold', 'italic', 'list', 'numbered', 'link', 'table'] as const;
 const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
 </script>
 
@@ -129,19 +98,7 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
 
     <template v-if="kind === 'markdown'">
       <p v-if="rules?.kind === 'pdf'" class="alert hint small">{{ $t('rules.replacesPdf') }}</p>
-      <div class="toolbar" role="toolbar" :aria-label="$t('rules.toolbar.label')">
-        <button v-for="tool in TOOLS" :key="tool" type="button" class="secondary tool" :data-testid="`rules-tool-${tool}`" @click="format(tool)">
-          {{ $t(`rules.toolbar.${tool}`) }}
-        </button>
-        <a class="small help" href="https://www.markdownguide.org/basic-syntax/" target="_blank" rel="noopener noreferrer">{{ $t('rules.syntax') }}</a>
-      </div>
-      <div class="editor">
-        <textarea ref="editor" v-model="text" :aria-label="$t('rules.text')" :placeholder="$t('rules.placeholder')" spellcheck="true" data-testid="rules-editor"></textarea>
-        <section class="preview" :aria-label="$t('rules.preview')">
-          <h4 class="muted small">{{ $t('rules.preview') }}</h4>
-          <RulesView :rules="{ kind: 'markdown', text }" data-testid="rules-preview" />
-        </section>
-      </div>
+      <MarkdownEditor v-model="text" :label="$t('rules.text')" :placeholder="$t('rules.placeholder')" />
       <div class="actions">
         <button type="button" :disabled="busy || !changed" data-testid="rules-save" @click="saveText">{{ $t('rules.save') }}</button>
         <button type="button" class="secondary" :disabled="busy || !changed" @click="text = saved">{{ $t('common.cancel') }}</button>
@@ -208,59 +165,11 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.toolbar .help {
-  margin-left: auto;
-}
-.editor {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-@media (max-width: 760px) {
-  .editor {
-    grid-template-columns: 1fr;
-  }
-}
-.editor textarea {
-  min-height: 420px;
-  resize: vertical;
-  padding: 10px;
-  font-family: var(--mono);
-  font-size: 0.9em;
-  line-height: 1.5;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text-h);
-}
-.preview {
-  min-height: 420px;
-  max-height: 70vh;
-  overflow: auto;
-  padding: 10px 14px;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-}
-.preview h4 {
-  margin: 0 0 8px;
-  font-weight: normal;
-}
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
-}
-.tool {
-  padding: 3px 10px;
-  font-size: 0.9em;
 }
 .pdf-preview {
   margin-top: 12px;

@@ -304,6 +304,16 @@ const fr: Messages = {
     noCompetitionThen: 'Rechargez ensuite la page.',
   },
 
+  markdownEditor: {
+    mode: 'Mode d’édition',
+    modes: { wysiwyg: 'Mis en forme', text: 'Markdown' },
+    wysiwyg: 'Texte mis en forme',
+    loading: 'Chargement de l’éditeur…',
+    error: 'L’éditeur mis en forme n’a pas pu être chargé : {error}',
+    toolbar: { label: 'Mise en forme', title: 'Titre', bold: 'Gras', italic: 'Italique', list: 'Liste', numbered: 'Liste numérotée', link: 'Lien', table: 'Tableau' },
+    syntax: 'Syntaxe Markdown',
+    preview: 'Aperçu',
+  },
   rules: {
     title: 'Règlement',
     hint: 'Le règlement de l’épreuve, que sa page de course affiche (le bouton Règlement à côté de la ligne) : un texte écrit en Markdown, ou un PDF. Enregistré tout de suite, sur les ordinateurs synchronisés aussi.',
@@ -312,11 +322,8 @@ const fr: Messages = {
     none: 'Cette épreuve n’a pas encore de règlement.',
     replacesPdf: 'Le règlement est pour l’instant un PDF : enregistrer un texte le remplace.',
     replacesText: 'Le règlement est pour l’instant un texte : choisir un PDF le remplace.',
-    toolbar: { label: 'Mise en forme', title: 'Titre', bold: 'Gras', italic: 'Italique', list: 'Liste', numbered: 'Liste numérotée', link: 'Lien', table: 'Tableau' },
-    syntax: 'Syntaxe Markdown',
     text: 'Texte du règlement, en Markdown',
     placeholder: '## Article 1\nChaque participant a un passage…',
-    preview: 'Aperçu',
     save: 'Enregistrer le règlement',
     remove: 'Supprimer le règlement',
     removeConfirm: 'Supprimer le règlement de cette épreuve, sur tous les ordinateurs synchronisés ?',

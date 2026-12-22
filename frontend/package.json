@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@milkdown/crepe": "^7.26.1",
     "jspdf": "^4.2.1",
     "marked": "^18.4.4",
     "vue": "^3.5.44",

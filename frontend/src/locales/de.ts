@@ -305,6 +305,16 @@ const de: Messages = {
     noCompetitionThen: 'Lade dann die Seite neu.',
   },
 
+  markdownEditor: {
+    mode: 'Bearbeitungsmodus',
+    modes: { wysiwyg: 'Formatiert', text: 'Markdown' },
+    wysiwyg: 'Formatierter Text',
+    loading: 'Editor wird geladen…',
+    error: 'Der formatierte Editor konnte nicht geladen werden: {error}',
+    toolbar: { label: 'Formatierung', title: 'Titel', bold: 'Fett', italic: 'Kursiv', list: 'Liste', numbered: 'Nummerierte Liste', link: 'Link', table: 'Tabelle' },
+    syntax: 'Markdown-Syntax',
+    preview: 'Vorschau',
+  },
   rules: {
     title: 'Reglement',
     hint: 'Das Reglement der Disziplin, das ihre Rennseite zeigt (die Schaltfläche Reglement neben der Linie): ein in Markdown geschriebener Text oder ein PDF. Sofort gespeichert, auch auf den synchronisierten Computern.',
@@ -313,11 +323,8 @@ const de: Messages = {
     none: 'Diese Disziplin hat noch kein Reglement.',
     replacesPdf: 'Das Reglement ist derzeit ein PDF: das Speichern eines Textes ersetzt es.',
     replacesText: 'Das Reglement ist derzeit ein Text: die Wahl eines PDF ersetzt ihn.',
-    toolbar: { label: 'Formatierung', title: 'Titel', bold: 'Fett', italic: 'Kursiv', list: 'Liste', numbered: 'Nummerierte Liste', link: 'Link', table: 'Tabelle' },
-    syntax: 'Markdown-Syntax',
     text: 'Text des Reglements, in Markdown',
     placeholder: '## Artikel 1\nJeder Teilnehmer hat einen Lauf…',
-    preview: 'Vorschau',
     save: 'Reglement speichern',
     remove: 'Reglement entfernen',
     removeConfirm: 'Das Reglement dieser Disziplin auf allen synchronisierten Computern entfernen?',
