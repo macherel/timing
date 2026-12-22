@@ -406,6 +406,43 @@ test('unblocks the start of a finalist whose page gets its own answer after the 
   await expect(page.getByText('Waiting for the start…')).toBeVisible();
 });
 
+test('clears the other lines of the live page once the next duel starts, or a finalist starts on their own', async ({ page, request }) => {
+  await setup(request, 4, 'format: finals\nfinalsSource: 100m\nfinalists: 4\nannouncements: false\n');
+  const other = await page.context().newPage();
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  const lane = (line: string) => live.locator('.lane').filter({ hasText: line });
+  // The first semifinal, 1 against 4, on both lines
+  for (const [tab, line, bib] of [[page, 'Line 1', '1'], [other, 'Line 2', '4']] as const) {
+    await tab.goto('/CFM26/Finals/race');
+    await chooseLine(tab, line);
+    await participantInput(tab).fill(bib);
+    await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+  }
+  for (const tab of [page, other]) await tab.getByRole('button', { name: 'Ready to start' }).click();
+  for (const tab of [page, other]) await expect(tab.getByText('Waiting for the start…')).toBeVisible();
+  for (const line of ['Line 1', 'Line 2']) await cross(request, 'start', undefined, line);
+  for (const line of ['Line 1', 'Line 2']) await cross(request, 'finish', undefined, line);
+  await expect(lane('Line 1')).toHaveClass(/finished/);
+  await expect(lane('Line 2')).toHaveClass(/finished/);
+  await expect(lane('Line 2')).toContainText('Rider 4');
+
+  // A finalist of the second semifinal on line 1: the result of line 2 stays until their duel starts
+  await participantInput(page).fill('2');
+  await page.getByRole('option', { name: 'Rider 2' }).click();
+  await expect(lane('Line 1')).toHaveClass(/selected/);
+  await expect(lane('Line 1')).toContainText('Rider 2');
+  await live.waitForTimeout(500);
+  await expect(lane('Line 2')).toHaveClass(/finished/);
+  await expect(lane('Line 2')).toContainText('Rider 4');
+  // Allowed to start without their opponent, ready: it goes
+  await page.getByTestId('allow-anyway').click();
+  await page.getByRole('button', { name: 'Ready to start' }).click();
+  await expect(lane('Line 1')).toHaveClass(/ready/);
+  await expect(lane('Line 2')).toHaveClass(/waiting/);
+  await expect(lane('Line 2')).not.toContainText('Rider 4');
+});
+
 test('announces a duel and its winner on the whole screen of the live page, with the portraits', async ({ page, request }) => {
   // Twice the announcement of the duel, then that of its winner
   test.setTimeout(60_000);
