@@ -849,7 +849,7 @@ router.post('/lines/:line/ready', async (req: Request, res: Response) => {
         res.status(409).json({ problems: [`${target.line} is not ready: it is disabled, or the app does not listen to the device of its start or finish.`] });
         return;
     }
-    const { competition, event, bib, distance, unlock, duel } = req.body ?? {};
+    const { competition, event, bib, distance, unlock, duel, alone } = req.body ?? {};
     const list = typeof competition === 'string' && typeof event === 'string' ? await loadEventParticipants(competition, event) : null;
     const participant = list?.participants.find((p) => p.bib === String(bib));
     if (!participant) {
@@ -863,7 +863,7 @@ router.post('/lines/:line/ready', async (req: Request, res: Response) => {
         });
         return;
     }
-    const problem = await prepareRun(target.line, competition, event, participant, distance, unlock === true, duel);
+    const problem = await prepareRun(target.line, competition, event, participant, distance, unlock === true, duel, alone === true);
     if (problem) {
         res.status(409).json({ problems: [problem] });
         return;

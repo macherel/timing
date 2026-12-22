@@ -120,7 +120,8 @@ type CardState =
 /**
  * The participant a line shows before or during their run: running, ready, or selected on its race page, unless they
  * have no attempt left (they cannot run again). Not the one of its last result, which stays while they are selected
- * (e.g. just after their run).
+ * (e.g. just after their run). In finals, one selected shows only once their duel is formed on the lines (see
+ * startedDuelBibs), or allowed to start without their opponent: until then, the live page shows what it did.
  */
 function laneParticipant({ instance, line }: Lane): { bib: string; name: string } | null {
   const { run, lastResult } = line;
@@ -129,7 +130,8 @@ function laneParticipant({ instance, line }: Lane): { bib: string; name: string 
     (view) => isHere(view) && view.line === line.line && view.participant && !noAttemptLeft(view.participant.bib),
   )?.participant;
   const last = lastResult && isHere(lastResult) ? lastResult : null;
-  return selected && selected.bib !== last?.result.bib ? selected : null;
+  if (!selected || selected.bib === last?.result.bib) return null;
+  return !finals.value || finals.value.problem || selected.alone || startedDuelBibs.value.has(selected.bib) ? selected : null;
 }
 
 function cardState(lane: Lane): CardState {
@@ -144,15 +146,16 @@ function cardState(lane: Lane): CardState {
   if (selected) return { kind: 'selected', bib: selected.bib, name: selected.name };
   const last = lastResult && isHere(lastResult) ? lastResult : null;
   if (last && finals.value && !finals.value.problem) {
-    // In finals, the result of a duel goes once the next one starts on the other lines: formed and announced, or a
-    // finalist of another duel ready or running on their own (allowed to start without their opponent)
+    // In finals, the result of a duel goes once a finalist of another one shows on another line (the next duel
+    // starts), or had a run since (e.g. allowed to start without their opponent)
     const duel = findDuel(finals.value, last.result.bib, last.result.duel)?.duel;
     const inDuel = (bib: string) => bib === last.result.bib || !!duel?.sides.some((side) => side.bib === bib);
     const next = onTrack.value.some((other) => {
-      const participant = other.key !== lane.key ? laneParticipant(other) : null;
-      if (participant === null || inDuel(participant.bib)) return false;
-      const { run } = other.line;
-      return ((run.status === 'ready' || run.status === 'running') && isHere(run)) || startedDuelBibs.value.has(participant.bib);
+      if (other.key === lane.key) return false;
+      const participant = laneParticipant(other);
+      if (participant !== null) return !inDuel(participant.bib);
+      const theirs = other.line.lastResult;
+      return !!theirs && isHere(theirs) && !inDuel(theirs.result.bib) && Date.parse(theirs.endedAt) > Date.parse(last.endedAt);
     });
     if (next) return { kind: 'waiting' };
   }
@@ -339,16 +342,13 @@ const announced = new Set<string>();
 // The finalists selected on a race page, ready or running, as the race pages see them to wait for the announcement of
 // their duel (a card of a line can show the last result of a finalist still selected)
 const duelBibs = computed(() => new Set(takenParticipants(instances.value, competitionName.value, event.value ?? '', { line: null, bib: null }).keys()));
-// The finalists of the duels formed on the lines whose announcement is over (or not shown): their duel starts
-const startedDuelBibs = computed(() => {
-  if (!finals.value || finals.value.problem) return new Set<string>();
-  const pending = new Set(announcementsOn.value ? announcements.value.map(({ key }) => key) : []);
-  return new Set(
-    duelsOnLines(finals.value, duelBibs.value)
-      .filter(({ key }) => !pending.has(key))
-      .flatMap(({ duel }) => duel.sides.map((side) => side.bib!)),
-  );
-});
+// The finalists of the duels formed on the lines: their duel starts. The lines show them from the start of its
+// announcement, ready at its end
+const startedDuelBibs = computed(() =>
+  !finals.value || finals.value.problem
+    ? new Set<string>()
+    : new Set(duelsOnLines(finals.value, duelBibs.value).flatMap(({ duel }) => duel.sides.map((side) => side.bib!))),
+);
 // The duels formed at the last update: one is announced again once formed again
 let formed = new Set<string>();
 const liveLoaded = ref(false);

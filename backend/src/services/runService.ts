@@ -67,6 +67,8 @@ interface LineState {
     run: RunState;
     // The last run ended on the line, shown on the live pages until the next participant is ready on it
     lastResult: LastResult | null;
+    // The last result dropped when a participant got ready on the line: shown again if their run is cancelled
+    hiddenResult: LastResult | null;
     // How the run in progress is measured, from the settings of its event when the participant got ready
     timeRule: MeasureRule;
     // When the participant got ready: the start of a distance run, as there is no start crossing
@@ -93,7 +95,7 @@ const lineStates = new Map<string, LineState>();
 function stateOf(line: string): LineState {
     let state = lineStates.get(line);
     if (!state) {
-        state = { run: { status: 'idle' }, lastResult: null, timeRule: DEFAULT_SETTINGS, readyAt: null, finalists: null, opponents: null };
+        state = { run: { status: 'idle' }, lastResult: null, hiddenResult: null, timeRule: DEFAULT_SETTINGS, readyAt: null, finalists: null, opponents: null };
         lineStates.set(line, state);
     }
     return state;
@@ -151,7 +153,10 @@ function setRun(line: string, next: RunState): void {
     const listed = listedLines().includes(line);
     const state = stateOf(line);
     state.run = next;
-    if (next.status === 'ready') state.lastResult = null;
+    if (next.status === 'ready' && state.lastResult) {
+        state.hiddenResult = state.lastResult;
+        state.lastResult = null;
+    }
     // A manual line used, or left without run nor last result: the pages get the list of the lines
     if (listed !== listedLines().includes(line)) broadcastToUI({ type: 'LINES_UPDATE', lines: getLineRuns() });
     broadcastToUI({ type: 'RUN_UPDATE', line, run: next });
@@ -242,7 +247,8 @@ const unknownLine = (line: string) => `Unknown line "${line}".`;
  * measures a distance, `distance` is the distance typed by the operator, in centimetres: the run then waits for the
  * operator to say whether it is valid (see validateRun and voidRun). `unlock` lets the participant change distance,
  * exceptionally, without validating the one they started. `duel` is the duel of the run in a round robin, when the
- * participant has two to run (see chooseRunDuel).
+ * participant has two to run (see chooseRunDuel). `alone`: in finals, the operator allows the participant to start
+ * without waiting for their opponent.
  */
 export async function prepareRun(
     line: string,
@@ -251,7 +257,8 @@ export async function prepareRun(
     participant: Participant,
     distance?: unknown,
     unlock = false,
-    duel?: unknown
+    duel?: unknown,
+    alone = false
 ): Promise<string | null> {
     if (!isLine(line)) return unknownLine(line);
     if (stateOf(line).run.status === 'running') return `A run is in progress on ${line}. Cancel it first.`;
@@ -305,7 +312,7 @@ export async function prepareRun(
             // An opponent who had this run already (e.g. it is run again after an invalid one) is not waited for
             const theirs = results.filter((result) => result.bib === finalsRun.opponent.bib && result.duel === finalsRun.duel && countsAsAttempt(result));
             opponents = {
-                required: settings.waitForOpponent,
+                required: settings.waitForOpponent && !alone,
                 duels: duels.filter((other) => other === finalsRun || other.opponentRuns).map((other) => ({ duel: other.duel, ...other.opponent })),
                 lane: null,
                 finished: !finalsRun.opponentRuns || theirs.length > used.length,
@@ -436,6 +443,7 @@ export function countsAsAttempt(result: Pick<RunResult, 'status'>): boolean {
 export function resetRuns(): void {
     for (const line of getLines()) {
         stateOf(line).lastResult = null;
+        stateOf(line).hiddenResult = null;
         setRun(line, { status: 'idle' });
     }
 }
@@ -458,7 +466,12 @@ export function cancelRun(line: string): string | null {
     const { run } = stateOf(line);
     if (run.status === 'idle') return null;
     log.info(`Run of ${run.participant.bib} ${run.participant.name} on ${line} cancelled.`);
+    // The last result of the line comes back, unless it is not in the results file any more
+    const state = stateOf(line);
+    if (!state.lastResult && state.hiddenResult) state.lastResult = state.hiddenResult;
+    state.hiddenResult = null;
     setRun(line, { status: 'idle' });
+    if (state.lastResult) void forgetMissingResults(state.lastResult.competition, state.lastResult.event);
     return null;
 }
 
@@ -566,6 +579,7 @@ export async function disqualifyAbsent(line: string, competition: string, event:
     };
     log.info(`${participant.bib} ${participant.name} disqualified without a run on ${line} (${competition} / ${event}).`);
     stateOf(line).lastResult = { competition, event, result, endedAt: new Date().toISOString() };
+    stateOf(line).hiddenResult = null;
     notifyActivityChange();
     await saveResult(competition, event, result, finals.finalists);
     broadcastToUI({ type: 'RUN_RESULT', line, competition, event, result });
@@ -664,6 +678,7 @@ function endRun(line: string, outcome: Pick<RunResult, 'finish' | 'timeMs' | 'di
         ...(run.duel ? { duel: run.duel } : {}),
     };
     state.lastResult = { competition, event, result, endedAt: new Date().toISOString() };
+    state.hiddenResult = null;
     setRun(line, { status: 'idle' });
     // Announced once saved: the pages that reload the results on this message (the live page) then get it
     saveResult(competition, event, result, state.finalists).finally(() => broadcastToUI({ type: 'RUN_RESULT', line, competition, event, result }));

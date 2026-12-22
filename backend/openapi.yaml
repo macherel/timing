@@ -1672,6 +1672,12 @@ paths:
                   description: |
                     In a round robin, the duel of the run (e.g. round-robin-2), when the finalist has two to run. By
                     default the one whose opponent had their run, else whose opponent is on a line, else the first one
+                alone:
+                  type: boolean
+                  default: false
+                  description: |
+                    In finals, the operator allows the finalist to start without waiting for their opponent (despite
+                    waitForOpponent)
             example: { competition: CFM26, event: 100m, bib: '7' }
       responses:
         '200':
@@ -3387,6 +3393,7 @@ components:
                     properties:
                       bib: { type: string }
                       name: { type: string }
+                      alone: { type: boolean, description: 'In finals, allowed to start without their opponent: the live pages show them' }
                   - type: 'null'
         lines:
           type: array

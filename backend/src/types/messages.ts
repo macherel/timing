@@ -231,7 +231,8 @@ export interface Viewing {
     event: string;
     // The line the race page times on (null: none)
     line: string | null;
-    participant: { bib: string; name: string } | null;
+    // alone: in finals, allowed to start without their opponent (the live pages show them)
+    participant: { bib: string; name: string; alone?: boolean } | null;
 }
 
 export interface Activity {
@@ -266,7 +267,7 @@ export type ClientMessage = {
     competition: string | null;
     event: string | null;
     line: string | null;
-    participant: { bib: string; name: string } | null;
+    participant: { bib: string; name: string; alone?: boolean } | null;
 };
 
 export type ServerMessage =

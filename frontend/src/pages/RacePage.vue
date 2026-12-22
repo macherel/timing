@@ -310,6 +310,8 @@ onUnmounted(stopAnnouncing);
 // it anyway, e.g. when the page of the opponent has a problem: until another participant is selected or a run starts
 const forcedBib = ref<string | null>(null);
 watch([selected, locked], () => (forcedBib.value = null));
+// Allowed to start without their opponent: they do not wait for them once ready, and the live pages show them at once
+const alone = computed(() => forcedBib.value !== null && forcedBib.value === selected.value?.bib);
 const duelBlocked = computed(() => {
   const own = selectedDuel.value;
   if (!finals.value || !own || !own.side.canRun || locked.value || forcedBib.value === selected.value?.bib) return null;
@@ -519,7 +521,7 @@ function sendViewing(): void {
     competition: eventExists.value ? competitionName.value : null,
     event: eventExists.value ? event.value : null,
     line: line.value?.line ?? null,
-    participant: eventExists.value && selected.value ? { bib: selected.value.bib, name: selected.value.name } : null,
+    participant: eventExists.value && selected.value ? { bib: selected.value.bib, name: selected.value.name, ...(alone.value ? { alone: true } : {}) } : null,
   });
 }
 // Reloads the lines on each WebSocket (re)connection, so a run that changed while disconnected is shown
@@ -532,7 +534,7 @@ const { send } = useRaceSocket({
     sendViewing();
   },
 });
-watch([competitionName, event, eventExists, selected, () => line.value?.line], sendViewing);
+watch([competitionName, event, eventExists, selected, () => line.value?.line, alone], sendViewing);
 
 // How many times the server reported the run of the line of this page: an answer older than its last report is not shown
 let runReports = 0;
@@ -543,7 +545,7 @@ async function postRun(action: 'ready' | 'validate' | 'cancel' | 'invalidate' | 
   busy.value = true;
   const reports = runReports;
   try {
-    const body = action === 'ready' ? { competition: competitionName.value, event: event.value, bib: selected.value?.bib, distance, unlock, duel: selectedDuel.value?.side.canRun ? selectedDuel.value.duel.id : undefined } : {};
+    const body = action === 'ready' ? { competition: competitionName.value, event: event.value, bib: selected.value?.bib, distance, unlock, duel: selectedDuel.value?.side.canRun ? selectedDuel.value.duel.id : undefined, alone: alone.value || undefined } : {};
     const next = await getJson<RunState>(`/api/lines/${encodeURIComponent(name)}/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

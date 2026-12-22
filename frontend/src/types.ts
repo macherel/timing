@@ -221,7 +221,7 @@ export interface SyncStatus {
 /** What an instance is doing (keep in sync with backend/src/types/messages.ts) */
 export interface Activity {
   // What its race pages show: competition, event, the line they time on and the participant selected there (null: none)
-  viewing: { competition: string; event: string; line: string | null; participant: { bib: string; name: string } | null }[];
+  viewing: { competition: string; event: string; line: string | null; participant: { bib: string; name: string; alone?: boolean } | null }[];
   // Its lines, each with its run and the last run it ended
   lines: LineRun[];
 }

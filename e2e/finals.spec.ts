@@ -77,11 +77,18 @@ test('runs the rounds one after the other, the live page showing the bracket', a
   await participantInput(page).click();
   await expect(page.getByRole('option')).toHaveCount(4);
   await run(page, request, '4', true);
+  // Selected alone, not shown on the live page until ready
   await participantInput(page).fill('5');
   await page.getByRole('option', { name: 'Rider 5' }).click();
   const card = live.locator('.lane');
+  await live.waitForTimeout(300);
+  await expect(card).toHaveClass(/finished/);
+  await expect(card).toContainText('4 Rider 4');
+  await page.getByRole('button', { name: 'Ready to start' }).click();
   await expect(card).toContainText('Quarterfinal 2 · against 4 Rider 4');
-  await run(page, request, '5');
+  await cross(request, 'start');
+  await cross(request, 'finish');
+  await expect(page.getByRole('timer')).toHaveCount(0);
   await run(page, request, '3');
   await run(page, request, '6', true);
 
@@ -210,10 +217,11 @@ test('has two of three finalists meet as soon as both are ready, in any order', 
   await expect(page.getByRole('button', { name: 'Ready to start' })).toBeDisabled();
   await expect(page.getByTestId('duel-blocked')).toHaveText(/Waiting for (2 Rider 2 \/ 3 Rider 3|3 Rider 3 \/ 2 Rider 2) on another line/);
   await other.screenshot({ path: test.info().outputPath('robin-awaited.png'), fullPage: true });
-  // Unless the operator allows it anyway: the start then waits for the opponent, as usual
+  // Unless the operator allows it anyway: the start does not wait for the opponent either
   await page.getByTestId('allow-anyway').click();
   await page.getByRole('button', { name: 'Ready to start' }).click();
-  await expect(page.getByText('Start blocked: waiting for 3 Rider 3 / 2 Rider 2…')).toBeVisible();
+  await expect(page.getByText('Waiting for the start…')).toBeVisible();
+  await expect(page.getByText(/Start blocked/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel' }).click();
 
   await duels('1', '2');
@@ -307,10 +315,11 @@ test('forgets the last result of a line on the live page when the finals start o
   expect((await request.post('/api/competitions/CFM26/Finals/finals/restart')).ok()).toBe(true);
   await expect(card).toContainText('Waiting');
   await expect(card).not.toContainText('Rider 1');
-  // Selected again, they are next up, without the time dropped
+  // Selected again alone, not shown until ready, without the time dropped
   await participantInput(page).fill('1');
   await page.getByRole('option', { name: 'Rider 1' }).click();
-  await expect(card).toContainText('Next up');
+  await live.waitForTimeout(300);
+  await expect(card).toContainText('Waiting');
   await expect(card.locator('.clock.done')).toHaveCount(0);
 
   // The results file removed by hand: the live page forgets the run once opened again
@@ -322,7 +331,7 @@ test('forgets the last result of a line on the live page when the finals start o
   await expect.poll(() => readFile('CFM26/Finals/CFM26-Finals-results.csv')).toContain(';final');
   fs.rmSync(path.join(WORK_DIR, 'CFM26/Finals/CFM26-Finals-results.csv'));
   await live.reload();
-  await expect(card).toContainText('Next up');
+  await expect(card).toContainText('Waiting');
   await expect(card.locator('.clock.done')).toHaveCount(0);
 });
 
@@ -406,39 +415,113 @@ test('unblocks the start of a finalist whose page gets its own answer after the 
   await expect(page.getByText('Waiting for the start…')).toBeVisible();
 });
 
-test('clears the other lines of the live page once the next duel starts, or a finalist starts on their own', async ({ page, request }) => {
-  await setup(request, 4, 'format: finals\nfinalsSource: 100m\nfinalists: 4\nannouncements: false\n');
+/** The first semifinal, 1 against 4, run on lines 1 and 2; the lines of the live page show their results. */
+async function firstSemifinal(page: Page, request: APIRequestContext, config: string) {
+  await setup(request, 4, `format: finals\nfinalsSource: 100m\nfinalists: 4\n${config}`);
   const other = await page.context().newPage();
   const live = await page.context().newPage();
   await live.goto('/CFM26/Finals/live');
+  await expect(live.locator('section.finals')).toBeVisible();
   const lane = (line: string) => live.locator('.lane').filter({ hasText: line });
-  // The first semifinal, 1 against 4, on both lines
+  const announcement = live.getByTestId('announcement');
   for (const [tab, line, bib] of [[page, 'Line 1', '1'], [other, 'Line 2', '4']] as const) {
     await tab.goto('/CFM26/Finals/race');
     await chooseLine(tab, line);
     await participantInput(tab).fill(bib);
     await tab.getByRole('option', { name: `Rider ${bib}` }).click();
   }
+  if (config.includes('announcements: false')) await expect(announcement).toHaveCount(0);
+  else {
+    await expect(announcement).toHaveClass(/versus/);
+    await announcement.click();
+  }
   for (const tab of [page, other]) await tab.getByRole('button', { name: 'Ready to start' }).click();
   for (const tab of [page, other]) await expect(tab.getByText('Waiting for the start…')).toBeVisible();
   for (const line of ['Line 1', 'Line 2']) await cross(request, 'start', undefined, line);
-  for (const line of ['Line 1', 'Line 2']) await cross(request, 'finish', undefined, line);
+  // Rider 4 first: no tie
+  await cross(request, 'finish', undefined, 'Line 2');
+  await page.waitForTimeout(300);
+  await cross(request, 'finish', undefined, 'Line 1');
   await expect(lane('Line 1')).toHaveClass(/finished/);
   await expect(lane('Line 2')).toHaveClass(/finished/);
+  await expect(lane('Line 1')).toContainText('Rider 1');
   await expect(lane('Line 2')).toContainText('Rider 4');
+  if (!config.includes('announcements: false')) {
+    await expect(announcement).toHaveClass(/winner/);
+    await announcement.click();
+    await expect(announcement).toHaveCount(0);
+  }
+  return { other, live, lane, announcement };
+}
 
-  // A finalist of the second semifinal on line 1: the result of line 2 stays until their duel starts
+test('shows the next duel on the lines of the live page once it is formed', async ({ page, request }) => {
+  const { other, live, lane, announcement } = await firstSemifinal(page, request, '');
+  // A finalist of the second semifinal selected on line 1: the live page does not change yet
   await participantInput(page).fill('2');
   await page.getByRole('option', { name: 'Rider 2' }).click();
+  await live.waitForTimeout(500);
+  await expect(lane('Line 1')).toHaveClass(/finished/);
+  await expect(lane('Line 1')).toContainText('Rider 1');
+  await expect(lane('Line 2')).toContainText('Rider 4');
+  // Their opponent on line 2: the duel is formed, shown on the lines from the start of its announcement
+  await participantInput(other).fill('3');
+  await other.getByRole('option', { name: 'Rider 3' }).click();
+  await expect(announcement).toHaveClass(/versus/);
   await expect(lane('Line 1')).toHaveClass(/selected/);
   await expect(lane('Line 1')).toContainText('Rider 2');
+  await expect(lane('Line 2')).toHaveClass(/selected/);
+  await expect(lane('Line 2')).toContainText('Rider 3');
+});
+
+test('shows on the live page a finalist allowed to start without their opponent, and clears the other lines', async ({ page, request }) => {
+  const { live, lane } = await firstSemifinal(page, request, 'announcements: false\n');
+  // A finalist of the second semifinal selected on line 1: the live page does not change yet
+  await participantInput(page).fill('2');
+  await page.getByRole('option', { name: 'Rider 2' }).click();
   await live.waitForTimeout(500);
-  await expect(lane('Line 2')).toHaveClass(/finished/);
+  await expect(lane('Line 1')).toHaveClass(/finished/);
+  await expect(lane('Line 1')).toContainText('Rider 1');
   await expect(lane('Line 2')).toContainText('Rider 4');
-  // Allowed to start without their opponent, ready: it goes
+  // Allowed to start without their opponent: shown at once, the result of line 2 goes
+  await page.getByTestId('allow-anyway').click();
+  await expect(lane('Line 1')).toHaveClass(/selected/);
+  await expect(lane('Line 1')).toContainText('Rider 2');
+  await expect(lane('Line 2')).toHaveClass(/waiting/);
+  await expect(lane('Line 2')).not.toContainText('Rider 4');
+  // Let go: the results of the lines come back
+  await page.getByTitle('Clear').click();
+  await expect(lane('Line 1')).toHaveClass(/finished/);
+  await expect(lane('Line 1')).toContainText('Rider 1');
+  await expect(lane('Line 2')).toContainText('Rider 4');
+
+  // Allowed again, ready, then cancelled: the results come back too
+  await participantInput(page).fill('2');
+  await page.getByRole('option', { name: 'Rider 2' }).click();
   await page.getByTestId('allow-anyway').click();
   await page.getByRole('button', { name: 'Ready to start' }).click();
   await expect(lane('Line 1')).toHaveClass(/ready/);
+  await expect(lane('Line 2')).toHaveClass(/waiting/);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByTitle('Clear').click();
+  await expect(lane('Line 1')).toHaveClass(/finished/);
+  await expect(lane('Line 1')).toContainText('Rider 1');
+  await expect(lane('Line 2')).toContainText('Rider 4');
+
+  // Ready on their own, they start without waiting for their opponent
+  await participantInput(page).fill('2');
+  await page.getByRole('option', { name: 'Rider 2' }).click();
+  await page.getByTestId('allow-anyway').click();
+  await page.getByRole('button', { name: 'Ready to start' }).click();
+  await expect(page.getByText('Waiting for the start…')).toBeVisible();
+  await cross(request, 'start', undefined, 'Line 1');
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect(lane('Line 1')).toHaveClass(/running/);
+  // Their run over, the result of the duel before does not come back on line 2
+  await cross(request, 'finish', undefined, 'Line 1');
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await expect(lane('Line 1')).toHaveClass(/finished/);
+  await expect(lane('Line 1')).toContainText('Rider 2');
+  await live.waitForTimeout(300);
   await expect(lane('Line 2')).toHaveClass(/waiting/);
   await expect(lane('Line 2')).not.toContainText('Rider 4');
 });

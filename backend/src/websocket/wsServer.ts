@@ -31,7 +31,7 @@ function onClientMessage(ws: WebSocket, data: unknown): void {
     if (message?.type !== 'VIEWING') return;
     if (typeof message.competition === 'string' && typeof message.event === 'string' && message.competition && message.event) {
         const participant = isParticipant(message.participant)
-            ? { bib: message.participant.bib, name: message.participant.name }
+            ? { bib: message.participant.bib, name: message.participant.name, ...(message.participant.alone === true ? { alone: true } : {}) }
             : null;
         const line = typeof message.line === 'string' && message.line ? message.line : null;
         views.set(ws, { competition: message.competition, event: message.event, line, participant });
