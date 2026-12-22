@@ -161,8 +161,6 @@ export interface EventSettings {
     smallFinal: boolean;
     waitForOpponent: boolean;
     livePortraits: boolean;
-    // Whether the live page shows the ranking of the finals under their bracket (the places once known)
-    livePlaces: boolean;
     // The places of the finalists in the qualification, beside them in the brackets: in none of its rounds, the first one, or all
     bracketSeeds: BracketSeeds;
     // The style of the generic portraits, for the finalists without one
@@ -322,7 +320,6 @@ export const DEFAULT_SETTINGS: EventSettings = {
     smallFinal: false,
     waitForOpponent: true,
     livePortraits: true,
-    livePlaces: false,
     bracketSeeds: 'first',
     portraitStyle: 'creature',
     announcements: true,
@@ -847,8 +844,7 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
             if (typeof value === 'boolean') settings.livePortraits = value;
             else if (value !== null) problems.push(`${source}: livePortraits must be true or false (the live page shows the portraits)`);
         } else if (key === 'livePlaces') {
-            if (typeof value === 'boolean') settings.livePlaces = value;
-            else if (value !== null) problems.push(`${source}: livePlaces must be true or false (the live page does not show the ranking of the finals)`);
+            // Older setting: the live page no longer shows the ranking of the finals
         } else if (key === 'bracketSeeds') {
             if (BRACKET_SEEDS.includes(value as BracketSeeds)) settings.bracketSeeds = value as BracketSeeds;
             else if (value !== null) problems.push(`${source}: bracketSeeds must be ${BRACKET_SEEDS.join(', ')} (first)`);
@@ -1033,7 +1029,6 @@ export function validateEventSettings(settings: any): string[] {
         smallFinal = DEFAULT_SETTINGS.smallFinal,
         waitForOpponent = DEFAULT_SETTINGS.waitForOpponent,
         livePortraits = DEFAULT_SETTINGS.livePortraits,
-        livePlaces = DEFAULT_SETTINGS.livePlaces,
         bracketSeeds = DEFAULT_SETTINGS.bracketSeeds,
         portraitStyle = DEFAULT_SETTINGS.portraitStyle,
         announcements = DEFAULT_SETTINGS.announcements,
@@ -1075,7 +1070,6 @@ export function validateEventSettings(settings: any): string[] {
     if (typeof smallFinal !== 'boolean') problems.push('smallFinal must be true or false');
     if (typeof waitForOpponent !== 'boolean') problems.push('waitForOpponent must be true or false');
     if (typeof livePortraits !== 'boolean') problems.push('livePortraits must be true or false');
-    if (typeof livePlaces !== 'boolean') problems.push('livePlaces must be true or false');
     if (!BRACKET_SEEDS.includes(bracketSeeds)) problems.push(`bracketSeeds must be ${BRACKET_SEEDS.join(', ')}`);
     if (!PORTRAIT_STYLES.includes(portraitStyle)) problems.push(`portraitStyle must be ${PORTRAIT_STYLES.join(', ')}`);
     if (typeof announcements !== 'boolean') problems.push('announcements must be true or false');
@@ -1126,7 +1120,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, format, finalsSource = null, finalists, finalsExcluded, finalsFilter = null, smallFinal, waitForOpponent, livePortraits, livePlaces, bracketSeeds, portraitStyle, announcements, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, format, finalsSource = null, finalists, finalsExcluded, finalsFilter = null, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         format: format ?? DEFAULT_SETTINGS.format,
@@ -1137,7 +1131,6 @@ export function normalizeEventSettings(input: any): EventSettings {
         smallFinal: smallFinal ?? DEFAULT_SETTINGS.smallFinal,
         waitForOpponent: waitForOpponent ?? DEFAULT_SETTINGS.waitForOpponent,
         livePortraits: livePortraits ?? DEFAULT_SETTINGS.livePortraits,
-        livePlaces: livePlaces ?? DEFAULT_SETTINGS.livePlaces,
         bracketSeeds: bracketSeeds ?? DEFAULT_SETTINGS.bracketSeeds,
         portraitStyle: portraitStyle ?? DEFAULT_SETTINGS.portraitStyle,
         announcements: announcements ?? DEFAULT_SETTINGS.announcements,
@@ -1203,7 +1196,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# file contains, startsWith, endsWith or equals the value (case sensitive); smallFinal, whether the losers of the',
         '# semifinals meet before the final; waitForOpponent, whether a finalist can only start once their opponent is',
         '# ready too, on another line; livePortraits, whether the live page shows the portraits of the finalists, in the',
-        '# bracket and on the lines; livePlaces, whether it shows the ranking of the finals under the bracket; bracketSeeds, the places of the finalists in the qualification beside them in the',
+        '# bracket and on the lines; bracketSeeds, the places of the finalists in the qualification beside them in the',
         '# brackets: in none of their rounds, the first one or all; portraitStyle, the style of the generic portraits of the finalists without one: creature,',
         '# robot, animal, pixel, hero, fruit, abstract, silhouette, helmet, crest, poster, neon, origami, astronaut, medal',
         '# or landscape (they change with the name of the competition); announcements, whether the live page announces',
@@ -1217,7 +1210,6 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         `smallFinal: ${settings.smallFinal}`,
         `waitForOpponent: ${settings.waitForOpponent}`,
         `livePortraits: ${settings.livePortraits}`,
-        `livePlaces: ${settings.livePlaces}`,
         `bracketSeeds: ${settings.bracketSeeds}`,
         `portraitStyle: ${settings.portraitStyle}`,
         `announcements: ${settings.announcements}`,

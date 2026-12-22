@@ -29,7 +29,6 @@ const waitForOpponent = defineModel<boolean>('waitForOpponent', { required: true
 // On the live page: the portraits in the bracket and on the lines, the announcements on the whole screen
 const livePortraits = defineModel<boolean>('livePortraits', { required: true });
 // On the live page: the ranking of the finals under the bracket
-const livePlaces = defineModel<boolean>('livePlaces', { required: true });
 // The places of the finalists in the qualification in the brackets: in none of their rounds, the first one, or all
 const bracketSeeds = defineModel<BracketSeeds>('bracketSeeds', { required: true });
 // The style of the generic portraits
@@ -222,10 +221,6 @@ async function restart(): Promise<void> {
     <label class="check">
       <input v-model="livePortraits" type="checkbox" data-testid="live-portraits" />
       {{ $t('finals.settings.livePortraits') }}
-    </label>
-    <label class="check">
-      <input v-model="livePlaces" type="checkbox" data-testid="live-places" />
-      {{ $t('finals.settings.livePlaces') }}
     </label>
     <label class="field">
       {{ $t('finals.settings.portraitStyle') }}

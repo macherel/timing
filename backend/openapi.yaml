@@ -2791,7 +2791,7 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition, and its display name
-      required: [measure, format, finalists, smallFinal, waitForOpponent, livePortraits, livePlaces, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalists, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         format: { $ref: '#/components/schemas/EventSettings/properties/format' }
@@ -2799,7 +2799,6 @@ components:
         smallFinal: { $ref: '#/components/schemas/EventSettings/properties/smallFinal' }
         waitForOpponent: { $ref: '#/components/schemas/EventSettings/properties/waitForOpponent' }
         livePortraits: { $ref: '#/components/schemas/EventSettings/properties/livePortraits' }
-        livePlaces: { $ref: '#/components/schemas/EventSettings/properties/livePlaces' }
         bracketSeeds: { $ref: '#/components/schemas/EventSettings/properties/bracketSeeds' }
         portraitStyle: { $ref: '#/components/schemas/EventSettings/properties/portraitStyle' }
         announcements: { $ref: '#/components/schemas/EventSettings/properties/announcements' }
@@ -2839,7 +2838,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, smallFinal, waitForOpponent, livePortraits, livePlaces, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         format:
@@ -2866,7 +2865,6 @@ components:
         smallFinal: { type: boolean, description: 'Whether the losers of the semifinals meet, before the final' }
         waitForOpponent: { type: boolean, description: 'In finals that measure a time, whether a finalist can only start once their opponent is ready too' }
         livePortraits: { type: boolean, description: 'In finals, whether the live page shows the portraits of the finalists, in the bracket and on the lines' }
-        livePlaces: { type: boolean, description: 'In finals, whether the live page shows their ranking under the bracket (false by default)' }
         bracketSeeds: { type: string, enum: [none, first, all], description: 'In finals, the places of the finalists in the qualification beside them in the brackets: in none of their rounds, the first one (the default) or all' }
         portraitStyle: { $ref: '#/components/schemas/PortraitStyle' }
         announcements: { type: boolean, description: 'In finals, whether the live page announces each duel and its winner on the whole screen' }
@@ -3090,7 +3088,6 @@ components:
         smallFinal: { type: boolean }
         waitForOpponent: { type: boolean, description: true by default }
         livePortraits: { type: boolean, description: true by default }
-        livePlaces: { type: boolean, description: false by default }
         bracketSeeds: { type: string, enum: [none, first, all], description: first by default }
         portraitStyle: { $ref: '#/components/schemas/PortraitStyle' }
         announcements: { type: boolean, description: true by default }
