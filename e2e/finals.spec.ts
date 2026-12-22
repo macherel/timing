@@ -415,7 +415,8 @@ test('announces a duel and its winner on the whole screen of the live page, with
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAYAAAAICAIAAABVpBlvAAAAEUlEQVR4nGM4oaGBhhgGgxAAtXk0gW7HQKEAAAAASUVORK5CYII=', 'base64');
   const row = page.getByTestId('finalists').getByRole('listitem').filter({ hasText: 'Rider 1' });
   await row.getByLabel('Add a portrait · 1 Rider 1').setInputFiles({ name: 'rider1.png', mimeType: 'image/png', buffer: png });
-  await expect(row.locator('img')).toBeVisible();
+  // The generic portrait it had until then gives way to it once it is saved
+  await expect(row.locator('img:not(.generic)')).toBeVisible();
   expect(fs.readdirSync(path.join(WORK_DIR, 'CFM26/Finals/portraits'))).toContain('1.jpg');
 
   const other = await page.context().newPage();
