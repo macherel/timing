@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
-import type { Finalist, Finals, RunResult } from '../types/messages.js';
+import type { Finalist, Finals, FinalsRanking, RunResult } from '../types/messages.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import {
     eventDir,
@@ -99,7 +99,23 @@ export async function finalsOfEvent(dir: string, settings: EventSettings, rows?:
     return bracketOf(await readFinals(dir, settings), settings, rows ?? (await readRows(resultsFile(dir))));
 }
 
-function bracketOf({ finalists, started, problem }: Awaited<ReturnType<typeof readFinals>>, settings: EventSettings, rows: ResultRow[]): Finals {
+/**
+ * The ranking of finals with the places of the finalists who pass rankedFilter: those before them that do not pass it
+ * are left out (e.g. a national ranking, with foreigners among the finalists). One who does not pass it shares the place
+ * of the next one behind who does: ex aequo. Those not placed yet are before those placed.
+ */
+export function rankedPlaces(ranking: FinalsRanking[], isRanked: (bib: string) => boolean): FinalsRanking[] {
+    const ranked = ranking.filter(({ bib }) => isRanked(bib));
+    if (ranked.length === ranking.length) return ranking;
+    return ranking.map((entry) => {
+        const unranked = isRanked(entry.bib) ? {} : { unranked: true };
+        if (entry.rank === null) return { ...entry, ...unranked };
+        const before = ranked.filter((other) => other.bib !== entry.bib && (other.rank === null || other.rank < entry.rank!)).length;
+        return { ...entry, rank: before + 1, ...unranked };
+    });
+}
+
+function bracketOf({ finalists, byBib, started, problem }: Awaited<ReturnType<typeof readFinals>>, settings: EventSettings, rows: ResultRow[]): Finals {
     const base = { source: settings.finalsSource, problem, started, finalists };
     if (problem) return { ...base, roundRobin: false, rounds: [], current: null, ranking: [] };
     const start = (run: RunResult) => {
@@ -117,7 +133,15 @@ function bracketOf({ finalists, started, problem }: Awaited<ReturnType<typeof re
             .sort((a, b) => a.start.localeCompare(b.start))
             .map((row) => [row.duel, row.bib] as const)
     );
-    return { ...base, ...buildBracket(finalists, runs, { ...settings, qualified }) };
+    const bracket = buildBracket(finalists, runs, { ...settings, qualified });
+    const { rankedFilter } = settings;
+    if (!rankedFilter) return { ...base, ...bracket };
+    // A finalist no longer in the files of the source: by their category, written with the finalists
+    const isRanked = (bib: string) => {
+        const finalist = finalists.find((other) => other.bib === bib);
+        return passesFinalsFilter(rankedFilter, byBib.get(bib) ?? { category: finalist?.category ?? '', columns: {} });
+    };
+    return { ...base, ...bracket, ranking: rankedPlaces(bracket.ranking, isRanked) };
 }
 
 /** The finals of an event, null when it is won by its ranking; undefined when it does not exist. */
@@ -161,15 +185,16 @@ export function chooseRunDuel(duels: FinalsRunDuel[], asked: unknown, isOnLine: 
 /**
  * What the UDA export and the rankings of an event are written from: its participants and settings (`settings` instead
  * of those saved, when given). For finals: the finalists, as in the participant files of the source, their places known
- * so far, and no limit of attempts (it is for each duel).
+ * so far (`unranked`: those without a place of their own, see rankedFilter), and no limit of attempts (it is for each
+ * duel).
  */
 export async function exportEvent(
     dir: string,
     rows: ResultRow[],
     settings?: EventSettings,
-): Promise<{ participants: ExportParticipant[]; settings: EventSettings; ranks: Map<string, number> | null }> {
+): Promise<{ participants: ExportParticipant[]; settings: EventSettings; ranks: Map<string, number> | null; unranked: ReadonlySet<string> }> {
     const used = settings ?? (await loadEventSettings(dir)).settings;
-    if (used.format !== 'finals') return { participants: (await readExportParticipants(dir)).participants, settings: used, ranks: null };
+    if (used.format !== 'finals') return { participants: (await readExportParticipants(dir)).participants, settings: used, ranks: null, unranked: new Set() };
     const read = await readFinals(dir, used);
     const finals = bracketOf(read, used, rows);
     return {
@@ -178,6 +203,7 @@ export async function exportEvent(
         ),
         settings: { ...used, attempts: null },
         ranks: new Map(finals.ranking.flatMap(({ bib, rank }) => (rank === null ? [] : [[bib, rank] as const]))),
+        unranked: new Set(finals.ranking.flatMap(({ bib, unranked }) => (unranked ? [bib] : []))),
     };
 }
 

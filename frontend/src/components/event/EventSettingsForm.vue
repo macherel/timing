@@ -113,8 +113,10 @@ const measureInput = ref<NonNullable<EventSettings['measure']>>('time');
 const formatInput = ref<NonNullable<EventSettings['format']>>('ranking');
 const finalsSourceInput = ref('');
 const finalistsInput = ref<string | number>(8);
-// The filter of the finalists, none while its column or value is empty
+// The filter of the finalists, and that of those who have a place of their own in their ranking: none while its column
+// or value is empty
 const finalsFilterInput = ref<FinalsFilter>({ column: '', match: 'endsWith', value: '' });
+const rankedFilterInput = ref<FinalsFilter>({ column: '', match: 'equals', value: '' });
 const finalsFilterOf = ({ column, match, value }: FinalsFilter): FinalsFilter | null => (column && value.trim() ? { column, match, value: value.trim() } : null);
 const finalsExcludedInput = ref<string[]>([]);
 const smallFinalInput = ref(false);
@@ -280,6 +282,7 @@ const fields = () =>
     String(finalistsInput.value ?? '').trim(),
     [...finalsExcludedInput.value].sort(),
     finalsFilterOf(finalsFilterInput.value),
+    finalsFilterOf(rankedFilterInput.value),
     smallFinalInput.value,
     waitForOpponentInput.value,
     livePortraitsInput.value,
@@ -383,6 +386,7 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   formatInput.value = settings.format ?? 'ranking';
   finalistsInput.value = settings.finalists ?? 8;
   finalsFilterInput.value = settings.finalsFilter ? { ...settings.finalsFilter } : { column: '', match: 'endsWith', value: '' };
+  rankedFilterInput.value = settings.rankedFilter ? { ...settings.rankedFilter } : { column: '', match: 'equals', value: '' };
   smallFinalInput.value = settings.smallFinal ?? false;
   waitForOpponentInput.value = settings.waitForOpponent ?? true;
   livePortraitsInput.value = settings.livePortraits ?? true;
@@ -552,6 +556,7 @@ async function save(): Promise<void> {
           format: formatInput.value,
           finalists: Number(String(finalistsInput.value ?? '').trim() || 8),
           finalsFilter: finalsFilterOf(finalsFilterInput.value),
+          rankedFilter: finalsFilterOf(rankedFilterInput.value),
           smallFinal: smallFinalInput.value,
           waitForOpponent: waitForOpponentInput.value,
           livePortraits: livePortraitsInput.value,
@@ -638,6 +643,7 @@ async function save(): Promise<void> {
           v-model:finalists="finalistsInput"
           v-model:excluded="finalsExcludedInput"
           v-model:filter="finalsFilterInput"
+          v-model:ranked-filter="rankedFilterInput"
           v-model:small-final="smallFinalInput"
           v-model:wait-for-opponent="waitForOpponentInput"
           v-model:live-portraits="livePortraitsInput"

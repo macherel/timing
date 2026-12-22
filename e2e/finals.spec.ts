@@ -663,6 +663,61 @@ test('only takes the participants of the source whose category matches the filte
   expect(finals.finalists.map((finalist: { bib: string }) => finalist.bib)).toEqual(['1', '3', '5']);
 });
 
+test('gives a place of their own in the ranking of the finals only to the finalists who match a filter', async ({ page, request }) => {
+  const bibs = [1, 2, 3, 4];
+  // Rider 2 is a foreigner
+  const run = (bib: number, duel: string, seconds: number) => `${bib};Rider ${bib};${START};2026-11-05T10:00:${seconds}Z;;OK;;;;${duel};`;
+  resetWorkDir({
+    'CFM26/100m/all.csv': ['bib;name;Nation', ...bibs.map((bib) => `${bib};Rider ${bib};${bib === 2 ? 'BEL' : 'FRA'}`)].join('\n'),
+    'CFM26/100m/CFM26-100m-results.csv': ['bib;name;start;finish;status', ...bibs.map((bib) => `${bib};Rider ${bib};${START};2026-11-05T10:00:${10 + bib}Z;OK`)].join('\n'),
+    'CFM26/Finals/config.yaml': 'format: finals\nfinalsSource: 100m\nfinalists: 4\nsmallFinal: true\n',
+    // Over: Rider 2 wins the final against Rider 1, Rider 3 the small final against Rider 4
+    'CFM26/Finals/CFM26-Finals-results.csv': [
+      'bib;name;start;finish;distance;status;computer;line;updated;duel;qualified',
+      run(1, 'semifinal-1', 11), run(4, 'semifinal-1', 14), run(2, 'semifinal-2', 12), run(3, 'semifinal-2', 13),
+      run(3, 'small-final', 13), run(4, 'small-final', 14), run(2, 'final', 11), run(1, 'final', 12),
+    ].join('\n'),
+  });
+  await resetServer(request);
+  await page.goto('/CFM26/Finals/results');
+  const rows = page.locator('.ranking-table tbody tr');
+  // Each row: the place, the bib and the name
+  const placed = (places: [number, number][]) => places.map(([rank, bib]) => new RegExp(`^\\s*${rank}\\s*${bib}\\s*Rider ${bib}`));
+  await expect(rows).toHaveText(placed([[1, 2], [2, 1], [3, 3], [4, 4]]));
+
+  await page.goto('/CFM26/Finals/config');
+  await page.getByTestId('ranked-filter-column').selectOption('Nation');
+  await page.getByTestId('ranked-filter-match').selectOption('equals');
+  await page.getByTestId('ranked-filter-value').fill('FRA');
+  await expect(page.getByTestId('finals-settings')).toContainText('3 of the 4 finalists match.');
+  await expect(page.getByTestId('unranked')).toHaveCount(1);
+  await expect(page.getByTestId('finalists').getByRole('listitem').filter({ hasText: 'Rider 2' })).toContainText('no place of their own');
+  await page.screenshot({ path: test.info().outputPath('ranked-filter.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('rankedFilter: {"column":"Nation","match":"equals","value":"FRA"}');
+
+  // Rider 2 shares the place of Rider 1, the next one behind
+  const { finals } = await (await request.get('/api/competitions/CFM26/Finals/finals')).json();
+  expect(finals.ranking).toEqual([
+    { bib: '2', name: 'Rider 2', rank: 1, unranked: true },
+    { bib: '1', name: 'Rider 1', rank: 1 },
+    { bib: '3', name: 'Rider 3', rank: 2 },
+    { bib: '4', name: 'Rider 4', rank: 3 },
+  ]);
+  await page.goto('/CFM26/Finals/results');
+  await expect(rows).toHaveText(placed([[1, 2], [1, 1], [2, 3], [3, 4]]));
+  await page.screenshot({ path: test.info().outputPath('ranked-results.png'), fullPage: true });
+
+  // The PDF: the bracket, then the ranking
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('finals-pdf').click();
+  const file = test.info().outputPath('ranked.pdf');
+  await (await downloading).saveAs(file);
+  const pdf = readFileSync(file, 'latin1');
+  expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(2);
+  expect(pdf).toContain('(no place of their own) Tj');
+});
+
 test('disqualifies a finalist absent at their start: their opponent runs alone and wins', async ({ page, request }) => {
   await setup(request, 2, 'format: finals\nfinalsSource: 100m\nannouncements: false\n');
   const other = await page.context().newPage();

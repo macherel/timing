@@ -22,6 +22,7 @@ const SETTINGS: EventSettings = {
     finalists: 8,
     finalsExcluded: [],
     finalsFilter: null,
+    rankedFilter: null,
     smallFinal: false,
     waitForOpponent: true,
     livePortraits: true,
@@ -277,7 +278,7 @@ describe('event settings', () => {
     it('reads every setting', async () => {
         writeFiles({
             'E/D/config.yaml':
-                'measure: distance\nformat: finals\nfinalsSource: 100m\nfinalists: 4\nfinalsExcluded: [7, "12"]\nfinalsFilter: { column: category, match: endsWith, value: 1 }\nsmallFinal: true\nwaitForOpponent: false\nlivePortraits: true\nlivePlaces: true\nbracketSeeds: all\nportraitStyle: robot\nannouncements: false\nattempts: 3\nattemptsPerDistance: 2\nminDistance: 250\nallowDistanceChange: true\nstart: 2026-11-05T07:00Z\nend: 2026-11-05T17:00Z\naccess: open\nbest: longest\nprecision: thousandth\nrounding: nearest\nrecentRuns: 5\nresultRows: 8\nrankingRows: 25\nhighlightSeconds: 30\nhighlightUntilNext: true\nvirtualRanking: true\nliveColumns:\n  - title: "#"\n    value: "{rank}"\n  - title: Time\n    value: "{liveBest}"\nresultsColumns:\n  - title: "{event}"\n    value: "{name} ({col(\\"Club\\")})"\ndisplayName: 100 m Hommes \ntrigger: keyboard\ntriggerKey: Enter\nfocusFlash: false\nfocusSound: false\nudaHeader: true\nudaColumns:\n  - title: Bib\n    value: "{bib}"\n  - title: ""\n    value: "{rank}"\nudaSeparator: ";"\nudaSort: category, -distance\n',
+                'measure: distance\nformat: finals\nfinalsSource: 100m\nfinalists: 4\nfinalsExcluded: [7, "12"]\nfinalsFilter: { column: category, match: endsWith, value: 1 }\nrankedFilter: { column: Nation, match: equals, value: FRA }\nsmallFinal: true\nwaitForOpponent: false\nlivePortraits: true\nlivePlaces: true\nbracketSeeds: all\nportraitStyle: robot\nannouncements: false\nattempts: 3\nattemptsPerDistance: 2\nminDistance: 250\nallowDistanceChange: true\nstart: 2026-11-05T07:00Z\nend: 2026-11-05T17:00Z\naccess: open\nbest: longest\nprecision: thousandth\nrounding: nearest\nrecentRuns: 5\nresultRows: 8\nrankingRows: 25\nhighlightSeconds: 30\nhighlightUntilNext: true\nvirtualRanking: true\nliveColumns:\n  - title: "#"\n    value: "{rank}"\n  - title: Time\n    value: "{liveBest}"\nresultsColumns:\n  - title: "{event}"\n    value: "{name} ({col(\\"Club\\")})"\ndisplayName: 100 m Hommes \ntrigger: keyboard\ntriggerKey: Enter\nfocusFlash: false\nfocusSound: false\nudaHeader: true\nudaColumns:\n  - title: Bib\n    value: "{bib}"\n  - title: ""\n    value: "{rank}"\nudaSeparator: ";"\nudaSort: category, -distance\n',
         });
         expect(await loadEventSettings(dir())).toEqual({
             settings: {
@@ -287,6 +288,7 @@ describe('event settings', () => {
                 finalists: 4,
                 finalsExcluded: ['7', '12'],
                 finalsFilter: { column: 'category', match: 'endsWith', value: '1' },
+                rankedFilter: { column: 'Nation', match: 'equals', value: 'FRA' },
                 smallFinal: true,
                 waitForOpponent: false,
                 livePortraits: true,
@@ -334,11 +336,11 @@ describe('event settings', () => {
     });
 
     it('ignores wrong settings and lists them', async () => {
-        writeFiles({ 'E/D/config.yaml': 'format: duel\nfinalsSource: [1]\nfinalists: 1\nfinalsExcluded: 7\nfinalsFilter: { column: category, match: like, value: F }\nsmallFinal: maybe\nwaitForOpponent: maybe\nlivePortraits: maybe\nbracketSeeds: second\nportraitStyle: cartoon\nannouncements: 1\nattempts: 0\naccess: maybe\nstart: someday\nbest: fastest\nprecision: minute\nrounding: down\nrecentRuns: -1\nresultRows: 0\nrankingRows: 0\nhighlightSeconds: -1\nhighlightUntilNext: 1\nvirtualRanking: 2\nliveColumns: [rank]\nresultsColumns:\n  - title: x\n    value: "{liveBest}"\ndisplayName: [1]\nminDistance: 0\ntrigger: mouse\ntriggerKey: "Ctrl+A"\nfocusFlash: 1\nfocusSound: no\nudaHeader: yes\nudaColumns:\n  - title: "{bib}"\n    value: "{if x}"\nudaSeparator: ""\nudaSort: speed\ncolour: red\n' });
+        writeFiles({ 'E/D/config.yaml': 'format: duel\nfinalsSource: [1]\nfinalists: 1\nfinalsExcluded: 7\nfinalsFilter: { column: category, match: like, value: F }\nrankedFilter: { column: Nation }\nsmallFinal: maybe\nwaitForOpponent: maybe\nlivePortraits: maybe\nbracketSeeds: second\nportraitStyle: cartoon\nannouncements: 1\nattempts: 0\naccess: maybe\nstart: someday\nbest: fastest\nprecision: minute\nrounding: down\nrecentRuns: -1\nresultRows: 0\nrankingRows: 0\nhighlightSeconds: -1\nhighlightUntilNext: 1\nvirtualRanking: 2\nliveColumns: [rank]\nresultsColumns:\n  - title: x\n    value: "{liveBest}"\ndisplayName: [1]\nminDistance: 0\ntrigger: mouse\ntriggerKey: "Ctrl+A"\nfocusFlash: 1\nfocusSound: no\nudaHeader: yes\nudaColumns:\n  - title: "{bib}"\n    value: "{if x}"\nudaSeparator: ""\nudaSort: speed\ncolour: red\n' });
         const { settings, problems } = await loadEventSettings(dir());
         expect(settings).toEqual(SETTINGS);
-        expect(problems).toHaveLength(36);
-        expect(problems.join('\n')).toMatch(/format.*finalsSource.*finalists.*finalsExcluded.*finalsFilter.*smallFinal.*waitForOpponent.*livePortraits.*bracketSeeds.*portraitStyle.*announcements.*attempts.*access.*start.*best.*precision.*rounding.*recentRuns.*resultRows.*rankingRows.*highlightSeconds.*highlightUntilNext.*virtualRanking.*liveColumns.*resultsColumns column 1 value: unknown variable "liveBest".*displayName.*minDistance.*trigger.*triggerKey.*focusFlash.*focusSound.*udaHeader.*udaColumns column 1 title: unknown variable "bib".*column 1 value: unknown variable "x".*udaSeparator.*udaSort "speed".*unknown setting "colour"/s);
+        expect(problems).toHaveLength(37);
+        expect(problems.join('\n')).toMatch(/format.*finalsSource.*finalists.*finalsExcluded.*finalsFilter.*rankedFilter.*smallFinal.*waitForOpponent.*livePortraits.*bracketSeeds.*portraitStyle.*announcements.*attempts.*access.*start.*best.*precision.*rounding.*recentRuns.*resultRows.*rankingRows.*highlightSeconds.*highlightUntilNext.*virtualRanking.*liveColumns.*resultsColumns column 1 value: unknown variable "liveBest".*displayName.*minDistance.*trigger.*triggerKey.*focusFlash.*focusSound.*udaHeader.*udaColumns column 1 title: unknown variable "bib".*column 1 value: unknown variable "x".*udaSeparator.*udaSort "speed".*unknown setting "colour"/s);
     });
 
     it('ignores a period whose start is not before its end', async () => {
@@ -367,6 +369,7 @@ describe('event settings', () => {
             finalists: 16,
             finalsExcluded: ['7', '012'],
             finalsFilter: { column: 'Catégorie: "A"', match: 'contains', value: 'F # 1' },
+            rankedFilter: { column: 'Nation', match: 'equals', value: 'FRA' },
             smallFinal: true,
             waitForOpponent: false,
             livePortraits: true,

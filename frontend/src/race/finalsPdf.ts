@@ -7,8 +7,10 @@ import { roundLabel, type Translate } from './finals';
 /**
  * The export of finals: their bracket on one landscape page, as a PDF. A column per round, a card per duel with its two
  * finalists and their results, the winner in bold on a tinted row, coloured lines from the winners to their next duel, the
- * small final below the final, and the podium above it once the finals are over. What is not known yet is left blank, to
- * be filled in by hand on a printed page. The three duels of a round robin are side by side, above the places.
+ * small final below the final, and the podium above it once the finals are over; then, on a second page, the ranking: the
+ * places known, the others after them. What is not known yet is left blank, to be filled in by hand on a printed page.
+ * The three duels of a round robin are side by side, above the places. The finalists without a place of their own (see
+ * rankedFilter) have no medal, and are not on the podium.
  *
  * jsPDF is only loaded when an export is asked for.
  */
@@ -67,16 +69,18 @@ export async function finalsPdf(finals: Finals, options: FinalsPdfOptions): Prom
   const { jsPDF } = await import('jspdf');
   const firstDuels = finals.roundRobin ? 1 : finals.rounds[0].duels.length;
   // A larger page for the brackets that start with 16 or 32 duels
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: firstDuels > 16 ? 'a2' : firstDuels > 8 ? 'a3' : 'a4' });
+  const format = firstDuels > 16 ? 'a2' : firstDuels > 8 ? 'a3' : 'a4';
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format });
   doc.setProperties({ title: options.title });
   const page = new Page(doc, options);
-  const { scale } = page;
-  const maxWidth = page.width - 2 * MARGIN * scale;
-  page.text(options.competition, MARGIN * scale, 44 * scale, { size: 12 * scale, maxWidth, bold: true, color: page.accent });
-  page.text(options.title, MARGIN * scale, 73 * scale, { size: TITLE_SIZE * scale, maxWidth, bold: true });
-  page.line(MARGIN * scale, 90 * scale, page.width - MARGIN * scale, 90 * scale);
+  page.header();
   if (finals.roundRobin) drawRoundRobin(page, finals);
-  else drawBracket(page, finals);
+  else {
+    drawBracket(page, finals);
+    // The ranking on a page of the same size
+    doc.addPage(format, 'landscape');
+    drawRanking(page, finals);
+  }
   return doc;
 }
 
@@ -110,6 +114,15 @@ class Page {
     this.tint = accent ? (this.accent.map((value) => Math.round(255 - (255 - value) * 0.1)) as Color) : TINT;
     doc.setLineCap('round');
     doc.setLineJoin('round');
+  }
+
+  /** The names of the competition and of the event at the top of the page, above a line. */
+  header(): void {
+    const { scale } = this;
+    const maxWidth = this.width - 2 * MARGIN * scale;
+    this.text(this.options.competition, MARGIN * scale, 44 * scale, { size: 12 * scale, maxWidth, bold: true, color: this.accent });
+    this.text(this.options.title, MARGIN * scale, 73 * scale, { size: TITLE_SIZE * scale, maxWidth, bold: true });
+    this.line(MARGIN * scale, 90 * scale, this.width - MARGIN * scale, 90 * scale);
   }
 
   /** A text on its baseline `y`, smaller when it is wider than `maxWidth`. Returns its width. */
@@ -161,9 +174,9 @@ class Page {
     this.text(text.toLocaleUpperCase(this.options.locale), x, y, { size: HEADING_SIZE * this.scale, maxWidth, bold: true, color });
   }
 
-  /** The place of a finalist: in a disc of the colour of its medal for the first three. */
-  place(rank: number | null, x: number, middle: number, radius: number): void {
-    const medal = rank === null ? undefined : MEDALS[rank - 1];
+  /** The place of a finalist: in a disc of the colour of its medal for the first three, unless they have no place of their own. */
+  place(rank: number | null, x: number, middle: number, radius: number, unranked = false): void {
+    const medal = rank === null || unranked ? undefined : MEDALS[rank - 1];
     if (medal) {
       this.doc.setFillColor(...medal);
       this.doc.circle(x, middle, radius, 'F');
@@ -266,7 +279,7 @@ function drawBracket(page: Page, finals: Finals): void {
 function drawPodium(page: Page, finals: Finals, x: number, width: number): void {
   const { scale } = page;
   // Two are third without a small final
-  const podium = finals.ranking.filter(({ rank }) => rank !== null && rank <= 3).slice(0, 4);
+  const podium = finals.ranking.filter(({ rank, unranked }) => rank !== null && rank <= 3 && !unranked).slice(0, 4);
   if (podium.length === 0) return;
   page.heading(page.options.t('finals.ranking', {}), x, HEADING_Y * scale, width);
   podium.forEach(({ rank, name, bib }, index) => {
@@ -275,6 +288,40 @@ function drawPodium(page: Page, finals: Finals, x: number, width: number): void 
     page.place(rank, x + 9 * scale, y, 9 * scale);
     const bibWidth = page.text(bib, x + width, y + size * 0.36, { size: 11 * scale, maxWidth: width * 0.2, bold: true, color: MUTED, align: 'right' });
     page.text(name, x + 27 * scale, y + size * 0.36, { size, maxWidth: width - 35 * scale - bibWidth, bold: index === 0 });
+  });
+}
+
+/**
+ * The ranking of the finals on a page of its own: the places known, the best first, then the finalists still running.
+ * In two columns when one would make the rows too small.
+ */
+function drawRanking(page: Page, finals: Finals): void {
+  const { scale } = page;
+  const { t } = page.options;
+  page.header();
+  const entries = [...finals.ranking].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
+  const top = BODY_TOP * scale;
+  const height = page.height - top - MARGIN * scale;
+  const columns = height / entries.length < 20 * scale ? 2 : 1;
+  const perColumn = Math.ceil(entries.length / columns);
+  const rowHeight = Math.min(30 * scale, height / perColumn);
+  const { x, width } = columnsOf(page, 2);
+  page.heading(t('finals.ranking', {}), x(0), HEADING_Y * scale, width, page.accent);
+  const size = Math.min(14 * scale, rowHeight * 0.5);
+  entries.forEach((entry, index) => {
+    const left = x(Math.floor(index / perColumn));
+    const middle = top + (index % perColumn + 0.5) * rowHeight;
+    const baseline = middle + size * 0.36;
+    const first = entry.rank === 1 && !entry.unranked;
+    const radius = Math.min(10.5 * scale, rowHeight * 0.38);
+    page.place(entry.rank, left + radius, middle, radius, entry.unranked);
+    const bibLeft = left + 2 * radius + 8 * scale;
+    page.text(entry.bib, bibLeft, baseline, { size: size * 0.85, bold: true, color: first ? page.accent : MUTED, maxWidth: 36 * scale });
+    const nameLeft = bibLeft + 42 * scale;
+    const note = entry.unranked ? t('finals.unranked', {}) : '';
+    const noteWidth = note ? page.text(note, left + width, baseline, { size: size * 0.8, maxWidth: width * 0.3, color: MUTED, align: 'right' }) + 8 * scale : 0;
+    page.text(entry.name, nameLeft, baseline, { size, bold: first, color: entry.unranked ? MUTED : INK, maxWidth: left + width - nameLeft - noteWidth });
+    page.line(left, middle + rowHeight / 2, left + width, middle + rowHeight / 2);
   });
 }
 
@@ -301,7 +348,7 @@ function drawRoundRobin(page: Page, finals: Finals): void {
     const first = entry.rank === 1;
     const style = { size: 14, bold: first };
     const baseline = middle + 5;
-    page.place(entry.rank, left + 17, middle, 10.5);
+    page.place(entry.rank, left + 17, middle, 10.5, entry.unranked);
     page.text(entry.bib, left + 42, baseline, { size: 12, bold: true, color: first ? page.accent : MUTED, maxWidth: 30 });
     page.text(entry.name, left + 78, baseline, { ...style, maxWidth: numbers[0] - left - 190 });
     const average = entry.average == null ? '—' : page.value(Math.round(entry.average));

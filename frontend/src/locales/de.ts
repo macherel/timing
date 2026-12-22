@@ -617,6 +617,7 @@ const de: Messages = {
     nobody: 'Niemand',
     pending: 'Noch offen',
     forfeit: 'Verzicht',
+    unranked: 'außer Wertung',
     tieBreak: 'Gleichstand: je ein weiterer Lauf',
     ranking: 'Platzierungen',
     wins: 'Gewonnene Duelle',
@@ -657,6 +658,9 @@ const de: Messages = {
       filterValue: 'Wert des Filters',
       filterHint: 'Nur die passenden Teilnehmer der Rangliste können Finalisten sein, z. B. die, deren Kategorie auf „F“ endet. Groß- und Kleinschreibung zählt.',
       filterCount: '{count} von {total} platzierten Teilnehmern passen.',
+      rankedFilter: 'Gewertete Finalisten',
+      rankedFilterHint: 'Nur die passenden Finalisten erhalten einen eigenen Platz in der Rangliste des Finales (z. B. eine nationale Rangliste und ein nationales Podium mit Ausländern unter den Finalisten); die anderen teilen sich den Platz des nächsten passenden dahinter. Groß- und Kleinschreibung zählt.',
+      rankedFilterCount: '{count} von {total} Finalisten passen.',
       match: {
         contains: 'enthält',
         startsWith: 'beginnt mit',

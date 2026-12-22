@@ -621,6 +621,7 @@ export default {
     nobody: 'Nobody',
     pending: 'To be decided',
     forfeit: 'Forfeit',
+    unranked: 'no place of their own',
     tieBreak: 'Tie: one more run each',
     ranking: 'Places',
     wins: 'Duels won',
@@ -661,6 +662,9 @@ export default {
       filterValue: 'Value of the filter',
       filterHint: 'Only the participants of the ranking who match can be finalists, e.g. those whose category ends with "F". Capitals count.',
       filterCount: '{count} of the {total} ranked participants match.',
+      rankedFilter: 'Finalists with a place in the ranking',
+      rankedFilterHint: 'Only the finalists who match have a place of their own in the ranking of the finals (e.g. a national ranking and podium, with foreigners among the finalists); the others share the place of the next one behind who matches. Capitals count.',
+      rankedFilterCount: '{count} of the {total} finalists match.',
       match: {
         contains: 'contains',
         startsWith: 'starts with',

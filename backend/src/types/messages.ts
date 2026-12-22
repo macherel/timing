@@ -99,6 +99,8 @@ export interface FinalsRanking {
     bib: string;
     name: string;
     rank: number | null;
+    // Without a place of their own (see rankedFilter): their rank is that of the next finalist behind who has one
+    unranked?: boolean;
     wins?: number;
     valid?: number;
     average?: number | null;

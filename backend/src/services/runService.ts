@@ -816,7 +816,7 @@ async function udaExportOf(dir: string, rows: Row[], settings?: EventSettings, p
     const read = await exportEvent(dir, rows, settings);
     const names = { competition: path.basename(path.dirname(dir)), event: path.basename(dir) };
     const errors: string[] = [];
-    const text = udaResults(rows, read.participants, read.settings, names, errors, read.ranks);
+    const text = udaResults(rows, read.participants, read.settings, names, errors, read.ranks, read.unranked);
     if (problems) problems.push(...errors);
     else if (errors.length > 0) log.warn(`UDA export of ${names.competition}/${names.event}: ${errors.slice(0, 5).join('; ')}`);
     return text;
@@ -835,7 +835,7 @@ export async function eventStandings(
     if (!dir) return null;
     const rows = await readRows(resultsFile(dir));
     const read = await exportEvent(dir, rows);
-    const { common, lines } = participantLines(rows, read.participants, read.settings, { competition, event }, read.ranks);
+    const { common, lines } = participantLines(rows, read.participants, read.settings, { competition, event }, read.ranks, read.unranked);
     return { common, lines: lines.map(({ bib, vars, participant }) => ({ bib, vars, columns: participant.columns })) };
 }
 
@@ -902,10 +902,11 @@ export function udaResults(
         Partial<Pick<EventSettings, 'attempts' | 'udaHeader' | 'udaColumns' | 'udaSeparator' | 'udaSort'>> = DEFAULT_SETTINGS,
     names: { competition: string; event: string } = { competition: '', event: '' },
     problems: string[] = [],
-    ranks: Map<string, number> | null = null
+    ranks: Map<string, number> | null = null,
+    unranked: ReadonlySet<string> = new Set()
 ): string {
     const { measure } = settings;
-    const { common, lines } = participantLines(rows, participants, settings, names, ranks);
+    const { common, lines } = participantLines(rows, participants, settings, names, ranks, unranked);
     const separator = settings.udaSeparator ?? DEFAULT_SEPARATOR;
 
     const sort = templateOr(() => parseSort(settings.udaSort ?? DEFAULT_SORT), () => parseSort(DEFAULT_SORT), 'udaSort', problems);
@@ -961,14 +962,16 @@ export function udaResults(
 /**
  * The variables of the templates of the UDA export (see udaResults) for each participant of the list, and any other
  * bib with runs, by bib: also those of the header (common). In finals, `ranks` are the places known so far, by bib: the
- * rank is then the place, not that of the best result.
+ * rank is then the place, not that of the best result. Those `unranked` (see rankedFilter) share the place of the next
+ * one behind, and are left out of the places in a category too.
  */
 export function participantLines(
     rows: Row[],
     participants: (string | ExportParticipant)[],
     settings: Pick<EventSettings, 'measure' | 'best' | 'precision' | 'rounding'> & Partial<Pick<EventSettings, 'attempts'>>,
     names: { competition: string; event: string },
-    ranks: Map<string, number> | null = null
+    ranks: Map<string, number> | null = null,
+    unranked: ReadonlySet<string> = new Set()
 ): { common: Record<string, Value>; lines: { bib: string; vars: Record<string, Value>; participant: ExportParticipant }[] } {
     const { measure, precision, rounding } = settings;
     const best = measure === 'distance' ? 'longest' : settings.best;
@@ -1028,7 +1031,7 @@ export function participantLines(
     const finalsCategoryRank = (bib: string, category: string): Value => {
         const place = ranks?.get(bib);
         if (ranks === null || place === undefined) return '';
-        return 1 + [...ranks].filter(([other, rank]) => rank < place && byBib.get(other)?.category === category).length;
+        return 1 + [...ranks].filter(([other, rank]) => rank < place && !unranked.has(other) && byBib.get(other)?.category === category).length;
     };
     const common = { competition: names.competition, event: names.event, measure, count: bestOf.size };
     const lines = [...bestOf].map(([bib, result]) => {

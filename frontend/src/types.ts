@@ -108,6 +108,8 @@ export interface FinalsRanking {
   bib: string;
   name: string;
   rank: number | null;
+  // Without a place of their own (see rankedFilter): their rank is that of the next finalist behind who has one
+  unranked?: boolean;
   wins?: number;
   valid?: number;
   average?: number | null;
@@ -577,6 +579,8 @@ export interface EventSettings {
   finalsExcluded?: string[];
   // Which participants of the source can be finalists, null for all of them
   finalsFilter?: FinalsFilter | null;
+  // For finals: the finalists who have a place of their own in their ranking (null: all). Missing from an older server
+  rankedFilter?: FinalsFilter | null;
   smallFinal?: boolean;
   // For finals that measure a time: a finalist can only start once their opponent is ready too
   waitForOpponent?: boolean;

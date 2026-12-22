@@ -20,7 +20,9 @@ const blank = (count: number) => {
   for (let of = count; of >= 2; of /= 2) {
     rounds.push(round(of, Array.from({ length: of / 2 }, (_, n) => (of === count ? duel(`${of}-${n}`, side(`Rider ${n}`, `${n}`), side(`Other ${n}`, `${count + n}`)) : duel(`${of}-${n}`, nobody('pending'), nobody('pending'))))));
   }
-  return finalsOf(rounds);
+  // Every finalist, none placed yet
+  const ranking = rounds[0].duels.flatMap(({ sides }) => sides.map(({ bib, name }) => ({ bib: bib!, name, rank: null })));
+  return finalsOf(rounds, { ranking });
 };
 
 /** The PDF, written to the folder FINALS_PDF_DIR when it is set, to look at it. */
@@ -55,7 +57,8 @@ describe('finalsPdf', () => {
       }),
       'Phase finale Espoir H',
     );
-    expect(doc.getNumberOfPages()).toBe(1);
+    // The bracket, then the ranking
+    expect(doc.getNumberOfPages()).toBe(2);
     for (const shown of ['CFM26', 'Phase finale Espoir H', 'QUARTS DE FINALE', 'DEMI-FINALES', 'FINALE', 'PETITE FINALE', 'CLASSEMENT', 'Corentin', '124', '14,58', '10,52']) {
       expect(text).toContain(`(${shown}) Tj`);
     }
@@ -77,6 +80,33 @@ describe('finalsPdf', () => {
     for (const shown of ['\x96', '1:02.34 / 1:01.00', 'Failed', 'SMALL FINAL']) expect(text).toContain(`(${shown}) Tj`);
     expect(text).toContain('(Lukasz Dvor\xe1k) Tj');
     expect(text).not.toContain('To be decided');
+  });
+
+  it('ranks on the second page, without a medal nor a place on the podium for those without a place of their own', async () => {
+    setLocale('fr');
+    const finals = finalsOf(
+      [
+        round(4, [duel('s1', side('Ana', '1', 10000), side('Bea', '2', 11000), '1'), duel('s2', side('Cleo', '3', 10500), side('Dora', '4', 12000), '3')]),
+        round(2, [duel('small', side('Bea', '2', 11000), side('Dora', '4', 12000), '2')], 'smallFinal'),
+        round(2, [duel('final', side('Ana', '1', 10000), side('Cleo', '3', 10500), '1')]),
+      ],
+      {
+        // Cleo (2nd) is a foreigner: ex aequo with Bea, the next one behind
+        ranking: [
+          { bib: '1', name: 'Ana', rank: 1 },
+          { bib: '3', name: 'Cleo', rank: 2, unranked: true },
+          { bib: '2', name: 'Bea', rank: 2 },
+          { bib: '4', name: 'Dora', rank: 3 },
+        ],
+      },
+    );
+    const { doc, text } = await pdf('fr-unranked', finals, 'Finale Coupe de France');
+    expect(doc.getNumberOfPages()).toBe(2);
+    const times = (name: string) => text.split(`(${name}) Tj`).length - 1;
+    // In their duels, on the podium (not Cleo), then in the ranking of the second page
+    expect(times('Bea')).toBe(2 + 1 + 1);
+    expect(times('Cleo')).toBe(2 + 0 + 1);
+    expect(times('hors classement')).toBe(1);
   });
 
   it('takes a larger page for a larger bracket', async () => {

@@ -2844,7 +2844,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, rankedFilter, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         format:
@@ -2868,6 +2868,14 @@ components:
             - type: 'null'
             - $ref: '#/components/schemas/FinalsFilter'
           description: Which participants of the source can be finalists, null for all of them
+        rankedFilter:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/FinalsFilter'
+          description: |
+            Which finalists have a place of their own in the ranking of the finals, null for all of them: the others
+            share the place of the next one behind who has one (e.g. a national ranking with foreigners among the
+            finalists)
         smallFinal: { type: boolean, description: 'Whether the losers of the semifinals meet, before the final' }
         waitForOpponent: { type: boolean, description: 'In finals that measure a time, whether a finalist can only start once their opponent is ready too' }
         livePortraits: { type: boolean, description: 'In finals, whether the live page shows the portraits of the finalists, in the bracket and on the lines' }
@@ -3091,6 +3099,10 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/FinalsFilter'
+        rankedFilter:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/FinalsFilter'
         smallFinal: { type: boolean }
         waitForOpponent: { type: boolean, description: true by default }
         livePortraits: { type: boolean, description: true by default }
@@ -3194,6 +3206,7 @@ components:
               bib: { type: string }
               name: { type: string }
               rank: { type: [integer, 'null'] }
+              unranked: { type: boolean, description: 'Without a place of their own (rankedFilter): the rank of the next finalist behind who has one' }
               wins: { type: integer, description: Duels won (round robin) }
               valid: { type: integer, description: Duels finished with a valid result (round robin) }
               average: { type: [number, 'null'], description: 'Average of these results, in ms or centimetres (round robin)' }

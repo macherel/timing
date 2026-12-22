@@ -6,6 +6,7 @@ import { useRaceSocket } from '../../composables/useRaceSocket';
 import { genericPortrait, PORTRAIT_STYLES, type PortraitStyle } from '../../race/genericPortrait';
 import { portraitImage } from '../../race/portrait';
 import { BRACKET_SEEDS, passesFinalsFilter, type BracketSeeds, type FinalsFilter } from '../../types';
+import ParticipantFilter from './ParticipantFilter.vue';
 import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsResponse } from '../../types';
 
 /**
@@ -24,11 +25,12 @@ const finalists = defineModel<string | number>('finalists', { required: true });
 const excluded = defineModel<string[]>('excluded', { required: true });
 // The filter of the participants of the source, none while its column or value is empty
 const filter = defineModel<FinalsFilter>('filter', { required: true });
+// The finalists who have a place of their own in the ranking of the finals, all while its column or value is empty
+const rankedFilter = defineModel<FinalsFilter>('rankedFilter', { required: true });
 const smallFinal = defineModel<boolean>('smallFinal', { required: true });
 const waitForOpponent = defineModel<boolean>('waitForOpponent', { required: true });
 // On the live page: the portraits in the bracket and on the lines, the announcements on the whole screen
 const livePortraits = defineModel<boolean>('livePortraits', { required: true });
-// On the live page: the ranking of the finals under the bracket
 // The places of the finalists in the qualification in the brackets: in none of their rounds, the first one, or all
 const bracketSeeds = defineModel<BracketSeeds>('bracketSeeds', { required: true });
 // The style of the generic portraits
@@ -107,8 +109,20 @@ const filterColumns = computed(() => {
   if (filter.value.column && filter.value.column !== 'category') titles.add(filter.value.column);
   return [...titles].filter((title) => title !== 'category').sort((a, b) => a.localeCompare(b));
 });
-const FILTER_MATCHES: FinalsFilter['match'][] = ['contains', 'startsWith', 'endsWith', 'equals'];
-const setFilter = (changes: Partial<FinalsFilter>) => (filter.value = { ...filter.value, ...changes });
+// The columns the filter of the places can look at, likewise
+const rankedColumns = computed(() => {
+  const titles = new Set(ranking.value.flatMap(({ columns }) => Object.keys(columns)));
+  if (rankedFilter.value.column && rankedFilter.value.column !== 'category') titles.add(rankedFilter.value.column);
+  return [...titles].filter((title) => title !== 'category').sort((a, b) => a.localeCompare(b));
+});
+const activeRankedFilter = computed<FinalsFilter | null>(() => (rankedFilter.value.column && rankedFilter.value.value.trim() ? rankedFilter.value : null));
+// Whether a finalist has a place of their own: from the ranking of the source, else (no longer in it) by their category
+function isRanked(bib: string): boolean {
+  const participant = ranking.value.find((other) => other.bib === bib);
+  if (participant) return passesFinalsFilter(activeRankedFilter.value, participant);
+  const finalist = current.value?.finalists.find((other) => other.bib === bib);
+  return passesFinalsFilter(activeRankedFilter.value, { category: finalist?.category ?? '', columns: {} });
+}
 
 const rows = computed<{ bib: string; name: string; seed: number | null }[]>(() => {
   if (started.value) return current.value!.finalists;
@@ -184,23 +198,17 @@ async function restart(): Promise<void> {
       <input v-model="finalists" type="number" min="2" max="64" step="1" required class="count" :disabled="started" data-testid="finalists-input" />
     </label>
     <p class="muted small">{{ $t('finals.settings.countHint') }}</p>
-    <fieldset class="filter" :disabled="started" data-testid="finals-filter">
-      <legend>{{ $t('finals.settings.filter') }}</legend>
-      <select :value="filter.column" :aria-label="$t('finals.settings.filterColumn')" data-testid="filter-column" @change="setFilter({ column: ($event.target as HTMLSelectElement).value })">
-        <option value="">{{ $t('finals.settings.noFilter') }}</option>
-        <option value="category">{{ $t('finals.settings.category') }}</option>
-        <option v-for="title in filterColumns" :key="title" :value="title">{{ title }}</option>
-      </select>
-      <template v-if="filter.column">
-        <select :value="filter.match" :aria-label="$t('finals.settings.filterMatch')" data-testid="filter-match" @change="setFilter({ match: ($event.target as HTMLSelectElement).value as FinalsFilter['match'] })">
-          <option v-for="match in FILTER_MATCHES" :key="match" :value="match">{{ $t(`finals.settings.match.${match}`) }}</option>
-        </select>
-        <input :value="filter.value" type="text" class="value" :aria-label="$t('finals.settings.filterValue')" data-testid="filter-value" @input="setFilter({ value: ($event.target as HTMLInputElement).value })" />
-      </template>
-    </fieldset>
+    <ParticipantFilter v-model="filter" :legend="$t('finals.settings.filter')" :columns="filterColumns" :disabled="started" test-id="filter" />
     <p class="muted small">
       {{ $t('finals.settings.filterHint') }}
       <template v-if="activeFilter && loaded && !started"> {{ $t('finals.settings.filterCount', { count: eligible.length, total: ranking.length }) }}</template>
+    </p>
+    <ParticipantFilter v-model="rankedFilter" :legend="$t('finals.settings.rankedFilter')" :columns="rankedColumns" test-id="ranked-filter" />
+    <p class="muted small">
+      {{ $t('finals.settings.rankedFilterHint') }}
+      <template v-if="activeRankedFilter && rows.length > 0">
+        {{ $t('finals.settings.rankedFilterCount', { count: rows.filter((row) => isRanked(row.bib)).length, total: rows.length }) }}
+      </template>
     </p>
     <label class="check">
       <input v-model="smallFinal" type="checkbox" data-testid="small-final" />
@@ -256,7 +264,10 @@ async function restart(): Promise<void> {
                 @click="setPortrait(row.bib, null)"
               >×</button>
             </span>
-            <span class="name"><span class="mono">{{ row.bib }}</span> {{ row.name }}</span>
+            <span class="name">
+              <span class="mono">{{ row.bib }}</span> {{ row.name }}
+              <span v-if="activeRankedFilter && !isRanked(row.bib)" class="unranked" data-testid="unranked">{{ $t('finals.unranked') }}</span>
+            </span>
             <label>
               <input type="checkbox" :checked="excluded.includes(row.bib)" @change="setAside(row.bib, ($event.target as HTMLInputElement).checked)" />
               {{ $t(started ? 'finals.forfeit' : 'finals.settings.setAside') }}
@@ -312,35 +323,10 @@ async function restart(): Promise<void> {
 .count:disabled {
   opacity: 0.5;
 }
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 0;
-  border: none;
-}
-.filter legend {
-  margin-bottom: 4px;
-  padding: 0;
-  font-size: 0.85em;
+.unranked {
+  margin-left: 6px;
+  font-size: 0.8em;
   color: var(--text-muted);
-}
-.filter select,
-.filter .value {
-  font: inherit;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text-h);
-}
-.filter .value {
-  width: 8em;
-}
-.filter:disabled {
-  opacity: 0.5;
 }
 .small {
   font-size: 0.85em;

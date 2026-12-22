@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Finalist, RunResult } from '../src/types/messages.js';
 import { buildBracket, seedOrder, type Bracket, type BracketRules } from '../src/services/finalsBracket.js';
+import { rankedPlaces } from '../src/services/finals.js';
 
 /** Finalists with their seed as their bib. */
 const finalists = (count: number, forfeits: number[] = []): Finalist[] =>
@@ -159,5 +160,34 @@ describe('round robin of three finalists', () => {
         const bracket = play(['dq', 'dq'], [800, 900], [800, 900]);
         expect(bracket.current).toBeNull();
         expect(ranks(bracket)).toEqual({ 1: 1, 2: 2, 3: 3 });
+    });
+});
+
+describe('places of a part of the finalists (rankedFilter)', () => {
+    const entry = (bib: string, rank: number | null) => ({ bib, name: `Rider ${bib}`, rank });
+    const foreigners = new Set(['2', '5']);
+    const isRanked = (bib: string) => !foreigners.has(bib);
+
+    it('gives the others the place of the next one behind who has one', () => {
+        const ranking = [entry('1', 1), entry('2', 2), entry('3', 3), entry('4', 4), entry('5', 5)];
+        expect(rankedPlaces(ranking, isRanked)).toEqual([
+            entry('1', 1),
+            { ...entry('2', 2), unranked: true },
+            entry('3', 2),
+            entry('4', 3),
+            // Nobody behind: the place after the last one
+            { ...entry('5', 4), unranked: true },
+        ]);
+    });
+
+    it('counts those not placed yet before those placed', () => {
+        // The semifinalists still running, then the losers of the quarterfinals
+        const ranking = [entry('1', null), entry('2', null), entry('3', null), entry('6', null), entry('5', 5), entry('4', 6), entry('7', 7)];
+        expect(rankedPlaces(ranking, isRanked).map(({ rank }) => rank)).toEqual([null, null, null, null, 4, 4, 5]);
+    });
+
+    it('keeps the ranking when all have a place of their own', () => {
+        const ranking = [entry('1', 1), entry('3', 2)];
+        expect(rankedPlaces(ranking, isRanked)).toBe(ranking);
     });
 });

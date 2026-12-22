@@ -613,6 +613,7 @@ const fr: Messages = {
     nobody: 'Personne',
     pending: 'À déterminer',
     forfeit: 'Forfait',
+    unranked: 'hors classement',
     tieBreak: 'Égalité : un passage de plus chacun',
     ranking: 'Classement',
     wins: 'Duels gagnés',
@@ -653,6 +654,9 @@ const fr: Messages = {
       filterValue: 'Valeur du filtre',
       filterHint: 'Seuls les participants du classement qui correspondent peuvent être finalistes, p. ex. ceux dont la catégorie finit par « F ». Les majuscules comptent.',
       filterCount: '{count} participants classés sur {total} correspondent.',
+      rankedFilter: 'Finalistes classés',
+      rankedFilterHint: 'Seuls les finalistes qui correspondent ont leur propre place au classement des finales (p. ex. un classement et un podium nationaux, avec des étrangers parmi les finalistes) ; les autres sont ex aequo avec le suivant qui correspond. Les majuscules comptent.',
+      rankedFilterCount: '{count} finalistes sur {total} correspondent.',
       match: {
         contains: 'contient',
         startsWith: 'commence par',

@@ -437,6 +437,15 @@ describe('UDA export', () => {
         // A value holding the separator is quoted
         expect(runs.udaResults([], [{ ...person('7', 'A'), name: 'Roy, "Al"' }], { ...DEFAULT_SETTINGS, udaColumns: [{ title: '', value: '{bib}' }, { title: '', value: '{name}' }] })).toBe('7,"Roy, ""Al"""\r\n');
     });
+
+    it('leaves the finalists without a place of their own out of the places of their category', () => {
+        const person = (bib: string, category: string) => ({ bib, name: `P${bib}`, category, firstName: '', lastName: '', columns: {} });
+        const participants = ['1', '2', '3', '4'].map((bib) => person(bib, 'A'));
+        // The places of the finals: 2 (a foreigner) shares the place of 3, the next one behind
+        const ranks = new Map([['1', 1], ['2', 2], ['3', 2], ['4', 3]]);
+        const settings = { ...DEFAULT_SETTINGS, udaColumns: [{ title: '', value: '{bib}' }, { title: '', value: '{rank}' }, { title: '', value: '{categoryRank}' }], udaSort: 'bib' };
+        expect(runs.udaResults([], participants, settings, { competition: 'E', event: 'F' }, [], ranks, new Set(['2']))).toBe('1,1,1\r\n2,2,2\r\n3,2,2\r\n4,3,3\r\n');
+    });
 });
 
 describe('a distance', () => {
