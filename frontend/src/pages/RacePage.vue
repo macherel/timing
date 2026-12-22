@@ -30,6 +30,7 @@ import { duelsOnLines, VERSUS_MS } from '../race/announcements';
 import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
 import { isModifierKey, keyLabel } from '../race/keys';
+import { useWakeLock } from '../composables/useWakeLock';
 import {
   currentCompetition,
   event,
@@ -179,6 +180,8 @@ const { alerting: focusAlerting, flashing: focusFlashing } = useFocusAlert(
   () => ({ flash: settings.value.focusFlash ?? true, sound: settings.value.focusSound ?? true }),
   () => t('race.focusLostTitle'),
 );
+// The screen stays on, and the computer awake, while a participant is ready or running on the line
+useWakeLock(() => locked.value);
 // What every race page of this computer and of the synced ones shows, pushed by the backend (see the live page)
 const instances = ref<LiveInstance[]>([]);
 const liveLoaded = ref(false);

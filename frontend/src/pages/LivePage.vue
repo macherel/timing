@@ -28,6 +28,7 @@ import { DEFAULT_PORTRAIT_STYLE, genericPortrait, portraitStyleOf, type Portrait
 import { duelsJustWon, duelsOnLines, type Announcement } from '../race/announcements';
 import { takenParticipants } from '../race/takenParticipants';
 import { useFinals } from '../composables/useFinals';
+import { useWakeLock } from '../composables/useWakeLock';
 import { clockKey, duelLabel, duelSide, findDuel, openDuels, opponentValue, waitedFor } from '../race/finals';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
 
@@ -84,6 +85,8 @@ const error = ref<string | null>(null);
 
 // The duels of finals, null for an event won by its ranking
 const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
+// The screen stays on, and the computer awake, while the live page is shown
+useWakeLock(() => true);
 
 const isHere = (item: { competition: string; event: string } | null | undefined) =>
   !!item && item.competition === competitionName.value && item.event === event.value;

@@ -443,3 +443,43 @@ test('shows the manual line of each tab as soon as it is open, before any run on
   await other.close();
   await expect(cards).toHaveCount(1);
 });
+
+test('keeps the screen on: on the live page, and on the race page while a participant is ready or running', async ({ page, request }) => {
+  // The wake locks held by each page, as the browser would give them
+  await page.context().addInitScript(() => {
+    const held = { count: 0 };
+    (window as unknown as { wakeLocks: typeof held }).wakeLocks = held;
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: {
+        request: async () => {
+          held.count++;
+          const sentinel = {
+            released: false,
+            release: async () => {
+              if (!sentinel.released) held.count--;
+              sentinel.released = true;
+            },
+          };
+          return sentinel;
+        },
+      },
+    });
+  });
+  const held = (tab: Page) => tab.evaluate(() => (window as unknown as { wakeLocks: { count: number } }).wakeLocks.count);
+  const { race, live } = await openPages(page);
+  await expect.poll(() => held(live)).toBe(1);
+  await expect.poll(() => held(race)).toBe(0);
+
+  await pickParticipant(race, 'hug', '7 Hugo Guérin');
+  await race.waitForTimeout(200);
+  expect(await held(race)).toBe(0);
+  await getReady(race);
+  await expect.poll(() => held(race)).toBe(1);
+  await cross(request, 'start');
+  await expect(race.getByRole('timer')).toBeVisible();
+  expect(await held(race)).toBe(1);
+  await cross(request, 'finish');
+  await expect(race.getByRole('timer')).toHaveCount(0);
+  await expect.poll(() => held(race)).toBe(0);
+  expect(await held(live)).toBe(1);
+});
