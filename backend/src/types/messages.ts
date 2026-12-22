@@ -204,6 +204,13 @@ export interface ThemeUpdateMessage {
     competition: string | null;
 }
 
+/** Sent to every frontend client when the rules of an event changed on a page of this computer (the sync sends SYNC_UPDATE). */
+export interface RulesUpdateMessage {
+    type: 'RULES_UPDATE';
+    competition: string;
+    event: string;
+}
+
 /** Sent to every frontend client when the portraits of an event changed (from a page, or copied by the sync). */
 export interface PortraitsUpdateMessage {
     type: 'PORTRAITS_UPDATE';
@@ -278,6 +285,7 @@ export type ServerMessage =
     | CompetitionsUpdateMessage
     | SponsorsUpdateMessage
     | PortraitsUpdateMessage
+    | RulesUpdateMessage
     | ThemeUpdateMessage
     | WorkDirChangedMessage
     | ShutdownMessage

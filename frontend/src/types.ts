@@ -354,12 +354,28 @@ export interface WorkDirChangedMessage {
   workDir: string;
 }
 
+/** The rules of an event changed on a page of this computer (copied by the sync: SYNC_UPDATE) */
+export interface RulesUpdateMessage {
+  type: 'RULES_UPDATE';
+  competition: string;
+  event: string;
+}
+
+/** The rules of an event, shown by the race page: a text in Markdown, or a PDF */
+export type Rules = { kind: 'markdown'; text: string } | { kind: 'pdf'; size: number; url: string };
+
+/** GET /api/competitions/:competition/:event/rules: null for none */
+export interface RulesResponse {
+  rules: Rules | null;
+}
+
 export type ServerMessage =
   | LiveUpdateMessage
   | SyncUpdateMessage
   | CompetitionsUpdateMessage
   | SponsorsUpdateMessage
   | PortraitsUpdateMessage
+  | RulesUpdateMessage
   | ThemeUpdateMessage
   | WorkDirChangedMessage
   | ShutdownMessage

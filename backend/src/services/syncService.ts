@@ -12,6 +12,7 @@ import { getWorkDir, workDirPath } from '../utils/workDir.js';
 import { setSyncName } from '../utils/computerName.js';
 import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitionService.js';
 import { configPath } from './hardware/deviceConfig.js';
+import { isRulesFileName } from './rules.js';
 import { deleteRemovedPortraits, isPortraitName, PORTRAITS_DIR, PORTRAITS_FILE, portraitsDir, syncedPortraitFiles } from './portraits.js';
 import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
 import { THEME_FILE } from './theme.js';
@@ -393,7 +394,8 @@ function isSyncedFileName(competition: string, event: string, name: string): boo
         // The results file is merged, not copied, and its UDA export is not synced: each computer writes it from its
         // merged results
         !isResultsFileName(competition, event, name) &&
-        SYNCED_EXTENSIONS.includes(path.extname(name).toLowerCase())
+        // The rules: rules.md or rules.pdf
+        (SYNCED_EXTENSIONS.includes(path.extname(name).toLowerCase()) || isRulesFileName(name))
     );
 }
 

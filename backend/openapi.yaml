@@ -805,6 +805,128 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
 
+  /competitions/{competition}/{event}/rules:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    get:
+      tags: [Competitions]
+      summary: The rules of an event
+      description: |
+        Shown by the race pages: a text in Markdown (rules.md in the event folder) or a PDF (rules.pdf), null for none.
+        When both files have content (written on two computers before they synced), the newest one.
+      operationId: getRules
+      responses:
+        '200':
+          description: The rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [kind, text]
+                        properties:
+                          kind: { const: markdown }
+                          text: { type: string }
+                      - type: object
+                        required: [kind, size, url]
+                        properties:
+                          kind: { const: pdf }
+                          size: { type: integer, description: In bytes }
+                          url: { type: string, description: 'The PDF, at a URL that changes with the file' }
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+    delete:
+      tags: [Competitions]
+      summary: Removes the rules of an event
+      description: |
+        Their files are emptied, not deleted, so the sync empties them on the other computers too. Pages get a
+        `RULES_UPDATE` message.
+      operationId: deleteRules
+      responses:
+        '204':
+          description: No rules any more
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+
+  /competitions/{competition}/{event}/rules.pdf:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    get:
+      tags: [Competitions]
+      summary: The PDF of the rules of an event
+      operationId: getRulesPdf
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf: {}
+        '404':
+          description: Unknown competition or event, or rules that are not a PDF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /competitions/{competition}/{event}/rules/markdown:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    put:
+      tags: [Competitions]
+      summary: Sets the rules of an event to a text in Markdown
+      description: |
+        The text as the body (at most 20 MB), saved as rules.md in the event folder; rules.pdf is emptied. An empty text
+        removes the rules. The other computers get it by the sync, and pages get a `RULES_UPDATE` message.
+      operationId: setRulesMarkdown
+      requestBody:
+        required: true
+        content:
+          text/markdown:
+            schema: { type: string }
+      responses:
+        '204':
+          description: The rules saved
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+        '413':
+          description: The text is larger than 20 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /competitions/{competition}/{event}/rules/pdf:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    put:
+      tags: [Competitions]
+      summary: Sets the rules of an event to a PDF
+      description: |
+        The raw bytes of a PDF (at most 20 MB), saved as rules.pdf in the event folder; rules.md is emptied. The other
+        computers get it by the sync, and pages get a `RULES_UPDATE` message.
+      operationId: setRulesPdf
+      requestBody:
+        required: true
+        content:
+          application/pdf: {}
+      responses:
+        '204':
+          description: The rules saved
+        '404': { $ref: '#/components/responses/UnknownEvent' }
+        '413':
+          description: The PDF is larger than 20 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422':
+          description: Not a PDF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
   /competitions/{competition}/{event}/finals/restart:
     parameters:
       - $ref: '#/components/parameters/Competition'

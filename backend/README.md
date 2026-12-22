@@ -479,6 +479,10 @@ focusSound: true
 - The file is read on every request. A wrong or unknown setting is ignored and listed on the race page.
 - The settings page of the event (`/<competition>/<event>/config`, the gear beside the title "CFM26 · 100m ▾" of its pages) edits these settings and saves the file (created if needed). They are in three tabs, saved together: _Basic settings_ (`attempts`, `best`, `trigger`, `triggerKey`), _Advanced settings_ (`/config/advanced`: `precision`, `rounding`, `recentRuns`, `focusFlash`, `focusSound`) and _Lock_ (`/config/lock`: `start`, `end`, `access`). A field the browser refuses on another tab shows that tab when saving. Saving from the page rewrites the file in a standard layout: comments are not kept, other settings are. Every open page gets the new settings.
 
+### Rules
+
+The rules of an event, which the race page shows (_Rules_, beside the line): on the _Rules_ tab of its settings, either a text written in Markdown (titles, bold, lists, links, tables…, with a preview) or a PDF (20 MB at most). Each change is saved at once, followed by the open pages and synced. They are in the event folder: `rules.md` or `rules.pdf`. Removing them, or choosing the other kind, empties the file rather than deleting it, so the other computers get the change; an empty file is no rules.
+
 ### Finals
 
 With `format: finals`, an event is run in duels, the winners going on to the next round. Its participants are the first ones of the ranking of another event of the same competition: it needs no participant file (those it has are ignored).
@@ -594,6 +598,7 @@ sync:
 - **What is synced**: everything in the competition folders, the `sponsors` folders (of the working directory, the competitions and the events), and the `theme.yaml` of the working directory and of the competitions.
   - Participant CSV files, event `config.yaml`, `results-reset.yaml` and `finals.yaml`, the backups of an event (`backup/<date>/`), the sponsor images with their `sponsors.yaml`, and the themes: the most recently modified copy wins, and keeps its modification time on the other computers.
   - The portraits of the finalists (`portraits/` of an event) likewise, a portrait removed in the app being listed in its `portraits.yaml`.
+  - The rules of an event (`rules.md`, `rules.pdf`) likewise, emptied rather than deleted when removed.
   - A sponsor image deleted or renamed in the app is listed in the `removed` of its `sponsors.yaml`, so the other computers delete it too, and do not send it back.
   - `<competition>-<event>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
   - Not synced: `<competition>-<event>-uda-results.csv` (each computer writes it from its `<competition>-<event>-results.csv`), the root `config.yaml` (devices, port and name differ per computer), and the run in progress (each computer times its own runs).
@@ -650,6 +655,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 - `RESULT_UPDATE` `{ competition, event, result }`: the status of a saved run changed.
 - `SETTINGS_UPDATE` `{ competition, event, settings }`: the settings of an event were saved from the race page.
 - `PORTRAITS_UPDATE` `{ competition, event }`: the portraits of an event changed, from a page or by the sync.
+- `RULES_UPDATE` `{ competition, event }`: the rules of an event changed from a page of this computer (by the sync: `SYNC_UPDATE`).
 - `THEME_UPDATE` `{ competition }`: the theme of a competition, or the general one (`competition` null), changed, from a page or by the sync.
 - `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
 - `COMPETITIONS_UPDATE`: a competition or event was created from a page.

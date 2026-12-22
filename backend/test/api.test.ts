@@ -1484,3 +1484,44 @@ describe('finals', () => {
         expect((await call('POST', '/competitions/CFM26/100m/finals/restart')).status).toBe(404);
     });
 });
+
+describe('rules', () => {
+    const url = `/competitions/CFM26/100m/rules`;
+    const rules = async () => (await call('GET', url)).body.rules;
+    const put = (kind: 'markdown' | 'pdf', body: string | Buffer, type: string) =>
+        fetch(`${base}${url}/${kind}`, { method: 'PUT', body, headers: { 'Content-Type': type } });
+    const PDF = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n');
+
+    it('has none at first', async () => {
+        expect(await rules()).toBeNull();
+        expect((await call('GET', `${url}.pdf`)).status).toBe(404);
+        expect((await call('GET', '/competitions/CFM26/Nope/rules')).status).toBe(404);
+    });
+
+    it('saves a text in Markdown, then a PDF in its place, then removes them, emptying the files', async () => {
+        expect((await put('markdown', '# Rules\n\nOne run each.\n', 'text/markdown')).status).toBe(204);
+        expect(await rules()).toEqual({ kind: 'markdown', text: '# Rules\n\nOne run each.\n' });
+        expect(readFile('CFM26/100m/rules.md')).toBe('# Rules\n\nOne run each.\n');
+
+        expect((await put('pdf', PDF, 'application/pdf')).status).toBe(204);
+        const pdf = await rules();
+        expect(pdf).toEqual({ kind: 'pdf', size: PDF.length, url: expect.stringMatching(/^\/api\/competitions\/CFM26\/100m\/rules\.pdf\?v=\d+/) });
+        // The text is emptied, so the sync empties it elsewhere too
+        expect(readFile('CFM26/100m/rules.md')).toBe('');
+        const response = await fetch(`${base}${url}.pdf`);
+        expect(response.headers.get('content-type')).toBe('application/pdf');
+        expect(Buffer.from(await response.arrayBuffer())).toEqual(PDF);
+
+        expect((await fetch(`${base}${url}`, { method: 'DELETE' })).status).toBe(204);
+        expect(await rules()).toBeNull();
+        expect(fs.statSync(path.join(workDir(), 'CFM26/100m/rules.pdf')).size).toBe(0);
+    });
+
+    it('takes an empty text as no rules, and refuses a file that is not a PDF', async () => {
+        await put('markdown', '  \n', 'text/markdown');
+        expect(await rules()).toBeNull();
+        const response = await put('pdf', Buffer.from('not a pdf'), 'application/pdf');
+        expect(response.status).toBe(422);
+        expect(await rules()).toBeNull();
+    });
+});

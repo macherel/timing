@@ -27,6 +27,7 @@ import {
     validateEventSettings,
 } from '../services/competitionService.js';
 import { deletePortrait, listPortraits, MAX_PORTRAIT_BYTES, PortraitError, portraitPath, savePortrait } from '../services/portraits.js';
+import { deleteRules, MAX_RULES_BYTES, readRules, rulesPdfPath, RulesError, saveRulesMarkdown, saveRulesPdf } from '../services/rules.js';
 import { deleteEventType, EventTypeError, findEventType, loadEventTypes, saveEventType } from '../services/eventTypes.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
 import {
@@ -385,6 +386,62 @@ async function requestedEventDir(req: Request, res: Response): Promise<string | 
     if (!dir) res.status(404).json({ problems: ['Unknown competition or event.'] });
     return dir;
 }
+
+// The rules of an event, shown by the race pages: a text in Markdown, or a PDF (its URL changes with the file)
+router.get('/competitions/:competition/:event/rules', async (req: Request, res: Response) => {
+    const dir = await requestedEventDir(req, res);
+    if (!dir) return;
+    const { competition, event } = req.params as Record<string, string>;
+    const rules = await readRules(dir);
+    const pdfUrl = (mtimeMs: number) => `/api/competitions/${encodeURIComponent(competition)}/${encodeURIComponent(event)}/rules.pdf?v=${mtimeMs}`;
+    res.json({
+        rules: !rules ? null : rules.kind === 'markdown' ? { kind: 'markdown', text: rules.text } : { kind: 'pdf', size: rules.size, url: pdfUrl(rules.mtimeMs) },
+    });
+});
+
+router.get('/competitions/:competition/:event/rules.pdf', async (req: Request, res: Response) => {
+    const dir = await requestedEventDir(req, res);
+    if (!dir) return;
+    const file = await rulesPdfPath(dir);
+    if (!file) {
+        res.status(404).json({ problems: ['The rules of this event are not a PDF.'] });
+        return;
+    }
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.type('application/pdf');
+    res.sendFile(file);
+});
+
+/** After the rules of an event changed here: the pages and the synced computers get them. */
+function rulesChanged(req: Request): void {
+    const { competition, event } = req.params as Record<string, string>;
+    broadcastToUI({ type: 'RULES_UPDATE', competition, event });
+    notifyLocalChange(competition, event);
+}
+
+async function sendRules(req: Request, res: Response, save: (dir: string) => Promise<void>): Promise<void> {
+    const dir = await requestedEventDir(req, res);
+    if (!dir) return;
+    try {
+        await save(dir);
+        rulesChanged(req);
+        res.status(204).end();
+    } catch (error) {
+        if (!(error instanceof RulesError)) throw error;
+        res.status(error.status).json({ problems: [error.message] });
+    }
+}
+
+// The text as the body (text/markdown), not JSON, whose parser for every request is limited to 100 KB
+router.put('/competitions/:competition/:event/rules/markdown', express.text({ type: () => true, limit: MAX_RULES_BYTES }), (req: Request, res: Response) =>
+    sendRules(req, res, (dir) => saveRulesMarkdown(dir, typeof req.body === 'string' ? req.body : ''))
+);
+
+router.put('/competitions/:competition/:event/rules/pdf', express.raw({ type: () => true, limit: MAX_RULES_BYTES }), (req: Request, res: Response) =>
+    sendRules(req, res, (dir) => saveRulesPdf(dir, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)))
+);
+
+router.delete('/competitions/:competition/:event/rules', (req: Request, res: Response) => sendRules(req, res, deleteRules));
 
 router.get('/competitions/:competition/:event/portraits', async (req: Request, res: Response) => {
     const dir = await requestedEventDir(req, res);

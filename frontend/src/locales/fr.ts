@@ -304,6 +304,30 @@ const fr: Messages = {
     noCompetitionThen: 'Rechargez ensuite la page.',
   },
 
+  rules: {
+    title: 'Règlement',
+    hint: 'Le règlement de l’épreuve, que sa page de course affiche (le bouton Règlement à côté de la ligne) : un texte écrit en Markdown, ou un PDF. Enregistré tout de suite, sur les ordinateurs synchronisés aussi.',
+    kind: 'Type de règlement',
+    kinds: { markdown: 'Texte (Markdown)', pdf: 'PDF' },
+    none: 'Cette épreuve n’a pas encore de règlement.',
+    replacesPdf: 'Le règlement est pour l’instant un PDF : enregistrer un texte le remplace.',
+    replacesText: 'Le règlement est pour l’instant un texte : choisir un PDF le remplace.',
+    toolbar: { label: 'Mise en forme', title: 'Titre', bold: 'Gras', italic: 'Italique', list: 'Liste', numbered: 'Liste numérotée', link: 'Lien', table: 'Tableau' },
+    syntax: 'Syntaxe Markdown',
+    text: 'Texte du règlement, en Markdown',
+    placeholder: '## Article 1\nChaque participant a un passage…',
+    preview: 'Aperçu',
+    save: 'Enregistrer le règlement',
+    remove: 'Supprimer le règlement',
+    removeConfirm: 'Supprimer le règlement de cette épreuve, sur tous les ordinateurs synchronisés ?',
+    saved: 'Règlement enregistré.',
+    removed: 'Règlement supprimé.',
+    error: 'Le règlement n’a pas pu être enregistré : {error}',
+    pdfFile: 'Le règlement est un PDF ({size} Ko).',
+    open: 'Ouvrir dans un nouvel onglet',
+    choosePdf: 'Choisir un PDF…',
+    replacePdf: 'Remplacer le PDF…',
+  },
   eventConfig: {
     tabsLabel: 'Parties des réglages de l’épreuve',
     tabs: {
@@ -314,6 +338,7 @@ const fr: Messages = {
       data: 'Données',
       sponsors: 'Sponsors',
       theme: 'Thème',
+      rules: 'Règlement',
     },
   },
 

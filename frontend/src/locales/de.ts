@@ -305,6 +305,30 @@ const de: Messages = {
     noCompetitionThen: 'Lade dann die Seite neu.',
   },
 
+  rules: {
+    title: 'Reglement',
+    hint: 'Das Reglement der Disziplin, das ihre Rennseite zeigt (die Schaltfläche Reglement neben der Linie): ein in Markdown geschriebener Text oder ein PDF. Sofort gespeichert, auch auf den synchronisierten Computern.',
+    kind: 'Art des Reglements',
+    kinds: { markdown: 'Text (Markdown)', pdf: 'PDF' },
+    none: 'Diese Disziplin hat noch kein Reglement.',
+    replacesPdf: 'Das Reglement ist derzeit ein PDF: das Speichern eines Textes ersetzt es.',
+    replacesText: 'Das Reglement ist derzeit ein Text: die Wahl eines PDF ersetzt ihn.',
+    toolbar: { label: 'Formatierung', title: 'Titel', bold: 'Fett', italic: 'Kursiv', list: 'Liste', numbered: 'Nummerierte Liste', link: 'Link', table: 'Tabelle' },
+    syntax: 'Markdown-Syntax',
+    text: 'Text des Reglements, in Markdown',
+    placeholder: '## Artikel 1\nJeder Teilnehmer hat einen Lauf…',
+    preview: 'Vorschau',
+    save: 'Reglement speichern',
+    remove: 'Reglement entfernen',
+    removeConfirm: 'Das Reglement dieser Disziplin auf allen synchronisierten Computern entfernen?',
+    saved: 'Reglement gespeichert.',
+    removed: 'Reglement entfernt.',
+    error: 'Das Reglement konnte nicht gespeichert werden: {error}',
+    pdfFile: 'Das Reglement ist ein PDF ({size} KB).',
+    open: 'In einem neuen Tab öffnen',
+    choosePdf: 'PDF wählen…',
+    replacePdf: 'PDF ersetzen…',
+  },
   eventConfig: {
     tabsLabel: 'Teile der Disziplin-Einstellungen',
     tabs: {
@@ -315,6 +339,7 @@ const de: Messages = {
       data: 'Daten',
       sponsors: 'Sponsoren',
       theme: 'Design',
+      rules: 'Reglement',
     },
   },
 

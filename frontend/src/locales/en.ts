@@ -309,6 +309,30 @@ export default {
     noCompetitionThen: 'Then reload the page.',
   },
 
+  rules: {
+    title: 'Rules',
+    hint: 'The rules of the event, which its race page shows (the Rules button beside the line): a text written in Markdown, or a PDF. Saved at once, on the synced computers too.',
+    kind: 'Kind of rules',
+    kinds: { markdown: 'Text (Markdown)', pdf: 'PDF' },
+    none: 'This event has no rules yet.',
+    replacesPdf: 'The rules are a PDF for now: saving a text replaces it.',
+    replacesText: 'The rules are a text for now: choosing a PDF replaces it.',
+    toolbar: { label: 'Formatting', title: 'Title', bold: 'Bold', italic: 'Italic', list: 'List', numbered: 'Numbered list', link: 'Link', table: 'Table' },
+    syntax: 'Markdown syntax',
+    text: 'Text of the rules, in Markdown',
+    placeholder: '## Article 1\nEach participant has one run…',
+    preview: 'Preview',
+    save: 'Save the rules',
+    remove: 'Remove the rules',
+    removeConfirm: 'Remove the rules of this event, on every synced computer?',
+    saved: 'Rules saved.',
+    removed: 'Rules removed.',
+    error: 'The rules could not be saved: {error}',
+    pdfFile: 'The rules are a PDF ({size} KB).',
+    open: 'Open in a new tab',
+    choosePdf: 'Choose a PDF…',
+    replacePdf: 'Replace the PDF…',
+  },
   eventConfig: {
     tabsLabel: 'Parts of the event settings',
     tabs: {
@@ -319,6 +343,7 @@ export default {
       data: 'Data',
       sponsors: 'Sponsors',
       theme: 'Theme',
+      rules: 'Rules',
     },
   },
 

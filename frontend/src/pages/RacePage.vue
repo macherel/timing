@@ -31,6 +31,7 @@ import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
 import { isModifierKey, keyLabel } from '../race/keys';
 import { useWakeLock } from '../composables/useWakeLock';
+import RulesButton from '../components/race/RulesButton.vue';
 import {
   currentCompetition,
   event,
@@ -793,6 +794,8 @@ onMounted(reload);
       <span class="dot" :class="dotClass(line)" :title="notReadyReason(line) ?? $t(`race.lineState.${line.run.status}`)"></span>
       {{ line.line }}
     </p>
+    <!-- Not during a run timed by the keyboard: the PDF of the rules would take the key -->
+    <RulesButton :competition="competitionName" :event="eventExists ? event : null" :disabled="locked && settings.trigger === 'keyboard'" />
     </div>
 
     <template v-if="line">

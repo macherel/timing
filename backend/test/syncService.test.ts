@@ -7,6 +7,10 @@ describe('names received from peers', () => {
         expect(syncedFilePath('CFM26/100m/men.csv')).toBe(`${workDir()}/CFM26/100m/men.csv`);
         expect(syncedFilePath('CFM26/100m/config.yaml')).toBe(`${workDir()}/CFM26/100m/config.yaml`);
         expect(syncedFilePath('CFM26/100m/results-reset.yaml')).toBe(`${workDir()}/CFM26/100m/results-reset.yaml`);
+        // The rules of an event
+        expect(syncedFilePath('CFM26/100m/rules.md')).toBe(`${workDir()}/CFM26/100m/rules.md`);
+        expect(syncedFilePath('CFM26/100m/rules.pdf')).toBe(`${workDir()}/CFM26/100m/rules.pdf`);
+        expect(syncedFilePath('CFM26/100m/other.pdf')).toBeNull();
         expect(syncedFilePath('CFM26/100m/backup/2026-11-05_08-03-09/men.csv')).toBe(`${workDir()}/CFM26/100m/backup/2026-11-05_08-03-09/men.csv`);
         for (const path of [
             'config.yaml',

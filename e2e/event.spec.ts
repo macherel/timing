@@ -309,3 +309,61 @@ test('reuses the UDA export format of the other events: copied, at creation, and
   await expect(page).not.toHaveURL(/\/config/);
   expect(readFile('CFM26/sprint/config.yaml')).toContain('{bib}-time');
 });
+
+test('writes the rules of an event in Markdown or gives them as a PDF, shown from its race page', async ({ page }) => {
+  const race = await page.context().newPage();
+  await race.goto('/CFM26/100m/race');
+  await chooseLine(race);
+  // No rules: no button
+  await expect(race.getByTestId('current-line')).toBeVisible();
+  await expect(race.getByTestId('rules-button')).toHaveCount(0);
+
+  await page.goto('/CFM26/100m/config/rules');
+  await expect(page.getByTestId('rules-none')).toBeVisible();
+  const editor = page.getByTestId('rules-editor');
+  await editor.fill('Article 1');
+  await editor.selectText();
+  await page.getByTestId('rules-tool-title').click();
+  await editor.press('End');
+  await editor.pressSequentially('\nEach participant has ');
+  await page.getByTestId('rules-tool-bold').click();
+  await expect(editor).toHaveValue('## Article 1\nEach participant has **Bold**');
+  await editor.fill('## Article 1\nEach participant has **one** run.\n\n<script>alert(1)</script>');
+  const preview = page.getByTestId('rules-preview');
+  await expect(preview.getByRole('heading', { name: 'Article 1' })).toBeVisible();
+  await expect(preview.locator('strong')).toHaveText('one');
+  await expect(preview).toContainText('<script>alert(1)</script>');
+  await page.screenshot({ path: test.info().outputPath('rules-settings.png'), fullPage: true });
+  await page.getByTestId('rules-save').click();
+  await expect(page.getByTestId('rules-status')).toHaveText('Rules saved.');
+  expect(readFile('CFM26/100m/rules.md')).toContain('Each participant has **one** run.');
+
+  // Shown at once on the race page
+  await race.getByTestId('rules-button').click();
+  const dialog = race.getByTestId('rules-dialog');
+  await expect(dialog.getByRole('heading', { name: 'Article 1' })).toBeVisible();
+  await expect(dialog.locator('strong')).toHaveText('one');
+  await race.screenshot({ path: test.info().outputPath('rules-race.png') });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+
+  // A PDF in its place
+  await page.getByTestId('rules-kind-pdf').check({ force: true });
+  await expect(page.getByText('The rules are a text for now: choosing a PDF replaces it.')).toBeVisible();
+  await page.getByTestId('rules-pdf-input').setInputFiles({ name: 'rules.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+  await expect(page.getByTestId('rules-pdf-file')).toContainText('The rules are a PDF (1 KB).');
+  expect(readFile('CFM26/100m/rules.md')).toBe('');
+  await race.getByTestId('rules-button').click();
+  await expect(dialog.getByTestId('rules-pdf')).toHaveAttribute('src', /^\/api\/competitions\/CFM26\/100m\/rules\.pdf\?v=/);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  // Not a PDF: refused
+  await page.getByTestId('rules-pdf-input').setInputFiles({ name: 'rules.pdf', mimeType: 'application/pdf', buffer: Buffer.from('nope') });
+  await expect(page.getByText('The rules could not be saved: The rules must be a PDF file.')).toBeVisible();
+
+  // Removed: the button goes
+  page.once('dialog', (confirm) => confirm.accept());
+  await page.getByTestId('rules-remove').click();
+  await expect(page.getByTestId('rules-none')).toBeVisible();
+  await expect(race.getByTestId('rules-button')).toHaveCount(0);
+});
