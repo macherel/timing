@@ -94,8 +94,8 @@ describe('finalsPdf', () => {
         // Cleo (2nd) is a foreigner: ex aequo with Bea, the next one behind
         ranking: [
           { bib: '1', name: 'Ana', rank: 1 },
-          { bib: '3', name: 'Cleo', rank: 2, unranked: true },
           { bib: '2', name: 'Bea', rank: 2 },
+          { bib: '3', name: 'Cleo', rank: 2, unranked: true },
           { bib: '4', name: 'Dora', rank: 3 },
         ],
       },

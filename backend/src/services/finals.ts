@@ -102,16 +102,22 @@ export async function finalsOfEvent(dir: string, settings: EventSettings, rows?:
 /**
  * The ranking of finals with the places of the finalists who pass rankedFilter: those before them that do not pass it
  * are left out (e.g. a national ranking, with foreigners among the finalists). One who does not pass it shares the place
- * of the next one behind who does: ex aequo. Those not placed yet are before those placed.
+ * of the next one behind who does: ex aequo, listed after them. Those not placed yet are before those placed.
  */
 export function rankedPlaces(ranking: FinalsRanking[], isRanked: (bib: string) => boolean): FinalsRanking[] {
     const ranked = ranking.filter(({ bib }) => isRanked(bib));
     if (ranked.length === ranking.length) return ranking;
-    return ranking.map((entry) => {
+    const placed = ranking.map((entry) => {
         const unranked = isRanked(entry.bib) ? {} : { unranked: true };
         if (entry.rank === null) return { ...entry, ...unranked };
         const before = ranked.filter((other) => other.bib !== entry.bib && (other.rank === null || other.rank < entry.rank!)).length;
         return { ...entry, rank: before + 1, ...unranked };
+    });
+    // Those not placed yet first, as they were; then by place, the one who has it before those who share it (a sort
+    // keeps the order of the equal ones)
+    return placed.sort((a, b) => {
+        if (a.rank === null || b.rank === null) return (a.rank === null ? 0 : 1) - (b.rank === null ? 0 : 1);
+        return a.rank - b.rank || Number(a.unranked ?? false) - Number(b.unranked ?? false);
     });
 }
 

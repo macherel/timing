@@ -696,16 +696,16 @@ test('gives a place of their own in the ranking of the finals only to the finali
   await page.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('rankedFilter: {"column":"Nation","match":"equals","value":"FRA"}');
 
-  // Rider 2 shares the place of Rider 1, the next one behind
+  // Rider 2 shares the place of Rider 1, the next one behind, after them
   const { finals } = await (await request.get('/api/competitions/CFM26/Finals/finals')).json();
   expect(finals.ranking).toEqual([
-    { bib: '2', name: 'Rider 2', rank: 1, unranked: true },
     { bib: '1', name: 'Rider 1', rank: 1 },
+    { bib: '2', name: 'Rider 2', rank: 1, unranked: true },
     { bib: '3', name: 'Rider 3', rank: 2 },
     { bib: '4', name: 'Rider 4', rank: 3 },
   ]);
   await page.goto('/CFM26/Finals/results');
-  await expect(rows).toHaveText(placed([[1, 2], [1, 1], [2, 3], [3, 4]]));
+  await expect(rows).toHaveText(placed([[1, 1], [1, 2], [2, 3], [3, 4]]));
   await page.screenshot({ path: test.info().outputPath('ranked-results.png'), fullPage: true });
 
   // The PDF: the bracket, then the ranking

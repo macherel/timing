@@ -170,10 +170,11 @@ describe('places of a part of the finalists (rankedFilter)', () => {
 
     it('gives the others the place of the next one behind who has one', () => {
         const ranking = [entry('1', 1), entry('2', 2), entry('3', 3), entry('4', 4), entry('5', 5)];
+        // After the one whose place they share
         expect(rankedPlaces(ranking, isRanked)).toEqual([
             entry('1', 1),
-            { ...entry('2', 2), unranked: true },
             entry('3', 2),
+            { ...entry('2', 2), unranked: true },
             entry('4', 3),
             // Nobody behind: the place after the last one
             { ...entry('5', 4), unranked: true },
@@ -183,7 +184,7 @@ describe('places of a part of the finalists (rankedFilter)', () => {
     it('counts those not placed yet before those placed', () => {
         // The semifinalists still running, then the losers of the quarterfinals
         const ranking = [entry('1', null), entry('2', null), entry('3', null), entry('6', null), entry('5', 5), entry('4', 6), entry('7', 7)];
-        expect(rankedPlaces(ranking, isRanked).map(({ rank }) => rank)).toEqual([null, null, null, null, 4, 4, 5]);
+        expect(rankedPlaces(ranking, isRanked).map(({ bib, rank }) => [bib, rank])).toEqual([['1', null], ['2', null], ['3', null], ['6', null], ['4', 4], ['5', 4], ['7', 5]]);
     });
 
     it('keeps the ranking when all have a place of their own', () => {
