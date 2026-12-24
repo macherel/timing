@@ -10,6 +10,11 @@ export default defineConfig({
     __VUE_I18N_LEGACY_API__: false,
     __INTLIFY_PROD_DEVTOOLS__: false,
   },
+  build: {
+    // Only the files loaded on demand are larger than the default 500 kB: the formatted editor of the rules
+    // (Milkdown, ~710 kB) and the PDF of the finals (jsPDF, ~400 kB). The main file is about 230 kB
+    chunkSizeWarningLimit: 800,
+  },
   server: {
     // The templates of the columns come from the backend (src/templates.ts)
     fs: { allow: ['..'] },

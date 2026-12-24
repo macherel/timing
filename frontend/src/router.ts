@@ -1,17 +1,19 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router';
-import ConfigPage from './pages/ConfigPage.vue';
-import DiagnosticsPage from './pages/DiagnosticsPage.vue';
-import RacePage from './pages/RacePage.vue';
-import LivePage from './pages/LivePage.vue';
-import ResultsPage from './pages/ResultsPage.vue';
-import ChoicePage from './pages/ChoicePage.vue';
-import EventConfigPage from './pages/EventConfigPage.vue';
-import EventTypesPage from './pages/EventTypesPage.vue';
-import EventTypePage from './pages/EventTypePage.vue';
 import { installSelection } from './selection';
 import { adminLocked, checkLock } from './adminLock';
 import { locale, t } from './i18n';
 import { watch } from 'vue';
+
+// Each page is loaded when it is first opened: its own file, the main one only has what all the pages share
+const ConfigPage = () => import('./pages/ConfigPage.vue');
+const DiagnosticsPage = () => import('./pages/DiagnosticsPage.vue');
+const RacePage = () => import('./pages/RacePage.vue');
+const LivePage = () => import('./pages/LivePage.vue');
+const ResultsPage = () => import('./pages/ResultsPage.vue');
+const ChoicePage = () => import('./pages/ChoicePage.vue');
+const EventConfigPage = () => import('./pages/EventConfigPage.vue');
+const EventTypesPage = () => import('./pages/EventTypesPage.vue');
+const EventTypePage = () => import('./pages/EventTypePage.vue');
 
 declare module 'vue-router' {
   interface RouteMeta {

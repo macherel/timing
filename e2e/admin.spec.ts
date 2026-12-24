@@ -244,7 +244,9 @@ test('quits the app from the menu, asking again while a participant is on a line
       ? route.fulfill({ status: 409, json: { problems: ['A participant is ready or running on a line.'], code: 'runActive' } })
       : route.fulfill({ status: 202, json: { stopping: true } });
   });
-  await page.goto('/');
+  // A page that stays open (the home page opens the race page of the only event, which would close the menu)
+  await page.goto('/CFM26/100m/results');
+  await expect(page.getByRole('button', { name: 'Language: English' })).toBeVisible();
   const dialogs: string[] = [];
   page.on('dialog', (dialog) => {
     dialogs.push(dialog.message());
