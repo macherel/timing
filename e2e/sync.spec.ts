@@ -12,21 +12,22 @@ import { cross, chooseLine, readFile, resetWorkDir, SAMPLE } from './helpers';
  */
 const KEY = `e2e-${crypto.randomUUID()}`;
 const computers = [
-  { name: 'Start line', port: 3993, dir: path.join(os.tmpdir(), 'timing-e2e-sync-a') },
-  { name: 'Finish line', port: 3994, dir: path.join(os.tmpdir(), 'timing-e2e-sync-b') },
+  { name: 'Start line', port: 3980, dir: path.join(os.tmpdir(), 'timing-e2e-sync-a') },
+  { name: 'Finish line', port: 3982, dir: path.join(os.tmpdir(), 'timing-e2e-sync-b') },
 ];
 const [a, b] = computers;
 const url = (computer: (typeof computers)[number], urlPath: string) => `http://localhost:${computer.port}${urlPath}`;
 const processes: ChildProcess[] = [];
 
-test.describe.configure({ timeout: 60_000 });
+// Its tests share the two servers: in order, in the same worker
+test.describe.configure({ mode: 'default', timeout: 60_000 });
 
 test.beforeAll(async ({ request }) => {
   for (const computer of computers) {
     resetWorkDir({ 'config.yaml': `sync:\n  key: ${KEY}\n  name: ${computer.name}\ndevices: []\n` }, computer.dir);
     processes.push(
       spawn(process.execPath, ['backend/dist/server.js', '--work-dir', computer.dir, '--port', String(computer.port)], {
-        env: { ...process.env, TIMING_SIMULATE_GATES: '1' },
+        env: { ...process.env, TIMING_SIMULATE_GATES: '1', HTTPS_PORT: 'off' },
         stdio: 'ignore',
       }),
     );

@@ -2,7 +2,7 @@ import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { PORT, WORK_DIR } from './env';
-import { chooseLine, cross, participantInput, readFile, resetServer, resetWorkDir } from './helpers';
+import { chooseLine, cross, getReady, participantInput, readFile, resetServer, resetWorkDir } from './helpers';
 
 const START = '2026-11-05T10:00:00Z';
 /** The ranking that gives the finalists: bib 1 first, and so on. */
@@ -172,6 +172,9 @@ test('has three finalists meet each other', async ({ page, request }) => {
       await cross(request, 'finish');
       await expect(page.getByRole('timer')).toHaveCount(0);
     }
+    // The duel run, in the bracket of the race page: the next participant chosen in its duel left, not in this one
+    const duel = page.locator('[data-testid^="duel-round-robin-"]').filter({ hasText: `Rider ${winner}` }).filter({ hasText: `Rider ${loser}` }).first();
+    await expect(duel.locator('.result.mono:not(.clock)')).toHaveCount(2);
   }
   await expect(live.getByTestId('duel-round-robin-3').locator('.winner')).toHaveCount(1);
   await expect(live.getByTestId('finals-places')).toHaveCount(0);
@@ -756,7 +759,7 @@ test('disqualifies a finalist absent at their start from the bracket, without se
   // Rider 1 stays selected, and runs alone
   await expect(participantInput(page)).toHaveValue('1 · Rider 1');
   await expect(duel.getByTestId('bracket-absent')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Ready to start' }).click();
+  await getReady(page);
   await cross(request, 'start', undefined, 'Line 1');
   await expect(page.getByRole('timer')).toBeVisible();
   await cross(request, 'finish', undefined, 'Line 1');
