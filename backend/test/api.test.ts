@@ -47,6 +47,13 @@ async function call(method: string, path: string, body?: unknown): Promise<{ sta
 
 const cross = (gate: string, line?: string) => call('POST', '/simulate/crossing', { gate, line });
 
+describe('https', () => {
+    it('has no HTTPS server in the tests, so no authority to give', async () => {
+        expect(await call('GET', '/https')).toEqual({ status: 200, body: { port: null, problem: null, urls: [], caFingerprint: null } });
+        expect(await call('GET', '/https/ca.crt')).toEqual({ status: 404, body: { problems: ['This computer has no HTTPS.'] } });
+    });
+});
+
 describe('competitions and participants', () => {
     it('lists the competitions with the working directory', async () => {
         expect(await call('GET', '/competitions')).toEqual({

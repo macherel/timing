@@ -183,6 +183,7 @@ On Windows, `timing.exe` runs without a console window: it is a console program 
 
 ```yaml
 port: 3001           # Optional port of the app, read at startup (default 3001)
+httpsPort: 3002      # Optional HTTPS port, for the other computers (default: port + 1; false: no HTTPS), see "HTTPS"
 sync:                # Optional: sync with other computers, see "Syncing Several Computers"
   key: amber-otter-glide
 adminPassword: "1234" # Optional: hides the administration pages and the event settings until it is typed
@@ -263,6 +264,12 @@ devices:
 **Administration lock**: with `adminPassword`, the pages no longer show the links to the diagnostics and configuration pages, nor the event settings, until someone types the password with the discreet lock button at the right of the navigation bar. The same button locks them again. Each browser is unlocked on its own; changing the password or restarting the app locks them all again. It keeps the operators away from the settings, it is not a security barrier: the API stays open, and the password is stored as plain text in `config.yaml`.
 
 Only the devices used by an enabled line are opened. A file without `lines` is valid but times nothing. Files of earlier versions (devices with `enabled` and `triggers`, no `lines`) still load, their devices included, but their triggers are ignored: add the lines on the configuration page.
+
+### HTTPS
+
+The other computers of the network open the app over HTTPS: browsers allow some features only in a secure context, which over HTTP is only `localhost` (e.g. keeping the screen on during a run, see `frontend/src/composables/useWakeLock.ts`). Beside its HTTP port, the app listens over HTTPS on the HTTP port + 1 (3002 by default): `httpsPort` in `config.yaml` (the _Network_ tab of the configuration page), `--https-port <n>` or `HTTPS_PORT` choose another one, `false` (or `off`) none. The HTTP port stays for this computer and for the sync between computers.
+
+Its certificate is signed by an authority of this computer, made at the first start and kept with the settings of the user (the `https` folder beside `settings.json`, see _Working directory_): `ca.crt` and `ca.key`, valid 10 years, then `server.crt` and `server.key`, for `localhost`, the name of the computer (and `<name>.local`) and its IPv4 addresses, made again at startup when one of them changes or when it expires within a month (397 days at most), signed by the same authority. The _Network_ tab lists the HTTPS addresses to open on the other computers, and downloads the certificate of the authority (`GET /api/https/ca.crt`, with its SHA-256 fingerprint): installed once on each of them as a trusted root authority, their browser opens the app without a warning. Without it, the browser warns before opening the page.
 
 ### Linux permissions
 

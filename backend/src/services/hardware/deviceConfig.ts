@@ -59,6 +59,9 @@ export interface SyncSettings {
 export interface DevicesConfig {
     // Optional HTTP port of the app, read at startup (--port and the PORT environment variable take precedence)
     port?: number;
+    // Optional HTTPS port, for the other computers of the network (see certificates.ts): the HTTP port + 1 by default,
+    // false for none. Read at startup (--https-port and the HTTPS_PORT environment variable take precedence)
+    httpsPort?: number | false;
     // Optional: sync with the instances on the local network that have the same key
     sync?: SyncSettings;
     // Optional: hides the administration pages and the event settings until it is typed (see adminLock.ts)
@@ -150,6 +153,13 @@ export function stringifyDevicesConfig(config: DevicesConfig): string {
 
     if (config.port !== undefined) {
         lines.push('# Port of the app, used when the app starts (--port or PORT override it)', `port: ${config.port}`, '');
+    }
+    if (config.httpsPort !== undefined) {
+        lines.push(
+            '# HTTPS port of the app, for the other computers of the network (false: none; --https-port or HTTPS_PORT override it)',
+            `httpsPort: ${config.httpsPort}`,
+            '',
+        );
     }
 
     if (config.sync) {
@@ -277,17 +287,31 @@ export const isPort = (v: unknown): v is number => isInteger(v) && v >= 1 && v <
  * invalid (an invalid port is logged).
  */
 export function readConfiguredPort(): number | undefined {
-    let parsed: any;
-    try {
-        parsed = yaml.parse(fs.readFileSync(configPath(), 'utf8'));
-    } catch {
-        return undefined;
-    }
-    const port = parsed?.port;
+    const port = readConfiguredValue('port');
     if (port === undefined || port === null) return undefined;
     if (isPort(port)) return port;
     log.error(`config.yaml: port ${JSON.stringify(port)} is not a whole number from 1 to 65535, ignored.`);
     return undefined;
+}
+
+/**
+ * The HTTPS port set in config.yaml, read synchronously at startup: false for none. Undefined when the file, or its
+ * httpsPort, is missing or invalid (an invalid one is logged).
+ */
+export function readConfiguredHttpsPort(): number | false | undefined {
+    const port = readConfiguredValue('httpsPort');
+    if (port === undefined || port === null) return undefined;
+    if (port === false || isPort(port)) return port;
+    log.error(`config.yaml: httpsPort ${JSON.stringify(port)} is not a whole number from 1 to 65535, nor false, ignored.`);
+    return undefined;
+}
+
+function readConfiguredValue(key: string): unknown {
+    try {
+        return yaml.parse(fs.readFileSync(configPath(), 'utf8'))?.[key];
+    } catch {
+        return undefined;
+    }
 }
 
 /**
@@ -300,6 +324,12 @@ export function validateDevicesConfig(config: any): string[] {
 
     if (config.port !== undefined && !isPort(config.port)) {
         problems.push('port must be a whole number from 1 to 65535');
+    }
+    if (config.httpsPort !== undefined && config.httpsPort !== false && !isPort(config.httpsPort)) {
+        problems.push('httpsPort must be a whole number from 1 to 65535, or false for no HTTPS');
+    }
+    if (isPort(config.httpsPort) && config.httpsPort === (config.port ?? 3001)) {
+        problems.push('httpsPort must be another port than that of the app');
     }
     if (config.sync !== undefined) {
         const { key, name } = config.sync ?? {};

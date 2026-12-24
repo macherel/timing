@@ -499,6 +499,8 @@ export interface DeviceRule {
 export interface DevicesConfig {
   // Port of the app, used when it starts
   port?: number;
+  // HTTPS port, for the other computers of the network: the HTTP port + 1 by default, false for none
+  httpsPort?: number | false;
   // Sync with the computers on the local network that have the same key
   sync?: { key: string | number; name?: string };
   // Hides the administration pages and the event settings until it is typed
@@ -737,4 +739,12 @@ export interface StandingsResponse {
 /** GET /api/competitions/:competition/:event/results */
 export interface ResultsResponse {
   results: RunResult[];
+}
+
+/** GET /api/https: the HTTPS server, for the other computers of the network. */
+export interface HttpsStatus {
+  port: number | null;
+  problem: string | null;
+  urls: string[];
+  caFingerprint: string | null;
 }

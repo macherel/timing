@@ -44,12 +44,12 @@ function onClientMessage(ws: WebSocket, data: unknown): void {
 /**
  * Starts the WebSocket server on the existing HTTP server (same port).
  */
-export function setupWebSocketServer(httpServer: HTTPServer): WebSocketServer {
-    wss = new WebSocketServer({ server: httpServer });
-    // ws repeats the HTTP server's errors (e.g. port already used), which server.ts reports: without a listener they would crash
-    wss.on('error', () => {});
+export function setupWebSocketServer(): { attach: (httpServer: HTTPServer) => void } {
+    // One server for the connections of every HTTP server (HTTP and HTTPS), which give it their upgrades
+    wss = new WebSocketServer({ noServer: true });
+    const server = wss;
 
-    wss.on('connection', (ws: WebSocket) => {
+    server.on('connection', (ws: WebSocket) => {
         log.info('Frontend client connected');
         ws.on('message', (data) => onClientMessage(ws, data));
         ws.on('close', () => {
@@ -60,7 +60,10 @@ export function setupWebSocketServer(httpServer: HTTPServer): WebSocketServer {
     });
 
     log.info('WebSocket server ready');
-    return wss;
+    return {
+        attach: (httpServer) =>
+            httpServer.on('upgrade', (request, socket, head) => server.handleUpgrade(request, socket, head, (ws) => server.emit('connection', ws, request))),
+    };
 }
 
 /**

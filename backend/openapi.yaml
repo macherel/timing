@@ -81,6 +81,49 @@ paths:
                   uptime: { type: number, description: Seconds since the server started }
                   timestamp: { type: integer, description: 'Server time, milliseconds since the epoch' }
 
+  /https:
+    get:
+      tags: [Status]
+      summary: The HTTPS server, for the other computers of the network (configuration page)
+      description: >-
+        Beside the HTTP port, the app listens over HTTPS (by default on the HTTP port + 1; httpsPort in config.yaml,
+        false for none), with a certificate signed by an authority of this computer: installed on the other computers
+        (GET /https/ca.crt), it makes them open the app in a secure context, without a warning.
+      operationId: getHttps
+      responses:
+        '200':
+          description: Its state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [port, problem, urls, caFingerprint]
+                properties:
+                  port: { type: [integer, 'null'], description: 'Its port, null without HTTPS or when it cannot start' }
+                  problem: { type: [string, 'null'], description: Why it cannot start }
+                  urls:
+                    type: array
+                    items: { type: string }
+                    description: The addresses to open on the other computers, one for each IPv4 address of this computer, then its name
+                  caFingerprint: { type: [string, 'null'], description: SHA-256 fingerprint of the authority }
+
+  /https/ca.crt:
+    get:
+      tags: [Status]
+      summary: The certificate of the authority of this computer, to install on the others
+      operationId: getHttpsAuthority
+      responses:
+        '200':
+          description: The certificate, in PEM, as an attachment (timing-ca.crt)
+          content:
+            application/x-x509-ca-cert:
+              schema: { type: string }
+        '404':
+          description: This computer has no HTTPS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
   /hardware/status:
     get:
       tags: [Status]
@@ -3609,6 +3652,13 @@ components:
           minimum: 1
           maximum: 65535
           description: Port of the app, read at startup (--port and PORT take precedence)
+        httpsPort:
+          oneOf:
+            - { type: integer, minimum: 1, maximum: 65535 }
+            - { const: false }
+          description: >-
+            HTTPS port of the app, for the other computers of the network: the HTTP port + 1 by default, false for none.
+            Read at startup (--https-port and HTTPS_PORT take precedence)
         sync:
           type: object
           required: [key]

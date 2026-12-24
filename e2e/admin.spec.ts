@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import { expect, test } from '@playwright/test';
 import { chooseLine, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
-import { WORK_DIR } from './env';
+import { PORT, WORK_DIR } from './env';
 
 test.beforeEach(() => resetWorkDir());
 
@@ -89,6 +91,40 @@ test.describe('configuration page', () => {
 
     await expect(page.getByText(/^Saved\./)).toBeVisible();
     expect(readFile('config.yaml')).toMatch(/port: 8080[\s\S]*sync:\n {2}key: "amber-otter-glide"\n {2}name: "Finish line"/);
+  });
+
+  test('opens the app over HTTPS for the other computers, with the certificate of this computer to install on them', async ({ page, browser }) => {
+    writeFiles({ 'config.yaml': 'devices: []\n' });
+    await page.goto('/config/network');
+    const status = page.getByTestId('https-status');
+    // The server of the tests: HTTPS on its port + 1
+    const httpsPort = PORT + 1;
+    await expect(status.getByRole('link', { name: `https://${os.hostname().toLowerCase()}.local:${httpsPort}` })).toBeVisible();
+    await expect(page.getByTestId('https-insecure-here')).toHaveCount(0);
+    // Empty: the port of the app + 1, that of config.yaml (none here: 3001)
+    await expect(page.getByTestId('https-port')).toHaveAttribute('placeholder', '3002');
+    await page.screenshot({ path: test.info().outputPath('https.png'), fullPage: true });
+    // The certificate to install: that of an authority, with the fingerprint shown
+    const response = await page.request.get('/api/https/ca.crt');
+    expect(response.headers()['content-disposition']).toBe('attachment; filename="timing-ca.crt"');
+    const authority = new crypto.X509Certificate(await response.body());
+    expect(authority.ca).toBe(true);
+    await expect(page.getByTestId('https-fingerprint')).toHaveText(authority.fingerprint256);
+
+    // Over HTTPS: a secure context, with its WebSocket (here without the authority installed: the warning is skipped)
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: `https://localhost:${httpsPort}` });
+    const secure = await context.newPage();
+    await secure.goto('/CFM26/100m/race');
+    await chooseLine(secure);
+    expect(await secure.evaluate(() => window.isSecureContext)).toBe(true);
+    await expect(secure.getByTestId('current-line')).toBeVisible();
+    await context.close();
+
+    // Turned off: false in config.yaml, read at the next start
+    await page.getByTestId('https-enabled').uncheck();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText(/^Saved\./)).toBeVisible();
+    expect(readFile('config.yaml')).toContain('httpsPort: false');
   });
 
   test('shows an invalid config.yaml as text, to fix it by hand', async ({ page }) => {

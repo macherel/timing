@@ -44,6 +44,9 @@ export interface DeviceForm {
 export interface ConfigForm {
   // Empty for the default port
   port: string;
+  // HTTPS for the other computers of the network (see backend httpsService.ts), on this port: empty for the HTTP port + 1
+  useHttps: boolean;
+  httpsPort: string;
   useSync: boolean;
   syncKey: string;
   // Empty for the computer name
@@ -91,6 +94,8 @@ export function emptyDevice(name: string): DeviceForm {
 export function emptyForm(): ConfigForm {
   return {
     port: '',
+    useHttps: true,
+    httpsPort: '',
     useSync: false,
     syncKey: '',
     syncName: '',
@@ -127,6 +132,8 @@ export function toForm(config: DevicesConfig): ConfigForm {
   });
   return {
     port: text(config.port),
+    useHttps: config.httpsPort !== false,
+    httpsPort: typeof config.httpsPort === 'number' ? text(config.httpsPort) : '',
     useSync: config.sync !== undefined,
     syncKey: config.sync === undefined ? '' : String(config.sync.key),
     syncName: config.sync?.name ?? '',
@@ -152,6 +159,7 @@ export function toForm(config: DevicesConfig): ConfigForm {
 export function toConfig(form: ConfigForm): DevicesConfig {
   const config: DevicesConfig = {
     port: parseDecimal(form.port),
+    httpsPort: form.useHttps ? parseDecimal(form.httpsPort) : false,
     lines: form.lines.map((line) => toLine(line, form.devices)),
     devices: form.devices.map(toRule),
   };

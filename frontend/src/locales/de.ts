@@ -922,6 +922,27 @@ const de: Messages = {
     startOver: 'Mit leerem Formular beginnen',
     rewriteNote:
       'Beim Speichern wird config.yaml in einem Standardlayout neu geschrieben: Kommentare in der Datei gehen verloren.',
+    https: {
+      title: 'HTTPS, für die anderen Computer',
+      why: 'Die anderen Computer im Netzwerk öffnen die App unter einer HTTPS-Adresse: Browser halten den Bildschirm nur dort eingeschaltet (und erlauben einige andere Funktionen), oder auf diesem Computer (localhost).',
+      enable: 'HTTPS für die anderen Computer',
+      port: 'HTTPS-Port',
+      portHint: 'Beim Start verwendet: die App nach einer Änderung neu starten. Leer für {port} (der Port der App + 1).',
+      insecureHere: 'Diese Seite ist ohne HTTPS geöffnet: auf diesem Computer kann der Bildschirm während eines Laufs in den Ruhezustand gehen. Öffnen Sie die App unter einer der HTTPS-Adressen unten.',
+      error: 'Der Zustand von HTTPS kann nicht gelesen werden: {error}',
+      off: 'HTTPS ist aus: die anderen Computer öffnen die App unter ihrer HTTP-Adresse.',
+      open: 'Öffnen Sie die App auf den anderen Computern unter einer dieser Adressen (der des Netzwerks, das sie mit diesem Computer teilen):',
+      install: 'Damit sie sie ohne Warnung öffnen, installieren Sie das Zertifikat dieses Computers einmal auf jedem von ihnen:',
+      download: 'Zertifikat herunterladen (timing-ca.crt)',
+      fingerprint: 'Sein Fingerabdruck (SHA-256), um die installierte Datei zu prüfen:',
+      howTo: 'So wird es installiert',
+      steps: {
+        windows: 'die Datei öffnen, dann Zertifikat installieren…, Lokaler Computer, Alle Zertifikate in folgendem Speicher speichern, Durchsuchen…, Vertrauenswürdige Stammzertifizierungsstellen, dann Fertig stellen. Chrome und Edge verwenden es.',
+        chrome: 'Einstellungen, Datenschutz und Sicherheit, Sicherheit, Zertifikate verwalten, dann die Datei unter den Zertifizierungsstellen (vertrauenswürdige Zertifikate) importieren, vertrauenswürdig zur Identifizierung von Websites.',
+        firefox: 'Einstellungen, Datenschutz & Sicherheit, Zertifikate, Zertifikate anzeigen…, Zertifizierungsstellen, Importieren…, dann Dieser CA vertrauen, um Websites zu identifizieren ankreuzen.',
+        restart: 'Danach den Browser schließen und wieder öffnen. Ohne das Zertifikat warnt der Browser, bevor er die Seite öffnet.',
+      },
+    },
     port: {
       title: 'Port',
       label: 'Port der App',

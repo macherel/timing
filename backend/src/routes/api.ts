@@ -96,6 +96,7 @@ import { handleCrossing } from '../services/raceService.js';
 import { notifyLocalChange } from '../utils/localChanges.js';
 import { computerName } from '../utils/computerName.js';
 import { lockState, unlock } from '../services/adminLock.js';
+import { authorityCertificate, httpsStatus } from '../services/httpsService.js';
 import {
     addParticipant,
     loadEditableParticipants,
@@ -127,6 +128,23 @@ router.get('/status', (req: Request, res: Response) => {
         uptime: process.uptime(),
         timestamp: Date.now()
     });
+});
+
+// The HTTPS server, for the other computers of the network: its port, its addresses, the authority to install on them
+router.get('/https', (_req: Request, res: Response) => {
+    res.json(httpsStatus());
+});
+
+// The certificate of the authority of this computer, to install on the others (404 without HTTPS)
+router.get('/https/ca.crt', (_req: Request, res: Response) => {
+    const ca = authorityCertificate();
+    if (!ca) {
+        res.status(404).json({ problems: ['This computer has no HTTPS.'] });
+        return;
+    }
+    res.setHeader('Content-Type', 'application/x-x509-ca-cert');
+    res.setHeader('Content-Disposition', 'attachment; filename="timing-ca.crt"');
+    res.send(ca);
 });
 
 // Device diagnostics: which devices are listening or failing, and why.

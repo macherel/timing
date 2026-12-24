@@ -918,6 +918,27 @@ const fr: Messages = {
     startOver: 'Repartir d’un formulaire vide',
     rewriteNote:
       'L’enregistrement réécrit config.yaml dans une présentation standard : les commentaires du fichier ne sont pas conservés.',
+    https: {
+      title: 'HTTPS, pour les autres ordinateurs',
+      why: 'Les autres ordinateurs du réseau ouvrent l’application à une adresse HTTPS : les navigateurs ne gardent l’écran allumé (et n’autorisent certaines autres fonctions) que là, ou sur cet ordinateur (localhost).',
+      enable: 'HTTPS pour les autres ordinateurs',
+      port: 'Port HTTPS',
+      portHint: 'Utilisé au démarrage : redémarrez l’application après un changement. Vide pour {port} (le port de l’application + 1).',
+      insecureHere: 'Cette page est ouverte sans HTTPS : sur cet ordinateur, l’écran peut se mettre en veille pendant une course. Ouvrez l’application à l’une des adresses HTTPS ci-dessous.',
+      error: 'L’état du HTTPS ne peut pas être lu : {error}',
+      off: 'Le HTTPS est désactivé : les autres ordinateurs ouvrent l’application à son adresse HTTP.',
+      open: 'Sur les autres ordinateurs, ouvrez l’application à l’une de ces adresses (celle du réseau qu’ils partagent avec cet ordinateur) :',
+      install: 'Pour qu’ils l’ouvrent sans avertissement, installez une fois sur chacun le certificat de cet ordinateur :',
+      download: 'Télécharger le certificat (timing-ca.crt)',
+      fingerprint: 'Son empreinte (SHA-256), pour vérifier le fichier installé :',
+      howTo: 'Comment l’installer',
+      steps: {
+        windows: 'ouvrez le fichier, puis Installer le certificat…, Ordinateur local, Placer tous les certificats dans le magasin suivant, Parcourir…, Autorités de certification racines de confiance, puis Terminer. Chrome et Edge l’utilisent.',
+        chrome: 'Paramètres, Confidentialité et sécurité, Sécurité, Gérer les certificats, puis importez le fichier parmi les autorités (certificats de confiance), approuvé pour identifier les sites web.',
+        firefox: 'Paramètres, Vie privée et sécurité, Certificats, Afficher les certificats…, Autorités, Importer…, puis cochez Confirmer cette AC pour identifier des sites web.',
+        restart: 'Fermez ensuite le navigateur et rouvrez-le. Sans le certificat, le navigateur avertit avant d’ouvrir la page.',
+      },
+    },
     port: {
       title: 'Port',
       label: 'Port de l’application',

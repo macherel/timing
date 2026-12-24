@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     parseDevicesConfig,
+    readConfiguredHttpsPort,
     readConfiguredPort,
     stringifyDevicesConfig,
     validateDevicesConfig,
@@ -10,6 +11,7 @@ import { resetWorkDir, writeFiles } from './helpers.js';
 
 const FULL: DevicesConfig = {
     port: 8080,
+    httpsPort: 8443,
     sync: { key: 'amber-otter-glide', name: 'Finish line' },
     discoveryFilter: { usagePage: 1, usage: 2 },
     lines: [
@@ -126,5 +128,28 @@ describe('readConfiguredPort', () => {
         expect(readConfiguredPort()).toBeUndefined();
         writeFiles({ 'config.yaml': 'port: [\n' });
         expect(readConfiguredPort()).toBeUndefined();
+    });
+});
+
+describe('httpsPort', () => {
+    beforeEach(resetWorkDir);
+
+    it('is a port other than that of the app, or false for no HTTPS', () => {
+        expect(validateDevicesConfig({ httpsPort: 8443, devices: [] })).toEqual([]);
+        expect(validateDevicesConfig({ httpsPort: false, devices: [] })).toEqual([]);
+        expect(validateDevicesConfig({ httpsPort: 'yes', devices: [] })).toEqual(['httpsPort must be a whole number from 1 to 65535, or false for no HTTPS']);
+        expect(validateDevicesConfig({ httpsPort: 3001, devices: [] })).toEqual(['httpsPort must be another port than that of the app']);
+        expect(validateDevicesConfig({ port: 8080, httpsPort: 8080, devices: [] })).toEqual(['httpsPort must be another port than that of the app']);
+        expect(stringifyDevicesConfig({ httpsPort: false, devices: [] })).toContain('httpsPort: false');
+    });
+
+    it('is read from config.yaml at startup', () => {
+        expect(readConfiguredHttpsPort()).toBeUndefined();
+        writeFiles({ 'config.yaml': 'httpsPort: 8443\ndevices: []\n' });
+        expect(readConfiguredHttpsPort()).toBe(8443);
+        writeFiles({ 'config.yaml': 'httpsPort: false\ndevices: []\n' });
+        expect(readConfiguredHttpsPort()).toBe(false);
+        writeFiles({ 'config.yaml': 'httpsPort: 0\ndevices: []\n' });
+        expect(readConfiguredHttpsPort()).toBeUndefined();
     });
 });
