@@ -87,13 +87,14 @@ describe('EventSettingsForm with the types of event', () => {
     // A name first
     await wrapper.get('form').trigger('submit');
     await flushPromises();
-    expect(sent.some((request) => request.method === 'POST')).toBe(false);
+    // (the preview of the UDA export is a POST too, sent a moment after the settings are loaded)
+    const isCreation = (request: { method: string; url: string }) => request.method === 'POST' && request.url === '/api/event-types';
+    expect(sent.some(isCreation)).toBe(false);
 
     await wrapper.get('[data-testid="type-name"]').setValue(' Sprint ');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
-    const created = sent.find((request) => request.method === 'POST');
-    expect(created?.url).toBe('/api/event-types');
+    const created = sent.find(isCreation);
     expect(created?.body).toMatchObject({ name: 'Sprint', settings: { measure: 'time', attempts: 3 } });
     expect(wrapper.emitted('done')).toHaveLength(1);
   });
