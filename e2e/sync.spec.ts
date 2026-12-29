@@ -16,7 +16,7 @@ const computers = [
   { name: 'Finish line', port: 3982, dir: path.join(os.tmpdir(), 'timing-e2e-sync-b') },
 ];
 const [a, b] = computers;
-const url = (computer: (typeof computers)[number], urlPath: string) => `http://localhost:${computer.port}${urlPath}`;
+const url = (computer: (typeof computers)[number], urlPath: string) => `http://127.0.0.1:${computer.port}${urlPath}`;
 const processes: ChildProcess[] = [];
 
 // Its tests share the two servers: in order, in the same worker

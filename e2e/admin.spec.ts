@@ -112,7 +112,7 @@ test.describe('configuration page', () => {
     await expect(page.getByTestId('https-fingerprint')).toHaveText(authority.fingerprint256);
 
     // Over HTTPS: a secure context, with its WebSocket (here without the authority installed: the warning is skipped)
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: `https://localhost:${httpsPort}` });
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: `https://127.0.0.1:${httpsPort}` });
     const secure = await context.newPage();
     await secure.goto('/CFM26/100m/race');
     await chooseLine(secure);

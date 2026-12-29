@@ -432,7 +432,7 @@ test('unblocks the start of a finalist whose page gets its own answer after the 
     const response = await route.fetch();
     expect((await response.json()).waitingFor).toMatchObject({ bib: '2' });
     // Not with the request of Playwright: it waits for the route callback to end
-    const ready = await fetch(`http://localhost:${PORT}/api/lines/Line%202/ready`, {
+    const ready = await fetch(`http://127.0.0.1:${PORT}/api/lines/Line%202/ready`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ competition: 'CFM26', event: 'Finals', bib: '2' }),

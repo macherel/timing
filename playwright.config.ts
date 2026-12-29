@@ -22,7 +22,9 @@ export default defineConfig({
   reporter: process.env.CI ? 'line' : 'list',
   use: {
     // The server of the worker: the config is read again in each worker, where TEST_PARALLEL_INDEX is set
-    baseURL: `http://localhost:${PORT}`,
+    // By its address, here and in the tests: Playwright looks for an IPv6 address of localhost too, which takes 10 s on
+    // a computer whose /etc/hosts has none, for each new connection
+    baseURL: `http://127.0.0.1:${PORT}`,
     channel: process.env.E2E_CHANNEL ?? 'chrome',
     // Texts and dates as in the assertions, whatever the language of the machine
     locale: 'en-US',
@@ -34,7 +36,7 @@ export default defineConfig({
     const { port, workDir, settingsFile } = serverOf(index);
     return {
       command: `node backend/dist/server.js --work-dir "${workDir}" --port ${port}`,
-      url: `http://localhost:${port}/api/status`,
+      url: `http://127.0.0.1:${port}/api/status`,
       env: { TIMING_SIMULATE_GATES: '1', TIMING_SETTINGS_FILE: settingsFile },
       reuseExistingServer: false,
       stdout: 'ignore' as const,
