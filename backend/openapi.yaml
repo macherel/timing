@@ -636,6 +636,149 @@ paths:
         '404': { $ref: '#/components/responses/UnknownEventType' }
         '409': { $ref: '#/components/responses/TypeConflict' }
 
+  /event-types/{name}/rules:
+    parameters:
+      - $ref: '#/components/parameters/EventType'
+    get:
+      tags: [Event types]
+      summary: The rules of an event type
+      description: |
+        A text in Markdown or a PDF, null for none. An event that takes the settings of the type gets a copy of them. Kept
+        in the hidden folder .event-types of the working directory (not synced).
+      operationId: getEventTypeRules
+      responses:
+        '200':
+          description: The rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [kind, text]
+                        properties:
+                          kind: { const: markdown }
+                          text: { type: string }
+                      - type: object
+                        required: [kind, size, url]
+                        properties:
+                          kind: { const: pdf }
+                          size: { type: integer, description: In bytes }
+                          url: { type: string, description: 'The PDF, at a URL that changes with the file' }
+        '404': { $ref: '#/components/responses/UnknownEventType' }
+    delete:
+      tags: [Event types]
+      summary: Removes the rules of an event type
+      description: |
+        The events that took a copy of them keep it.
+      operationId: deleteEventTypeRules
+      responses:
+        '204':
+          description: No rules any more
+        '404': { $ref: '#/components/responses/UnknownEventType' }
+
+  /event-types/{name}/rules.pdf:
+    parameters:
+      - $ref: '#/components/parameters/EventType'
+    get:
+      tags: [Event types]
+      summary: The PDF of the rules of an event type
+      operationId: getEventTypeRulesPdf
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf: {}
+        '404':
+          description: Unknown event type, or rules that are not a PDF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /event-types/{name}/rules/markdown:
+    parameters:
+      - $ref: '#/components/parameters/EventType'
+    put:
+      tags: [Event types]
+      summary: Sets the rules of an event type to a text in Markdown
+      description: |
+        The text as the body (at most 20 MB), instead of a PDF. An empty text removes the rules.
+      operationId: setEventTypeRulesMarkdown
+      requestBody:
+        required: true
+        content:
+          text/markdown:
+            schema: { type: string }
+      responses:
+        '204':
+          description: The rules saved
+        '404': { $ref: '#/components/responses/UnknownEventType' }
+        '413':
+          description: The text is larger than 20 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /event-types/{name}/rules/pdf:
+    parameters:
+      - $ref: '#/components/parameters/EventType'
+    put:
+      tags: [Event types]
+      summary: Sets the rules of an event type to a PDF
+      description: |
+        The raw bytes of a PDF (at most 20 MB), instead of a text.
+      operationId: setEventTypeRulesPdf
+      requestBody:
+        required: true
+        content:
+          application/pdf: {}
+      responses:
+        '204':
+          description: The rules saved
+        '404': { $ref: '#/components/responses/UnknownEventType' }
+        '413':
+          description: The PDF is larger than 20 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '422':
+          description: Not a PDF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /event-types/{name}/rules/copy:
+    parameters:
+      - $ref: '#/components/parameters/EventType'
+    post:
+      tags: [Event types]
+      summary: Gives an event type the rules of an event
+      description: |
+        A copy, instead of the rules it has. Nothing changes when the source has no rules.
+      operationId: copyRulesFromEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [competition, event]
+              properties:
+                competition: { type: string }
+                event: { type: string }
+      responses:
+        '204':
+          description: Copied
+        '404':
+          description: Unknown competition, event or event type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
   /competitions/{competition}/{event}/uda-preview:
     parameters:
       - $ref: '#/components/parameters/Competition'
@@ -966,6 +1109,34 @@ paths:
               schema: { $ref: '#/components/schemas/Problems' }
         '422':
           description: Not a PDF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /competitions/{competition}/{event}/rules/copy:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+      - $ref: '#/components/parameters/Event'
+    post:
+      tags: [Competitions]
+      summary: Gives an event the rules of an event type
+      description: |
+        A copy, instead of the rules it has. Nothing changes when the source has no rules.
+      operationId: copyRulesFromEventType
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, description: Name of the event type }
+      responses:
+        '204':
+          description: Copied
+        '404':
+          description: Unknown competition, event or event type
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -2961,11 +3132,12 @@ components:
 
     EventTypeSettings:
       type: object
-      description: The settings of an event but its period and access, which belong to each competition, and its display name
-      required: [measure, format, finalists, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      description: The settings of an event but its period and access, which belong to each competition, its display name, and the participants of finals set aside
+      required: [measure, format, finalsSource, finalists, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         format: { $ref: '#/components/schemas/EventSettings/properties/format' }
+        finalsSource: { $ref: '#/components/schemas/EventSettings/properties/finalsSource' }
         finalists: { $ref: '#/components/schemas/EventSettings/properties/finalists' }
         smallFinal: { $ref: '#/components/schemas/EventSettings/properties/smallFinal' }
         waitForOpponent: { $ref: '#/components/schemas/EventSettings/properties/waitForOpponent' }

@@ -160,7 +160,7 @@ describe('event types', () => {
             name: 'Long jump',
             settings: {
                 measure: 'distance',
-                format: 'ranking',
+                format: 'ranking', finalsSource: null,
                 finalists: 8,
                 finalsFilter: null,
                 rankedFilter: null,
@@ -269,6 +269,72 @@ describe('event types', () => {
         });
         expect((await call('POST', '/competitions/CFM26/events', { name: 'Other', type: 3 })).status).toBe(400);
         expect((await call('GET', '/competitions')).body.competitions).toContainEqual({ name: 'CFM26', events: ['100m', 'Long jump'] });
+    });
+
+    it('gives a new event the finals settings of a type, with the event that gives the finalists', async () => {
+        const finals = { format: 'finals', finalsSource: '100m', finalists: 4, rankedFilter: { column: 'Nation', match: 'equals', value: 'FRA' }, finalsExcluded: ['7'] };
+        const { body } = await call('POST', '/event-types', { name: 'Final', settings: finals });
+        expect(body.type.settings).toMatchObject({ finalsSource: '100m', rankedFilter: finals.rankedFilter });
+        expect(body.type.settings).not.toHaveProperty('finalsExcluded');
+        await call('POST', '/competitions/CFM26/events', { name: 'Final 100m', type: 'Final' });
+        const settings = async (event: string) => (await call('GET', `/competitions/CFM26/${event}/settings`)).body.settings;
+        expect(await settings('Final%20100m')).toMatchObject({ ...finals, finalsExcluded: [] });
+        // Not itself
+        await call('POST', '/event-types', { name: 'Own', settings: { ...finals, finalsSource: 'Own' } });
+        await call('POST', '/competitions/CFM26/events', { name: 'Own', type: 'Own' });
+        expect((await settings('Own')).finalsSource).toBeNull();
+    });
+
+    describe('rules', () => {
+        const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
+        const put = (url: string, body: string | Buffer) => fetch(`${base}${url}`, { method: 'PUT', body, headers: { 'Content-Type': 'application/octet-stream' } });
+        const rules = async (url: string) => (await call('GET', `${url}/rules`)).body.rules;
+        const text = (value: string) => ({ kind: 'markdown', text: value });
+
+        it('keeps the rules of a type, which follow it when it is renamed and go with it', async () => {
+            await call('POST', '/event-types', { name: 'Saut/été ..', settings: jump });
+            const url = `/event-types/${encodeURIComponent('Saut/été ..')}`;
+            expect(await rules(url)).toBeNull();
+            expect((await put(`${url}/rules/markdown`, '# Jump')).status).toBe(204);
+            expect(await rules(url)).toEqual(text('# Jump'));
+            await call('PUT', url, { name: 'Jump', settings: jump });
+            expect(await rules('/event-types/JUMP')).toEqual(text('# Jump'));
+            expect((await call('GET', `${url}/rules`)).status).toBe(404);
+
+            expect((await put('/event-types/Jump/rules/pdf', PDF)).status).toBe(204);
+            expect(await rules('/event-types/Jump')).toMatchObject({ kind: 'pdf', size: PDF.length });
+            const pdf = await fetch(`${base}/event-types/Jump/rules.pdf`);
+            expect(Buffer.from(await pdf.arrayBuffer())).toEqual(PDF);
+            // Not taken for a competition
+            expect((await call('GET', '/competitions')).body.competitions.map((competition: any) => competition.name)).toEqual(['CFM26']);
+
+            await call('DELETE', '/event-types/Jump');
+            await call('POST', '/event-types', { name: 'Jump', settings: jump });
+            expect(await rules('/event-types/Jump')).toBeNull();
+        });
+
+        it('gives a copy of them to a new event, or to an event that asks, and back', async () => {
+            await call('POST', '/event-types', { name: 'Jump', settings: jump });
+            await put('/event-types/Jump/rules/markdown', '# Jump');
+            await call('POST', '/competitions/CFM26/events', { name: 'Long jump', type: 'jump' });
+            expect(await rules('/competitions/CFM26/Long%20jump')).toEqual(text('# Jump'));
+            // A copy
+            await put('/event-types/Jump/rules/markdown', '# Changed');
+            expect(await rules('/competitions/CFM26/Long%20jump')).toEqual(text('# Jump'));
+
+            const copy = (url: string, body: unknown) => fetch(`${base}${url}/rules/copy`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+            expect((await copy('/competitions/CFM26/100m', { type: 'Jump' })).status).toBe(204);
+            expect(await rules('/competitions/CFM26/100m')).toEqual(text('# Changed'));
+            await put('/competitions/CFM26/100m/rules/pdf', PDF);
+            expect((await copy('/event-types/Jump', { competition: 'CFM26', event: '100m' })).status).toBe(204);
+            expect(await rules('/event-types/Jump')).toMatchObject({ kind: 'pdf' });
+            // Without rules, nothing changes
+            await call('POST', '/event-types', { name: 'Race', settings: {} });
+            expect((await copy('/competitions/CFM26/100m', { type: 'Race' })).status).toBe(204);
+            expect(await rules('/competitions/CFM26/100m')).toMatchObject({ kind: 'pdf' });
+            expect((await copy('/competitions/CFM26/100m', { type: 'nope' })).status).toBe(404);
+            expect((await copy('/event-types/Jump', { competition: 'CFM26', event: 'nope' })).status).toBe(404);
+        });
     });
 });
 

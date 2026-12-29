@@ -2,7 +2,7 @@ import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { PORT, WORK_DIR } from './env';
-import { chooseLine, cross, getReady, participantInput, readFile, resetServer, resetWorkDir } from './helpers';
+import { chooseLine, cross, getReady, participantInput, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
 
 const START = '2026-11-05T10:00:00Z';
 /** The ranking that gives the finalists: bib 1 first, and so on. */
@@ -682,7 +682,11 @@ test('only takes the participants of the source whose category matches the filte
   await page.goto('/CFM26/Finals/config');
   const list = page.getByTestId('finalists').getByRole('listitem');
   await expect(list).toHaveCount(4);
-  await page.getByTestId('filter-column').selectOption('category');
+  // The columns of the file are listed, to choose one
+  const columns = page.getByTestId('filter-columns').getByRole('button');
+  await expect(columns).toHaveText(['bib', 'name', 'Age Group']);
+  await columns.filter({ hasText: 'Age Group' }).click();
+  await expect(page.getByTestId('filter-column')).toHaveValue('Age Group');
   await page.getByTestId('filter-match').selectOption('endsWith');
   await page.getByTestId('filter-value').fill('F');
   // 1, 3 and 5 only
@@ -691,9 +695,26 @@ test('only takes the participants of the source whose category matches the filte
   await expect(page.getByTestId('finals-settings')).toContainText('3 of the 6 ranked participants match.');
   await page.screenshot({ path: test.info().outputPath('filter.png'), fullPage: true });
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('finalsFilter: {"column":"category","match":"endsWith","value":"F"}');
+  await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('finalsFilter: {"column":"Age Group","match":"endsWith","value":"F"}');
   const { finals } = await (await request.get('/api/competitions/CFM26/Finals/finals')).json();
   expect(finals.finalists.map((finalist: { bib: string }) => finalist.bib)).toEqual(['1', '3', '5']);
+
+  // A filter already on the category, whatever the title of its column, is still shown, and applied
+  writeFiles({ 'CFM26/Finals/config.yaml': 'format: finals\nfinalsSource: 100m\nfinalists: 4\nfinalsFilter: { column: category, match: endsWith, value: M }\n' });
+  await page.goto('/CFM26/Finals/config');
+  await expect(page.getByTestId('filter-column')).toHaveValue('category');
+  await expect(list).toHaveCount(3);
+  await expect(list.nth(0)).toContainText('Rider 2');
+});
+
+test('lists the columns of the source for the filters before anyone is ranked in it', async ({ page, request }) => {
+  resetWorkDir({
+    'CFM26/100m/all.csv': 'ID;LastName;FirstName;Country\n1;One;Rider;FRA',
+    'CFM26/Finals/config.yaml': 'format: finals\nfinalsSource: 100m\n',
+  });
+  await resetServer(request);
+  await page.goto('/CFM26/Finals/config');
+  await expect(page.getByTestId('ranked-filter-columns').getByRole('button')).toHaveText(['ID', 'LastName', 'FirstName', 'Country']);
 });
 
 test('gives a place of their own in the ranking of the finals only to the finalists who match a filter', async ({ page, request }) => {
@@ -719,7 +740,7 @@ test('gives a place of their own in the ranking of the finals only to the finali
   await expect(rows).toHaveText(placed([[1, 2], [2, 1], [3, 3], [4, 4]]));
 
   await page.goto('/CFM26/Finals/config');
-  await page.getByTestId('ranked-filter-column').selectOption('Nation');
+  await page.getByTestId('ranked-filter-column').fill('Nation');
   await page.getByTestId('ranked-filter-match').selectOption('equals');
   await page.getByTestId('ranked-filter-value').fill('FRA');
   await expect(page.getByTestId('finals-settings')).toContainText('3 of the 4 finalists match.');

@@ -75,6 +75,15 @@ export async function saveRulesPdf(dir: string, content: Buffer): Promise<void> 
     await empty(dir, RULES_MARKDOWN_FILE);
 }
 
+/** Gives a folder a copy of the rules of another one, instead of its own. False, changing nothing, when that one has none. */
+export async function copyRules(from: string, to: string): Promise<boolean> {
+    const rules = await readRules(from);
+    if (!rules) return false;
+    if (rules.kind === 'markdown') await saveRulesMarkdown(to, rules.text);
+    else await saveRulesPdf(to, await fs.promises.readFile(path.join(from, RULES_PDF_FILE)));
+    return true;
+}
+
 /** Removes the rules of an event folder. */
 export async function deleteRules(dir: string): Promise<void> {
     await empty(dir, RULES_MARKDOWN_FILE);

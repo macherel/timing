@@ -29,8 +29,8 @@ const SETTINGS: EventSettings = {
 const { start: _start, end: _end, access: _access, ...JUMP_BASE } = SETTINGS;
 const JUMP: EventType = { name: 'Long jump', settings: { ...JUMP_BASE, measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100 } };
 
-/** Answers the API calls of the form; the requests sent are kept. */
-function stubApi(): { method: string; url: string; body: any }[] {
+/** Answers the API calls of the form; the requests sent are kept. `withRules`: the start of the URLs that have rules. */
+function stubApi(...withRules: string[]): { method: string; url: string; body: any }[] {
   const sent: { method: string; url: string; body: any }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -39,6 +39,8 @@ function stubApi(): { method: string; url: string; body: any }[] {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       sent.push({ method, url, body });
       const answer = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+      if (url.endsWith('/rules')) return answer({ rules: withRules.some((path) => url.startsWith(path)) ? { kind: 'markdown', text: 'x' } : null });
+      if (url.endsWith('/rules/copy')) return new Response(null, { status: 204 });
       if (url === '/api/event-types' && method === 'GET') return answer({ types: [JUMP], problems: [] });
       if (url.startsWith('/api/event-types')) return answer({ type: { name: body.name, settings: body.settings } }, method === 'POST' ? 201 : 200);
       if (url === '/api/competitions') return answer({ workDir: '/w', competitions: [{ name: 'CFM26', events: ['100m'] }] });
@@ -72,6 +74,31 @@ describe('EventSettingsForm with the types of event', () => {
     const saved = sent.find((request) => request.method === 'PUT');
     expect(saved?.url).toBe('/api/competitions/CFM26/100m/settings');
     expect(saved?.body.settings).toMatchObject({ measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100, start: '2026-11-05T07:00Z', access: 'open' });
+  });
+
+  it('copies the rules of the type once the event is saved, instead of its own only when confirmed', async () => {
+    const copied = async (accepted: boolean, ...withRules: string[]) => {
+      const sent = stubApi(...withRules);
+      const ask = vi.fn(() => accepted);
+      vi.stubGlobal('confirm', ask);
+      const wrapper = mountWithI18n(EventSettingsForm, { props: { competition: 'CFM26', event: '100m', section: 'basic' } });
+      await flushPromises();
+      await wrapper.get('[data-testid="settings-source"]').setValue('Long jump');
+      await flushPromises();
+      const isCopy = ({ url }: { url: string }) => url.endsWith('/rules/copy');
+      expect(sent.some(isCopy)).toBe(false);
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(wrapper.emitted('done')).toHaveLength(1);
+      return { copy: sent.find(isCopy), asked: ask.mock.calls.length };
+    };
+    const type = '/api/event-types/';
+    const event = '/api/competitions/';
+    expect(await copied(true, type)).toMatchObject({ copy: { url: '/api/competitions/CFM26/100m/rules/copy', body: { type: 'Long jump' } }, asked: 0 });
+    expect(await copied(false, type, event)).toEqual({ copy: undefined, asked: 1 });
+    expect((await copied(true, type, event)).copy).toBeDefined();
+    // The type has none: those of the event stay
+    expect(await copied(true, event)).toEqual({ copy: undefined, asked: 0 });
   });
 
   it('creates a type from the settings of an event, with a name and no lock section', async () => {

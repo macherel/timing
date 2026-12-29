@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, toRef, watch } from 'vue';
+import { computed, onMounted, ref, toRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePortraits } from '../../composables/usePortraits';
 import { useRaceSocket } from '../../composables/useRaceSocket';
@@ -15,7 +15,8 @@ import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsRe
  * on the live page, whether duels and their winners are announced on the whole screen, and whether the portraits are
  * shown in the bracket and on the lines. The finalists are shown as they would be with these settings; once the finals started, they are those
  * kept since their first run, who can only forfeit, until the finals are started over (at once, not with the form). For
- * a type of event (no competition): no event nor participants.
+ * a type of event (no competition): no participants, the event that gives them is written by its name, looked for in the
+ * competition of the events that take the type.
  * Each finalist can have a portrait, saved at once (not with the form), shown by the live page; without one, a generic one
  * is shown, in the style chosen, different for each bib and each competition.
  */
@@ -39,8 +40,11 @@ const announcements = defineModel<boolean>('announcements', { required: true });
 
 const { t } = useI18n();
 const events = ref<string[]>([]);
+const sourcesId = useId();
 const current = ref<Finals | null>(null);
 const ranking = ref<{ bib: string; name: string; category: string; columns: Record<string, string> }[]>([]);
+// The columns the filters suggest: those of the participant files of the source, ranked or not yet, none for a type
+const columns = ref<string[]>([]);
 const loaded = ref(false);
 const error = ref<string | null>(null);
 const restarting = ref(false);
@@ -60,7 +64,13 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 onMounted(async () => {
-  if (props.competition === null || props.event === null) return;
+  if (props.competition === null) {
+    // The names of the events of every competition, suggested
+    const known = await getJson<CompetitionsResponse>('/api/competitions').catch(() => null);
+    events.value = [...new Set(known?.competitions.flatMap((competition) => competition.events))].sort((a, b) => a.localeCompare(b));
+    return;
+  }
+  if (props.event === null) return;
   try {
     const [{ competitions }, { finals }] = await Promise.all([
       getJson<CompetitionsResponse>('/api/competitions'),
@@ -80,11 +90,13 @@ watch(
   async (event) => {
     const asked = ++request;
     ranking.value = [];
+    columns.value = [];
     loaded.value = false;
     if (props.competition === null || !event) return;
     try {
       const { lines } = await getJson<StandingsResponse>(`${pathOf(event)}/standings`);
       if (asked !== request) return;
+      columns.value = [...new Set(lines.flatMap((line) => Object.keys(line.columns)))];
       ranking.value = lines
         .filter(({ vars }) => typeof vars.rank === 'number')
         .sort((a, b) => Number(a.vars.rank) - Number(b.vars.rank) || Number(a.bib) - Number(b.bib))
@@ -103,18 +115,6 @@ watch(
 const activeFilter = computed<FinalsFilter | null>(() => (filter.value.column && filter.value.value.trim() ? filter.value : null));
 // The participants of the ranking of the source who pass it
 const eligible = computed(() => ranking.value.filter((participant) => passesFinalsFilter(activeFilter.value, participant)));
-// The columns a filter can look at: the category, then those of the participant files of the source
-const filterColumns = computed(() => {
-  const titles = new Set(ranking.value.flatMap(({ columns }) => Object.keys(columns)));
-  if (filter.value.column && filter.value.column !== 'category') titles.add(filter.value.column);
-  return [...titles].filter((title) => title !== 'category').sort((a, b) => a.localeCompare(b));
-});
-// The columns the filter of the places can look at, likewise
-const rankedColumns = computed(() => {
-  const titles = new Set(ranking.value.flatMap(({ columns }) => Object.keys(columns)));
-  if (rankedFilter.value.column && rankedFilter.value.column !== 'category') titles.add(rankedFilter.value.column);
-  return [...titles].filter((title) => title !== 'category').sort((a, b) => a.localeCompare(b));
-});
 const activeRankedFilter = computed<FinalsFilter | null>(() => (rankedFilter.value.column && rankedFilter.value.value.trim() ? rankedFilter.value : null));
 // Whether a finalist has a place of their own: from the ranking of the source, else (no longer in it) by their category
 function isRanked(bib: string): boolean {
@@ -193,17 +193,27 @@ async function restart(): Promise<void> {
         <option v-for="name in events" :key="name" :value="name">{{ name }}</option>
       </select>
     </label>
+    <template v-else>
+      <label class="field">
+        {{ $t('finals.settings.source') }}
+        <input v-model="source" type="text" class="source-name" :list="sourcesId" autocomplete="off" data-testid="finals-source-name" />
+        <datalist :id="sourcesId">
+          <option v-for="name in events" :key="name" :value="name" />
+        </datalist>
+      </label>
+      <p class="muted small">{{ $t('finals.settings.sourceNameHint') }}</p>
+    </template>
     <label class="field">
       {{ $t('finals.settings.count') }}
       <input v-model="finalists" type="number" min="2" max="64" step="1" required class="count" :disabled="started" data-testid="finalists-input" />
     </label>
     <p class="muted small">{{ $t('finals.settings.countHint') }}</p>
-    <ParticipantFilter v-model="filter" :legend="$t('finals.settings.filter')" :columns="filterColumns" :disabled="started" test-id="filter" />
+    <ParticipantFilter v-model="filter" :legend="$t('finals.settings.filter')" :columns="columns" :disabled="started" test-id="filter" />
     <p class="muted small">
       {{ $t('finals.settings.filterHint') }}
       <template v-if="activeFilter && loaded && !started"> {{ $t('finals.settings.filterCount', { count: eligible.length, total: ranking.length }) }}</template>
     </p>
-    <ParticipantFilter v-model="rankedFilter" :legend="$t('finals.settings.rankedFilter')" :columns="rankedColumns" test-id="ranked-filter" />
+    <ParticipantFilter v-model="rankedFilter" :legend="$t('finals.settings.rankedFilter')" :columns="columns" test-id="ranked-filter" />
     <p class="muted small">
       {{ $t('finals.settings.rankedFilterHint') }}
       <template v-if="activeRankedFilter && rows.length > 0">
@@ -291,6 +301,10 @@ async function restart(): Promise<void> {
 </template>
 
 <style scoped>
+.finals-settings .source-name {
+  width: 16em;
+  max-width: 100%;
+}
 .style-preview {
   display: flex;
   flex-wrap: nowrap;
@@ -311,7 +325,8 @@ async function restart(): Promise<void> {
   padding-left: 14px;
   border-left: 3px solid var(--border);
 }
-.count {
+.count,
+.source-name {
   font: inherit;
   width: 8em;
   padding: 5px 8px;

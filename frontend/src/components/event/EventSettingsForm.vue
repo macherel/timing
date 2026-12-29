@@ -16,6 +16,7 @@ import RankingColumnsEditor from './RankingColumnsEditor.vue';
 import { defaultRankingColumns, sameColumns, type RankingPage } from '../../race/rankingColumns';
 import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
 import { loadEventTypes } from '../../eventTypes';
+import { eventRulesUrl, typeRulesUrl } from '../../composables/useRules';
 import { DEFAULT_PORTRAIT_STYLE, portraitStyleOf, type PortraitStyle } from '../../race/genericPortrait';
 
 /**
@@ -147,8 +148,9 @@ const highlightSecondsInput = ref<string | number>(15);
 const highlightUntilNextInput = ref(false);
 const virtualRankingInput = ref(false);
 // The columns of the ranking of the live page and of the results page (the usual ones until changed)
-const liveColumnsInput = ref<UdaColumn[]>([]);
-const resultsColumnsInput = ref<UdaColumn[]>([]);
+// The usual ones for a new type of event, which loads no settings
+const liveColumnsInput = ref<UdaColumn[]>(defaultRankingColumns('live'));
+const resultsColumnsInput = ref<UdaColumn[]>(defaultRankingColumns('results'));
 const defaultColumnsOf = (page: RankingPage) => defaultRankingColumns(page);
 // Columns as saved: none when they are the usual ones
 const savedColumns = (page: RankingPage) => {
@@ -397,13 +399,14 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
   minDistanceInput.value = settings.minDistance == null ? '' : String(settings.minDistance);
   allowDistanceChangeInput.value = settings.allowDistanceChange ?? false;
+  // That of a type applied to an event: see applyFinalsSource
+  if (props.forType || 'access' in settings) finalsSourceInput.value = settings.finalsSource ?? '';
   if ('access' in settings) {
     startInput.value = toLocalInput(settings.start);
     endInput.value = toLocalInput(settings.end);
     accessInput.value = settings.access;
     // Missing from a server of an older version: none
     displayNameInput.value = settings.displayName ?? '';
-    finalsSourceInput.value = settings.finalsSource ?? '';
     finalsExcludedInput.value = settings.finalsExcluded ?? [];
   }
   bestInput.value = settings.best;
@@ -438,6 +441,43 @@ const types = ref<EventType[]>([]);
 const events = ref<{ competition: string; event: string }[]>([]);
 // The settings last taken from the menu, said until the form is saved
 const applied = ref<string | null>(null);
+// The rules of the type or event they were taken from, when it has some: copied once the form is saved
+const takenRules = ref<{ from: string; body: object } | null>(null);
+
+/** The event that gives the finalists, from a type: when the competition has it, else the one chosen stays, and it is said. */
+async function applyFinalsSource({ format, finalsSource }: EventTypeSettings): Promise<void> {
+  if (format !== 'finals' || !finalsSource || finalsSource === finalsSourceInput.value) return;
+  const response = await fetch('/api/competitions');
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { competitions }: CompetitionsResponse = await response.json();
+  const known = competitions.find(({ name }) => name === props.competition)?.events.includes(finalsSource);
+  if (known && finalsSource !== props.event) finalsSourceInput.value = finalsSource;
+  else applied.value += ` ${t('eventTypes.sourceMissing', { source: finalsSource })}`;
+}
+
+/** Whether an event or an event type has rules (not on a server of an older version). */
+async function hasRules(url: string): Promise<boolean> {
+  const response = await fetch(url);
+  return response.ok && !!(await response.json()).rules;
+}
+
+/** Remembers the rules to copy from the source just applied, and says it. */
+async function takeRules(url: string, from: string, body: object): Promise<void> {
+  takenRules.value = (await hasRules(url)) ? { from, body } : null;
+  if (takenRules.value) applied.value += ` ${t('eventTypes.withRules')}`;
+}
+
+/** Copies the rules taken with the settings, once these are saved. Those it has are only replaced once confirmed. */
+async function copyTakenRules(): Promise<void> {
+  if (!takenRules.value) return;
+  const { from, body } = takenRules.value;
+  const own = props.forType ? typeRulesUrl(nameInput.value.trim()) : eventRulesUrl(props.competition!, props.event!);
+  if (!(await hasRules(own)) || confirm(t('eventTypes.replaceRules', { from }))) {
+    const response = await fetch(`${own}/copy`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!response.ok) throw new Error((await response.json().catch(() => null))?.problems?.join(' ') ?? `HTTP ${response.status}`);
+  }
+  takenRules.value = null;
+}
 
 async function loadSources(): Promise<void> {
   try {
@@ -464,14 +504,17 @@ async function applySource(event: Event): Promise<void> {
     if (props.forType) {
       const source = events.value[Number(chosen)];
       const { settings } = await request(undefined, `/api/competitions/${encodeURIComponent(source.competition)}/${encodeURIComponent(source.event)}/settings`);
-      const { start: _start, end: _end, access: _access, finalsSource: _source, finalsExcluded: _excluded, ...kept } = settings as EventSettings;
+      const { start: _start, end: _end, access: _access, finalsExcluded: _excluded, ...kept } = settings as EventSettings;
       applySettings(kept);
       applied.value = t('eventTypes.copied', { competition: source.competition, event: source.event });
+      await takeRules(eventRulesUrl(source.competition, source.event), `${source.competition} · ${source.event}`, source);
     } else {
       const type = types.value.find((other) => other.name === chosen);
       if (!type) return;
       applySettings(type.settings);
       applied.value = t('eventTypes.applied', { type: type.name });
+      await applyFinalsSource(type.settings);
+      await takeRules(typeRulesUrl(type.name), type.name, { type: type.name });
     }
     error.value = null;
   } catch (e) {
@@ -563,7 +606,8 @@ async function save(): Promise<void> {
           bracketSeeds: bracketSeedsInput.value,
           portraitStyle: portraitStyleInput.value,
           announcements: announcementsInput.value,
-          ...(props.forType ? {} : { finalsSource: finalsSourceInput.value || null, finalsExcluded: finalsExcludedInput.value }),
+          finalsSource: finalsSourceInput.value.trim() || null,
+          ...(props.forType ? {} : { finalsExcluded: finalsExcludedInput.value }),
           attempts,
           attemptsPerDistance,
           minDistance,
@@ -596,6 +640,7 @@ async function save(): Promise<void> {
       }),
     });
     savedFields.value = fields();
+    await copyTakenRules();
     applied.value = null;
     emit('done');
   } catch (e) {

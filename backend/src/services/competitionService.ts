@@ -576,7 +576,9 @@ export async function createEvent(competition: string, name: string, type?: Part
     const last = type ? undefined : (await listUdaFormats()).find((format) => format.measure === DEFAULT_SETTINGS.measure);
     const dir = await createFolder(path.join(getWorkDir(), competition), event, 'event');
     const format = last ? Object.fromEntries(UDA_SETTINGS.map((key) => [key, last[key]])) : {};
-    await saveEventSettings(dir, { ...DEFAULT_SETTINGS, ...format, ...type, start: null, end: null, access: DEFAULT_SETTINGS.access });
+    // An event does not give the finalists of its own finals, e.g. one named as the source of its type
+    const own = type?.finalsSource === event ? { finalsSource: null } : {};
+    await saveEventSettings(dir, { ...DEFAULT_SETTINGS, ...format, ...type, ...own, start: null, end: null, access: DEFAULT_SETTINGS.access });
     log.info(`Event ${competition}/${event} created.`);
     return event;
 }

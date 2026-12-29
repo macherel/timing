@@ -675,7 +675,7 @@ export interface EventSettings {
 export type Measure = 'time' | 'distance';
 
 /** The settings of a type of event: those of an event but its period and access, which belong to each competition. */
-export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName' | 'finalsSource' | 'finalsExcluded'>;
+export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName' | 'finalsExcluded'>;
 
 /** GET /api/event-types: named settings to give an event (a copy). */
 export interface EventType {

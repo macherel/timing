@@ -1,21 +1,26 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRaceSocket } from '../../composables/useRaceSocket';
-import { useRules } from '../../composables/useRules';
+import { eventRulesUrl, typeRulesUrl, useRules, useRulesAt } from '../../composables/useRules';
 import RulesView from '../race/RulesView.vue';
 import MarkdownEditor from './MarkdownEditor.vue';
 
 /**
- * The rules of an event, which its race page shows: a text written in Markdown (see MarkdownEditor.vue), saved with
+ * The rules of an event, which its race page shows, or of an event type (`eventType`), copied to the events that take its
+ * settings: a text written in Markdown (see MarkdownEditor.vue), saved with
  * its button; or a PDF, saved as soon as it is chosen. Saving one kind replaces the other. Followed when they change on
  * another page or computer, unless the text is being changed here.
  */
-const props = defineProps<{ competition: string; event: string }>();
+const props = defineProps<{ competition?: string; event?: string; eventType?: string }>();
 
 const { t } = useI18n();
-const { rules, loaded, onRulesMessage } = useRules(toRef(props, 'competition'), toRef(props, 'event'));
-useRaceSocket({ onMessage: onRulesMessage });
+const base = computed(() => (props.eventType !== undefined ? typeRulesUrl(props.eventType) : eventRulesUrl(props.competition!, props.event!)));
+const { rules, loaded, loadRules, onRulesMessage } =
+  props.eventType !== undefined
+    ? { ...useRulesAt(base), onRulesMessage: null }
+    : useRules(computed(() => props.competition ?? null), computed(() => props.event ?? null));
+if (onRulesMessage) useRaceSocket({ onMessage: onRulesMessage });
 
 const kind = ref<'markdown' | 'pdf'>('markdown');
 const text = ref('');
@@ -25,7 +30,6 @@ const busy = ref(false);
 const error = ref<string | null>(null);
 const status = ref<string | null>(null);
 const pdfInput = ref<HTMLInputElement | null>(null);
-const base = computed(() => `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/rules`);
 
 // The rules as saved: their kind, and their text unless it is being changed
 watch(
@@ -48,6 +52,8 @@ async function send(init: RequestInit, path = ''): Promise<boolean> {
       const body = await response.json().catch(() => null);
       throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
     }
+    // No message says that those of a type changed
+    if (!onRulesMessage) await loadRules();
     return true;
   } catch (e) {
     error.value = t('rules.error', { error: e instanceof Error ? e.message : String(e) });
@@ -71,7 +77,7 @@ async function choosePdf(input: HTMLInputElement): Promise<void> {
 }
 
 async function remove(): Promise<void> {
-  if (!confirm(t('rules.removeConfirm'))) return;
+  if (!confirm(t(props.eventType === undefined ? 'rules.removeConfirm' : 'rules.removeConfirmType'))) return;
   if (await send({ method: 'DELETE' })) {
     text.value = '';
     status.value = t('rules.removed');
@@ -83,7 +89,7 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
 
 <template>
   <div class="rules-settings" data-testid="rules-settings">
-    <p class="muted small">{{ $t('rules.hint') }}</p>
+    <p class="muted small">{{ $t(eventType === undefined ? 'rules.hint' : 'rules.hintType') }}</p>
     <fieldset class="choice">
       <legend>{{ $t('rules.kind') }}</legend>
       <div class="segmented" role="radiogroup">
@@ -94,7 +100,7 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
       </div>
     </fieldset>
 
-    <p v-if="loaded && !rules" class="muted" data-testid="rules-none">{{ $t('rules.none') }}</p>
+    <p v-if="loaded && !rules" class="muted" data-testid="rules-none">{{ $t(eventType === undefined ? 'rules.none' : 'rules.noneType') }}</p>
 
     <template v-if="kind === 'markdown'">
       <p v-if="rules?.kind === 'pdf'" class="alert hint small">{{ $t('rules.replacesPdf') }}</p>

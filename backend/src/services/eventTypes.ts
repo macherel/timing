@@ -1,4 +1,6 @@
+import { createHash } from 'crypto';
 import fs from 'fs';
+import path from 'path';
 import yaml from 'yaml';
 import { errorMessage } from '../utils/logger.js';
 import { workDirPath } from '../utils/workDir.js';
@@ -7,8 +9,8 @@ import { normalizeEventSettings, parseEventSettings, validateEventSettings, type
 /**
  * The event types: named settings, ready to give an event (when it is created, or from its settings page,
  * as a copy: a type changed later does not change the events that took it). A type holds every setting of an
- * event but its period and access (start, end, access), which belong to each competition, its display name,
- * and for finals, the event that gives the finalists and the participants set aside.
+ * event but its period and access (start, end, access), which belong to each competition, its display name, and for
+ * finals, the participants set aside. The event that gives the finalists is the one of that name in the competition.
  *
  * They are kept in event-types.yaml at the root of the working directory (not synced, like config.yaml):
  *   types:
@@ -16,12 +18,16 @@ import { normalizeEventSettings, parseEventSettings, validateEventSettings, type
  *       measure: distance
  *       attempts: 12
  *       ...
+ *
+ * The rules of a type (see rules.ts), which an event gets a copy of with its settings, are in a folder of its own, in
+ * .event-types: hidden, so it is not taken for a competition.
  */
 
 export const TYPES_FILE = 'event-types.yaml';
+const TYPES_DIR = '.event-types';
 
 /** The settings of a type: those of an event but its period, access and display name. */
-export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName' | 'finalsSource' | 'finalsExcluded'>;
+export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName' | 'finalsExcluded'>;
 
 export interface EventType {
     name: string;
@@ -29,12 +35,12 @@ export interface EventType {
 }
 
 // Settings a type does not keep
-const COMPETITION_SETTINGS = ['start', 'end', 'access', 'locked', 'displayName', 'finalsSource', 'finalsExcluded'];
+const COMPETITION_SETTINGS = ['start', 'end', 'access', 'locked', 'displayName', 'finalsExcluded'];
 
 const MAX_NAME_LENGTH = 64;
 
 const typeSettings = (settings: EventSettings): EventTypeSettings => {
-    const { start: _start, end: _end, access: _access, displayName: _displayName, finalsSource: _finalsSource, finalsExcluded: _finalsExcluded, ...rest } = settings;
+    const { start: _start, end: _end, access: _access, displayName: _displayName, finalsExcluded: _finalsExcluded, ...rest } = settings;
     return rest;
 };
 
@@ -88,6 +94,22 @@ export async function loadEventTypes(): Promise<{ types: EventType[]; problems: 
 /** A type by its name (case ignored), or null. */
 export async function findEventType(name: string): Promise<EventType | null> {
     return (await loadEventTypes()).types.find((type) => same(type.name, name)) ?? null;
+}
+
+/** The folder of the rules of a type: its name in plain letters, to recognise it, and a hash of it, for it to be its own. */
+function typeDir(name: string): string {
+    const plain = name.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    const hash = createHash('sha256').update(name.toLowerCase()).digest('hex').slice(0, 10);
+    return workDirPath(path.join(TYPES_DIR, plain ? `${plain}-${hash}` : hash));
+}
+
+/** The folder of the rules of a type (case ignored), made when they are to be `written`; null when there is no such type. */
+export async function eventTypeRulesDir(name: string, written = false): Promise<string | null> {
+    const type = await findEventType(name);
+    if (!type) return null;
+    const dir = typeDir(type.name);
+    if (written) await fs.promises.mkdir(dir, { recursive: true });
+    return dir;
 }
 
 /** Why a name cannot be the name of a type, or null when it can. */
@@ -146,18 +168,25 @@ export function saveEventType(previous: string | null, name: unknown, settings: 
         if (index < 0) types.push(type);
         else types[index] = type;
         await writeTypes(types);
+        // Renamed: its rules follow it
+        const [from, to] = [typeDir(previous ?? trimmed), typeDir(trimmed)];
+        if (from !== to && fs.existsSync(from)) {
+            await fs.promises.rm(to, { recursive: true, force: true });
+            await fs.promises.rename(from, to);
+        }
         return type;
     });
 }
 
-/** Removes the type of a name (case ignored). Throws an EventTypeError when there is none. */
+/** Removes the type of a name (case ignored), with its rules. Throws an EventTypeError when there is none. */
 export function deleteEventType(name: string): Promise<void> {
     return enqueue(async () => {
         const { types, readable } = await loadEventTypes();
         if (!readable) throw new EventTypeError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
         const index = types.findIndex((type) => same(type.name, name));
         if (index < 0) throw new EventTypeError(404, 'Unknown event type.');
-        types.splice(index, 1);
+        const [{ name: removed }] = types.splice(index, 1);
         await writeTypes(types);
+        await fs.promises.rm(typeDir(removed), { recursive: true, force: true });
     });
 }

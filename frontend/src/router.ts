@@ -49,16 +49,16 @@ export const router = createRouter({
       meta: { page: 'eventConfig', section: 'race', selection: true, adminOnly: true },
     },
     { path: '/:competition/:event', redirect: (to) => ({ name: 'race', params: to.params }) },
-    // The types of event, and the settings of one (a new one: /event-types/new), in tabs: …, …/advanced, …/export
+    // The types of event, and the settings of one (a new one: /event-types/new), in tabs: …, …/advanced, …/export, …/rules
     { path: '/event-types', name: 'eventTypes', component: EventTypesPage, meta: { page: 'eventTypes', section: 'admin' } },
     {
-      path: '/event-types/new/:tab(advanced|export)?',
+      path: '/event-types/new/:tab(advanced|export|rules)?',
       name: 'newEventType',
       component: EventTypePage,
       meta: { page: 'eventType', section: 'admin', child: true },
     },
     {
-      path: '/event-types/edit/:type/:tab(advanced|export)?',
+      path: '/event-types/edit/:type/:tab(advanced|export|rules)?',
       name: 'eventType',
       component: EventTypePage,
       meta: { page: 'eventType', section: 'admin', child: true },

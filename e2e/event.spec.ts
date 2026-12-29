@@ -392,3 +392,51 @@ test('writes the rules of an event in Markdown or gives them as a PDF, shown fro
   await expect(page.getByTestId('rules-none')).toBeVisible();
   await expect(race.getByTestId('rules-button')).toHaveCount(0);
 });
+
+test('gives an event type rules, copied to the event that takes its settings', async ({ page }) => {
+  await page.request.post('/api/event-types', { data: { name: 'Sprint', settings: { attempts: 2 } } });
+  await page.goto('/event-types/new/rules');
+  await expect(page.getByTestId('rules-new-type')).toBeVisible();
+  await page.goto('/event-types/edit/Sprint');
+  await page.getByRole('tab', { name: 'Rules' }).click();
+  await expect(page.getByTestId('rules-none')).toHaveText('This event type has no rules yet.');
+  await page.getByTestId('rules-kind-pdf').check({ force: true });
+  await page.getByTestId('rules-pdf-input').setInputFiles({ name: 'rules.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+  await expect(page.getByTestId('rules-pdf-file')).toContainText('The rules are a PDF (1 KB).');
+  await page.screenshot({ path: test.info().outputPath('type-rules.png'), fullPage: true });
+
+  await page.goto('/CFM26/100m/config');
+  await page.getByTestId('settings-source').selectOption('Sprint');
+  await expect(page.getByTestId('settings-applied')).toContainText('Its rules will be copied too.');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).not.toHaveURL(/config/);
+  await expect.poll(() => readFile('CFM26/100m/rules.pdf')).toContain('%PDF-1.4');
+});
+
+test('keeps the finals settings in an event type: the event that gives the finalists, and a filter on any column', async ({ page }) => {
+  writeFiles({ 'CFM26/Finals/config.yaml': '' });
+  await page.goto('/event-types/new');
+  await page.getByTestId('type-name').fill('Final');
+  await page.getByText('Knockout finals', { exact: true }).click();
+  await page.getByTestId('finals-source-name').fill('100m');
+  await expect(page.getByTestId('ranked-filter-value')).toHaveCount(0);
+  await page.getByTestId('ranked-filter-column').fill('Nation');
+  await page.getByTestId('ranked-filter-value').fill('FRA');
+  await page.getByTestId('ranked-filter-match').selectOption('equals');
+  await page.screenshot({ path: test.info().outputPath('type-finals.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/event-types$/);
+  // As saved
+  await page.goto('/event-types/edit/Final');
+  await expect(page.getByTestId('finals-source-name')).toHaveValue('100m');
+  await expect(page.getByTestId('ranked-filter-column')).toHaveValue('Nation');
+
+  await page.goto('/CFM26/Finals/config');
+  await page.getByTestId('settings-source').selectOption('Final');
+  await expect(page.getByTestId('finals-source')).toHaveValue('100m');
+  // The same filter as in the type: the participants of 100m have no such column yet
+  await expect(page.getByTestId('ranked-filter-column')).toHaveValue('Nation');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('finalsSource: "100m"');
+  expect(readFile('CFM26/Finals/config.yaml')).toContain('rankedFilter: {"column":"Nation","match":"equals","value":"FRA"}');
+});

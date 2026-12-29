@@ -27,8 +27,8 @@ import {
     validateEventSettings,
 } from '../services/competitionService.js';
 import { deletePortrait, listPortraits, MAX_PORTRAIT_BYTES, PortraitError, portraitPath, savePortrait } from '../services/portraits.js';
-import { deleteRules, MAX_RULES_BYTES, readRules, rulesPdfPath, RulesError, saveRulesMarkdown, saveRulesPdf } from '../services/rules.js';
-import { deleteEventType, EventTypeError, findEventType, loadEventTypes, saveEventType } from '../services/eventTypes.js';
+import { copyRules, deleteRules, MAX_RULES_BYTES, readRules, rulesPdfPath, RulesError, saveRulesMarkdown, saveRulesPdf } from '../services/rules.js';
+import { deleteEventType, EventTypeError, eventTypeRulesDir, findEventType, loadEventTypes, saveEventType } from '../services/eventTypes.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
 import {
     backupFile,
@@ -200,6 +200,9 @@ router.post('/competitions/:competition/events', async (req: Request, res: Respo
     }
     try {
         const event = await createEvent(competition, req.body.name, type?.settings);
+        // A copy of the rules of the type too
+        const [rulesDir, dir] = type ? [await eventTypeRulesDir(type.name), await eventDir(competition, event)] : [null, null];
+        if (rulesDir && dir) await copyRules(rulesDir, dir);
         broadcastToUI({ type: 'COMPETITIONS_UPDATE' });
         notifyLocalChange(competition, event);
         res.status(201).json({ competition, event });
@@ -405,29 +408,55 @@ async function requestedEventDir(req: Request, res: Response): Promise<string | 
     return dir;
 }
 
-// The rules of an event, shown by the race pages: a text in Markdown, or a PDF (its URL changes with the file)
-router.get('/competitions/:competition/:event/rules', async (req: Request, res: Response) => {
-    const dir = await requestedEventDir(req, res);
-    if (!dir) return;
-    const { competition, event } = req.params as Record<string, string>;
-    const rules = await readRules(dir);
-    const pdfUrl = (mtimeMs: number) => `/api/competitions/${encodeURIComponent(competition)}/${encodeURIComponent(event)}/rules.pdf?v=${mtimeMs}`;
-    res.json({
-        rules: !rules ? null : rules.kind === 'markdown' ? { kind: 'markdown', text: rules.text } : { kind: 'pdf', size: rules.size, url: pdfUrl(rules.mtimeMs) },
-    });
-});
+/** The folder of the rules of the event type of a request, or null after answering 404. */
+async function requestedTypeDir(req: Request, res: Response, written = false): Promise<string | null> {
+    const dir = await eventTypeRulesDir(String(req.params.name), written);
+    if (!dir) res.status(404).json({ problems: ['Unknown event type.'] });
+    return dir;
+}
 
-router.get('/competitions/:competition/:event/rules.pdf', async (req: Request, res: Response) => {
-    const dir = await requestedEventDir(req, res);
-    if (!dir) return;
+/** Answers the rules of a folder: a text in Markdown, or a PDF (`pdfUrl`, which changes with the file). */
+async function answerRules(res: Response, dir: string, pdfUrl: string): Promise<void> {
+    const rules = await readRules(dir);
+    res.json({
+        rules: !rules ? null : rules.kind === 'markdown' ? { kind: 'markdown', text: rules.text } : { kind: 'pdf', size: rules.size, url: `${pdfUrl}?v=${rules.mtimeMs}` },
+    });
+}
+
+/** Answers the PDF of the rules of a folder. */
+async function answerRulesPdf(res: Response, dir: string): Promise<void> {
     const file = await rulesPdfPath(dir);
     if (!file) {
-        res.status(404).json({ problems: ['The rules of this event are not a PDF.'] });
+        res.status(404).json({ problems: ['The rules are not a PDF.'] });
         return;
     }
     res.set('X-Content-Type-Options', 'nosniff');
     res.type('application/pdf');
-    res.sendFile(file);
+    // Those of the event types are in a hidden folder
+    res.sendFile(file, { dotfiles: 'allow' });
+}
+
+// The rules of an event, shown by the race pages
+router.get('/competitions/:competition/:event/rules', async (req: Request, res: Response) => {
+    const dir = await requestedEventDir(req, res);
+    const { competition, event } = req.params as Record<string, string>;
+    if (dir) await answerRules(res, dir, `/api/competitions/${encodeURIComponent(competition)}/${encodeURIComponent(event)}/rules.pdf`);
+});
+
+router.get('/competitions/:competition/:event/rules.pdf', async (req: Request, res: Response) => {
+    const dir = await requestedEventDir(req, res);
+    if (dir) await answerRulesPdf(res, dir);
+});
+
+// The rules of an event type, copied to the events that take its settings
+router.get('/event-types/:name/rules', async (req: Request, res: Response) => {
+    const dir = await requestedTypeDir(req, res);
+    if (dir) await answerRules(res, dir, `/api/event-types/${encodeURIComponent(String(req.params.name))}/rules.pdf`);
+});
+
+router.get('/event-types/:name/rules.pdf', async (req: Request, res: Response) => {
+    const dir = await requestedTypeDir(req, res);
+    if (dir) await answerRulesPdf(res, dir);
 });
 
 /** After the rules of an event changed here: the pages and the synced computers get them. */
@@ -437,12 +466,14 @@ function rulesChanged(req: Request): void {
     notifyLocalChange(competition, event);
 }
 
+/** Changes the rules of the event of a request, or of its event type (`:name`). */
 async function sendRules(req: Request, res: Response, save: (dir: string) => Promise<void>): Promise<void> {
-    const dir = await requestedEventDir(req, res);
+    const ofType = req.params.name !== undefined;
+    const dir = await (ofType ? requestedTypeDir(req, res, true) : requestedEventDir(req, res));
     if (!dir) return;
     try {
         await save(dir);
-        rulesChanged(req);
+        if (!ofType) rulesChanged(req);
         res.status(204).end();
     } catch (error) {
         if (!(error instanceof RulesError)) throw error;
@@ -450,16 +481,38 @@ async function sendRules(req: Request, res: Response, save: (dir: string) => Pro
     }
 }
 
-// The text as the body (text/markdown), not JSON, whose parser for every request is limited to 100 KB
-router.put('/competitions/:competition/:event/rules/markdown', express.text({ type: () => true, limit: MAX_RULES_BYTES }), (req: Request, res: Response) =>
-    sendRules(req, res, (dir) => saveRulesMarkdown(dir, typeof req.body === 'string' ? req.body : ''))
-);
+for (const path of ['/competitions/:competition/:event/rules', '/event-types/:name/rules']) {
+    // The text as the body (text/markdown), not JSON, whose parser for every request is limited to 100 KB
+    router.put(`${path}/markdown`, express.text({ type: () => true, limit: MAX_RULES_BYTES }), (req: Request, res: Response) =>
+        sendRules(req, res, (dir) => saveRulesMarkdown(dir, typeof req.body === 'string' ? req.body : ''))
+    );
 
-router.put('/competitions/:competition/:event/rules/pdf', express.raw({ type: () => true, limit: MAX_RULES_BYTES }), (req: Request, res: Response) =>
-    sendRules(req, res, (dir) => saveRulesPdf(dir, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)))
-);
+    router.put(`${path}/pdf`, express.raw({ type: () => true, limit: MAX_RULES_BYTES }), (req: Request, res: Response) =>
+        sendRules(req, res, (dir) => saveRulesPdf(dir, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)))
+    );
 
-router.delete('/competitions/:competition/:event/rules', (req: Request, res: Response) => sendRules(req, res, deleteRules));
+    router.delete(path, (req: Request, res: Response) => sendRules(req, res, deleteRules));
+}
+
+// Settings page of an event: it takes a copy of the rules of an event type
+router.post('/competitions/:competition/:event/rules/copy', async (req: Request, res: Response) => {
+    const from = await eventTypeRulesDir(String(req.body?.type ?? ''));
+    if (!from) {
+        res.status(404).json({ problems: ['Unknown event type.'] });
+        return;
+    }
+    await sendRules(req, res, async (dir) => void (await copyRules(from, dir)));
+});
+
+// Settings page of an event type: it takes a copy of the rules of an event
+router.post('/event-types/:name/rules/copy', async (req: Request, res: Response) => {
+    const from = await eventDir(String(req.body?.competition ?? ''), String(req.body?.event ?? ''));
+    if (!from) {
+        res.status(404).json({ problems: ['Unknown competition or event.'] });
+        return;
+    }
+    await sendRules(req, res, async (dir) => void (await copyRules(from, dir)));
+});
 
 router.get('/competitions/:competition/:event/portraits', async (req: Request, res: Response) => {
     const dir = await requestedEventDir(req, res);

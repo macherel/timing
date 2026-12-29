@@ -336,7 +336,7 @@ ID,LastName,FirstName,Country,Gender,Age Group
 ```
 
 - Columns are found by their name, ignoring case, accents, spaces, `-` and `_`: the bib is `ID`, `bib`, `dossard`, `number` or `numéro`; the name is `FirstName` (`prénom`) and `LastName` (`surname`), shown as "Ninon Vasseur" with the first letter of each word in uppercase and the others in lowercase (`VASSEUR` → `Vasseur`, `jean-luc` → `Jean-Luc`), or a single `name` (`nom`, `full name`) column; the category is `Age Group`, `category` or `catégorie`. Other columns are ignored.
-- The category is shown next to the name on the race and live pages. Without a category column, or when the cell is empty, it is the file name without extension (e.g. `femmes`).
+- The category is shown next to the name on the race and live pages. It comes from the `Age Group` (`category`, `catégorie`) column; without this column, or when the cell is empty, the participant has none.
 - Without a header row naming a bib and a name, the bib is in the first column and the name in the second:
 
   ```csv
@@ -518,7 +518,7 @@ announcements: true
 attempts: 1
 ```
 
-- **Filter**: _Filter of the participants_ (`finalsFilter`) keeps only the participants of the source whose category (the `Age Group`/`catégorie` column, `column: category`) or the cell of another column of their file contains, starts with, ends with or is a value, case sensitive; the finalists are then the first ones of the ranking among them, e.g. `finalsFilter: { column: category, match: endsWith, value: F }`. The settings say how many ranked participants match.
+- **Filter**: _Filter of the participants_ (`finalsFilter`) keeps only the participants of the source whose cell of a column of their file, written by its title, contains, starts with, ends with or is a value, case sensitive (`column: category` is their category, whatever the title of its column); the finalists are then the first ones of the ranking among them, e.g. `finalsFilter: { column: Age Group, match: endsWith, value: F }`. The settings say how many ranked participants match.
 - **Ranking of a part of the finalists**: _Finalists with a place in the ranking_ (`rankedFilter`, the same kind of filter) gives a place of their own to the finalists who match only, e.g. a national ranking (and podium) with foreigners among the finalists: `rankedFilter: { column: Nation, match: equals, value: FRA }`. The others share the place of the next one behind who matches (ex aequo): with A (FRA) first, B (BEL) second and C (FRA) third, A is 1st, C 2nd, then B 2nd too, listed after C. Their name is followed by a `*` on the race, live and results pages and in the bracket of the PDF. It applies to the rankings of the pages, the `{rank}` and `{categoryRank}` of the UDA export (those who do not match are left out of the places of their category too) and the PDF.
 - **Bracket**: the first finalist meets the last one, the second the one before the last, and so on; the first two can only meet in the final. When the number of finalists is not a power of two, the first ones are exempt from the first round (with 6 finalists, the first two).
 - **Three finalists**: a round robin, each meets the two others, the duels in any order. When a finalist has two to meet, the race page offers to choose the opponent, unless the start waits for them (`waitForOpponent`, for a time): the first one ready is then the opponent. By default the one who had their run in the duel, else the one on another line. Two finalists ready on two lines meet each other, whoever was chosen. The ranking is by duels won, then (e.g. one each) by duels finished with a valid result, then by the average of these results.
@@ -541,7 +541,7 @@ attempts: 1
 
 ### Event types (`event-types.yaml`)
 
-Settings ready to give an event, each with a name, in `event-types.yaml` at the root of the working directory (beside the device `config.yaml`, and like it not synced). A type holds the settings of an event `config.yaml` but `start`, `end` and `access`, which belong to each competition:
+Settings ready to give an event, each with a name, in `event-types.yaml` at the root of the working directory (beside the device `config.yaml`, and like it not synced). A type holds the settings of an event `config.yaml` but `start`, `end` and `access`, which belong to each competition, `displayName` and `finalsExcluded`:
 
 ```yaml
 types:
@@ -555,8 +555,10 @@ types:
 ```
 
 - A setting not written has its default value; a wrong one is ignored (its default is used), and a type without name or with the name of an earlier one (case ignored) is left out: the _Event types_ page lists these problems. A file that cannot be read as a list of types is never written over.
-- The _Event types_ page of the administration (`/event-types`) lists them, removes them, and edits one (`/event-types/edit/<type>`, or `/event-types/new`) in the tabs of the settings of an event but _Lock_ and _Data_. A new type can start from the settings of an event; the preview of its UDA export shows the results of an event chosen beside it. Saving there rewrites the file without its comments.
+- The _Event types_ page of the administration (`/event-types`) lists them, removes them, and edits one (`/event-types/edit/<type>`, or `/event-types/new`) in the _Basic settings_, _Advanced settings_, _UDA export_ and _Rules_ tabs, as those of an event. A new type can start from the settings of an event; the preview of its UDA export shows the results of an event chosen beside it. Saving there rewrites the file without its comments.
 - An event takes the settings of a type when it is created on the home page (the menu beside its name; its period and access are the default ones), or from the menu at the top of its basic settings, which fills the form (but the period and access) to save. It is a copy: a type changed or removed later does not change the events that took it.
+- For finals, a type has every setting but the participants set aside. `finalsSource` is the name of an event, looked for in the competition of the event that takes the type (e.g. a type _Final 100 m_ whose finalists come from `100m`): from the settings page of an event, it is taken when the competition has it, else the page says so and keeps the one chosen. The column of a filter is written by its title, as in an event, which also lists those of the participant files of its source, to choose one.
+- A type can have rules (see _Rules_), a text or a PDF, on its _Rules_ tab once it is saved. An event that takes its settings gets a copy of them, on saving when it is from its settings page, which asks first when the event has rules already; a type without rules leaves those of the event. In the same way, a type that starts from the settings of an event gets its rules. They are kept in the hidden `.event-types` folder of the working directory, not synced, a folder for each type.
 
 ### Timed runs and `<competition>-<event>-results.csv`
 
@@ -688,7 +690,7 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `GET /api/admin/lock?token=`: whether `config.yaml` has an `adminPassword` (`protected`), and whether the token unlocks the administration (`unlocked`).
 - `POST /api/admin/unlock` `{ password }`: the `token` for the right password, `401` otherwise.
 - `GET /api/competitions`: the working directory (`workDir`) and its `competitions`, each with its `events`.
-- `GET /api/competitions/:competition/:event/participants`: the event's `participants` (`bib`, `name`, `file`: the category, from the `Age Group` column or else the CSV file name without extension), sorted by bib, its `settings` (`attempts`, `null` when unlimited, `start`, `end`, `access`, `best`) and the `problems` of ignored settings and skipped rows. `404` for an unknown competition or event.
+- `GET /api/competitions/:competition/:event/participants`: the event's `participants` (`bib`, `name`, `category`: from the `Age Group` column, empty without it), sorted by bib, its `settings` (`attempts`, `null` when unlimited, `start`, `end`, `access`, `best`) and the `problems` of ignored settings and skipped rows. `404` for an unknown competition or event.
 - `GET /api/competitions/:competition/:event/settings`: the event's `settings` from its `config.yaml`, and the `problems` found in it.
 - `PUT /api/competitions/:competition/:event/settings` `{ settings: { attempts, start, end, access, best } }`: saves the event's `config.yaml` (`attempts`: a whole number from 1, or `null` for unlimited; `start`, `end`: ISO 8601 date-times, saved in UTC, or `null`; `access`: `auto`, `open` or `locked`; `best`: `shortest` or `longest`) and returns the `settings` read back with their `problems`. `422` for an invalid value.
 - `POST /api/competitions/:competition/events` `{ name, type? }`: creates an event, with the settings of the event type `type` when given (`422` for an unknown one).
