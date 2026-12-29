@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import NavMenu from './components/nav/NavMenu.vue';
 import EventSwitcher from './components/nav/EventSwitcher.vue';
+import FullscreenButton from './components/nav/FullscreenButton.vue';
 import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import LanguageSwitch from './components/nav/LanguageSwitch.vue';
@@ -130,6 +131,7 @@ useRaceSocket({
       <SponsorStrip v-if="topRight.length > 0" class="top-sponsors" :style="sizeOf('top-right')" v-bind="scrollOf('top-right')" :sponsors="topRight" direction="row" data-testid="sponsors-top-right" />
       <div class="tools hide-in-fullscreen">
         <PageSwitch v-if="switchesPage(route)" />
+        <FullscreenButton v-if="route.name === 'race' || route.name === 'live' || route.name === 'results'" />
         <LanguageSwitch />
         <LockButton />
       </div>

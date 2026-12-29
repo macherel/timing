@@ -13,6 +13,7 @@ import UnrankedMark from '../components/race/UnrankedMark.vue';
 import { unrankedBibs } from '../race/finals';
 import FinalsExport from '../components/race/FinalsExport.vue';
 import { useFinals } from '../composables/useFinals';
+import { useWakeLock } from '../composables/useWakeLock';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
 
 /**
@@ -46,6 +47,8 @@ const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const isHere = (item: { competition: string; event: string }) => item.competition === competitionName.value && item.event === event.value;
 
 const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
+// The screen stays on, and the computer awake, while the results page is shown
+useWakeLock(() => true);
 // The finalists without a place of their own, marked after their name
 const unranked = computed(() => unrankedBibs(finals.value));
 const ranking = computed(() => rankParticipants(results.value, { attempts: attempts.value, measure: measure.value, best: best.value }));

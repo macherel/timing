@@ -44,6 +44,8 @@ export default {
     sync: 'Sync',
     menu: 'Timing menu',
     pageSwitch: 'Race, results or live page',
+    fullscreen: 'Full screen',
+    fullscreenHint: 'Full screen (Escape to leave)',
     language: 'Language',
     languageCurrent: 'Language: {language}',
   },

@@ -40,6 +40,8 @@ const de: Messages = {
     sync: 'Synchronisierung',
     menu: 'Timing-Menü',
     pageSwitch: 'Rennen-, Ergebnis- oder Live-Seite',
+    fullscreen: 'Vollbild',
+    fullscreenHint: 'Vollbild (Escape zum Beenden)',
     language: 'Sprache',
     languageCurrent: 'Sprache: {language}',
   },

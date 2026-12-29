@@ -40,6 +40,8 @@ const fr: Messages = {
     sync: 'Synchronisation',
     menu: 'Menu de Timing',
     pageSwitch: 'Page course, résultats ou direct',
+    fullscreen: 'Plein écran',
+    fullscreenHint: 'Plein écran (Échap pour quitter)',
     language: 'Langue',
     languageCurrent: 'Langue : {language}',
   },

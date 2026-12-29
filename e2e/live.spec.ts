@@ -61,9 +61,8 @@ test('shows the display name of the event as its title, and only it in full scre
   await expect(title).toContainText('100 m Men – Final');
   await expect(caret).toBeVisible();
 
-  // In full screen (by the Fullscreen API, which needs a click): the title alone, without menu, buttons nor arrow
-  await page.evaluate(() => document.addEventListener('click', () => document.documentElement.requestFullscreen(), { once: true }));
-  await page.mouse.click(5, 300);
+  // In full screen, by the button of the title bar: the title alone, without menu, buttons nor arrow
+  await page.getByTestId('fullscreen-button').click();
   await expect(caret).toBeHidden();
   await expect(title).toHaveText('100 m Men – Final', { useInnerText: true });
   await expect(page.locator('.settings-link')).toBeHidden();
@@ -444,7 +443,7 @@ test('shows the manual line of each tab as soon as it is open, before any run on
   await expect(cards).toHaveCount(1);
 });
 
-test('keeps the screen on: on the live page, and on the race page while a participant is ready or running', async ({ page, request }) => {
+test('keeps the screen on: on the live and results pages, and on the race page while a participant is ready or running', async ({ page, request }) => {
   // The wake locks held by each page, as the browser would give them
   await page.context().addInitScript(() => {
     const held = { count: 0 };
@@ -482,4 +481,11 @@ test('keeps the screen on: on the live page, and on the race page while a partic
   await expect(race.getByRole('timer')).toHaveCount(0);
   await expect.poll(() => held(race)).toBe(0);
   expect(await held(live)).toBe(1);
+
+  // Let go when the page is left, and asked again by the results page (without loading the app again)
+  await live.locator('a[href$="/results"]').first().click();
+  await expect(live.locator('main.results')).toBeVisible();
+  await expect.poll(() => held(live)).toBe(1);
+  await live.goto('/CFM26/100m/results');
+  await expect.poll(() => held(live)).toBe(1);
 });
