@@ -3,7 +3,8 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BracketSeeds, Duel, DuelSide, EventSettings, Finals, FinalsRound, Measure } from '../../types';
 import { formatValue } from '../../format';
-import { clockKey, roundLabel } from '../../race/finals';
+import { clockKey, roundLabel, unrankedBibs } from '../../race/finals';
+import UnrankedMark from './UnrankedMark.vue';
 import { genericPortrait } from '../../race/genericPortrait';
 
 /**
@@ -69,6 +70,7 @@ const isCurrent = ({ round, index }: ShownRound) => (props.finals.roundRobin ? r
 const ranked = computed(() => props.finals.ranking.filter(({ rank }) => props.finals.roundRobin || rank !== null));
 
 const showValue = (value: number) => formatValue(value, props.measure, props.precision);
+const unranked = computed(() => unrankedBibs(props.finals));
 const NO_VALUE = '–';
 const resultText = (side: DuelSide) => side.results.map(({ value }) => (value !== null ? showValue(value) : props.spectators ? NO_VALUE : t('common.status.dq'))).join(' / ');
 /** Whether the duels of a round show the places of their finalists in the qualification. */
@@ -98,7 +100,7 @@ const nobody = (side: DuelSide) =>
                   <span v-if="showsSeeds(index)" class="seed" aria-hidden="true">{{ side.seed }}</span>
                   <img v-if="portraits" class="avatar" :class="{ generic: !portraits.has(side.bib) }" :src="portraits.get(side.bib) ?? (generic ?? genericPortrait)(side.bib)" alt="" />
                   <component :is="selectable ? 'button' : 'span'" :type="selectable ? 'button' : undefined" class="who" @click="selectable && $emit('select', side.bib, duel.id)">
-                    <span class="bib">{{ side.bib }}</span> {{ side.name }}
+                    <span class="bib">{{ side.bib }}</span> {{ side.name }} <UnrankedMark v-if="unranked.has(side.bib)" />
                   </component>
                   <button
                     v-if="absentable && side.canRun && !duel.decided"
@@ -161,7 +163,7 @@ const nobody = (side: DuelSide) =>
         <tbody>
           <tr v-for="entry in ranked" :key="entry.bib">
             <td class="rank">{{ entry.rank ?? '–' }}</td>
-            <td class="name"><span class="bib">{{ entry.bib }}</span> {{ entry.name }}</td>
+            <td class="name"><span class="bib">{{ entry.bib }}</span> {{ entry.name }} <UnrankedMark v-if="entry.unranked" /></td>
             <template v-if="finals.roundRobin">
               <td class="number">{{ entry.wins }}</td>
               <td class="number">{{ entry.valid }}</td>

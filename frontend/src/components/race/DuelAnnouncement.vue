@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { DuelSide } from '../../types';
+import UnrankedMark from './UnrankedMark.vue';
 import { VERSUS_MS, WINNER_MS, type Announcement } from '../../race/announcements';
 
 /**
@@ -16,6 +17,8 @@ const props = defineProps<{
   portraits?: Map<string, string>;
   // The generic portrait of a finalist without one
   generic: (bib: string) => string;
+  // The finalists without a place of their own in the ranking, marked
+  unranked: ReadonlySet<string>;
   // The result of a finalist in the duel, e.g. "10.58", or "" for none
   result: (side: DuelSide) => string;
 }>();
@@ -91,7 +94,7 @@ const confetti = computed(() =>
             <img :src="photo(side.bib!)" alt="" :class="{ generic: isGeneric(side.bib!) }" />
           </div>
           <div class="bib">{{ side.bib }}</div>
-          <div class="name">{{ side.name }}</div>
+          <div class="name">{{ side.name }} <UnrankedMark v-if="unranked.has(side.bib!)" /></div>
         </div>
         <div class="vs" aria-hidden="true"><span>VS</span></div>
       </div>
@@ -105,11 +108,11 @@ const confetti = computed(() =>
       <div v-if="portraits" class="photo">
         <img :src="photo(announcement.winner.bib!)" alt="" :class="{ generic: isGeneric(announcement.winner.bib!) }" />
       </div>
-      <div class="name"><span class="bib">{{ announcement.winner.bib }}</span> {{ announcement.winner.name }}</div>
+      <div class="name"><span class="bib">{{ announcement.winner.bib }}</span> {{ announcement.winner.name }} <UnrankedMark v-if="unranked.has(announcement.winner.bib!)" /></div>
       <p class="score">
         <strong v-if="result(announcement.winner)" class="mono">{{ result(announcement.winner) }}</strong>
         <span class="against">
-          {{ announcement.loser.bib }} {{ announcement.loser.name }}<template v-if="result(announcement.loser)"> · <span class="mono">{{ result(announcement.loser) }}</span></template>
+          {{ announcement.loser.bib }} {{ announcement.loser.name }} <UnrankedMark v-if="unranked.has(announcement.loser.bib!)" /><template v-if="result(announcement.loser)"> · <span class="mono">{{ result(announcement.loser) }}</span></template>
         </span>
       </p>
     </template>

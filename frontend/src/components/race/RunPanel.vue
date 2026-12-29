@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { EventSettings, Measure, Participant, RunResult, RunState, RunStatus } from '../../types';
+import UnrankedMark from './UnrankedMark.vue';
 import { waitedFor } from '../../race/finals';
 import { formatDuration, formatTime, formatValue, parseInstant } from '../../format';
 import { bestRule, countsAsAttempt, eliminatedAt, failedAt, isBetterTime, openDistance, sameRun, valueOf, withinAttempts } from '../../race/results';
@@ -28,6 +29,8 @@ const props = defineProps<{
   resultRows?: number;
   // How many the event settings ask for, when it differs from `resultRows`: the title offers to go back to it
   settingsResultRows?: number;
+  // In finals, whether the participant has no place of their own in the ranking: marked after their name
+  unranked?: boolean;
   busy: boolean;
   // Why runs and result changes are disabled (outside the event's period), or null
   closed: string | null;
@@ -265,7 +268,7 @@ const elapsed = computed(() => (props.run.status === 'running' ? now.value - par
     <div class="who">
       <span class="bib mono">{{ participant.bib }}</span>
       <div>
-        <div class="name">{{ participant.name }}</div>
+        <div class="name">{{ participant.name }} <UnrankedMark v-if="unranked" /></div>
         <div class="muted">
           <template v-if="participant.category">{{ participant.category }} · </template><span :class="{ 'no-attempt': noAttemptLeft && !isThisRun }">{{ attemptLabel }}</span>
         </div>

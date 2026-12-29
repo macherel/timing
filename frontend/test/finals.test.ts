@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awaitedOpponents, duelJustOver, duelSide, openDuels } from '../src/race/finals';
+import { awaitedOpponents, duelJustOver, duelSide, openDuels, podiumOf, podiumSteps } from '../src/race/finals';
 import { duelsJustWon, duelsOnLines } from '../src/race/announcements';
 import { genericPortrait, genericPortraitSvg, PORTRAIT_STYLES, portraitStyleOf } from '../src/race/genericPortrait';
 import type { Duel, DuelSide, Finals } from '../src/types';
@@ -40,6 +40,37 @@ describe('round robin', () => {
   it('sees any duel of a finalist get over', () => {
     expect(duelJustOver(robin([], [], ['2']), robin([], [], ['1', '2']), '1')).toBe(true);
     expect(duelJustOver(robin([], [], ['2']), robin([], [], ['1', '2']), '3')).toBe(false);
+  });
+});
+
+describe('podium', () => {
+  const over = () => robin(['2', '3'], ['1', '3'], ['1', '2']);
+  const place = (bib: string, rank: number | null, unranked?: boolean) => ({ bib, name: `P${bib}`, rank, unranked });
+
+  it('has the first three places once the finals are over, not before', () => {
+    const ranking = [place('3', 1), place('1', 2), place('2', 3)];
+    expect(podiumOf({ ...over(), ranking }).map(({ bib }) => bib)).toEqual(['3', '1', '2']);
+    expect(podiumOf({ ...robin(['2', '3']), ranking })).toEqual([]);
+  });
+
+  it('leaves out those without a place of their own', () => {
+    expect(podiumOf({ ...over(), ranking: [place('3', 1), place('1', 2), place('2', 2, true)] }).map(({ bib }) => bib)).toEqual(['3', '1']);
+  });
+});
+
+describe('podium steps', () => {
+  const place = (bib: string, rank: number, unranked?: boolean) => ({ bib, name: `P${bib}`, rank, unranked });
+  const steps = (...ranking: ReturnType<typeof place>[]) =>
+    podiumSteps({ ...robin(['2', '3'], ['1', '3'], ['1', '2']), ranking }).map(({ rank, holder, unranked }) => [rank, holder?.bib ?? null, unranked.map(({ bib }) => bib)]);
+
+  it('puts those without a place of their own at the place they share, on no step past the third', () => {
+    expect(steps(place('1', 1), place('9', 1, true), place('2', 2), place('3', 3), place('4', 4), place('8', 4, true))).toEqual([[1, '1', ['9']], [2, '2', []], [3, '3', []]]);
+  });
+
+  it('keeps a step for them when nobody has its place, and two thirds apart', () => {
+    expect(steps(place('1', 1), place('2', 2), place('9', 3, true))).toEqual([[1, '1', []], [2, '2', []], [3, null, ['9']]]);
+    expect(steps(place('1', 1), place('2', 2), place('3', 3), place('4', 3), place('9', 3, true))).toEqual([[1, '1', []], [2, '2', []], [3, '3', ['9']], [3, '4', []]]);
+    expect(steps(place('9', 1, true))).toEqual([]);
   });
 });
 

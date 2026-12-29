@@ -9,6 +9,8 @@ import { rankAt, rankParticipants, type RankingEntry } from '../race/ranking';
 import { bestRule, countsAsAttempt, valueOf, withinAttempts } from '../race/results';
 import { searchParticipants } from '../race/participantSearch';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
+import UnrankedMark from '../components/race/UnrankedMark.vue';
+import { unrankedBibs } from '../race/finals';
 import FinalsExport from '../components/race/FinalsExport.vue';
 import { useFinals } from '../composables/useFinals';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
@@ -44,6 +46,8 @@ const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const isHere = (item: { competition: string; event: string }) => item.competition === competitionName.value && item.event === event.value;
 
 const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
+// The finalists without a place of their own, marked after their name
+const unranked = computed(() => unrankedBibs(finals.value));
 const ranking = computed(() => rankParticipants(results.value, { attempts: attempts.value, measure: measure.value, best: best.value }));
 const categoryOf = computed(() => new Map(participants.value.map((p) => [p.bib, p.category])));
 // The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
@@ -255,7 +259,7 @@ watch([competitionName, event, eventExists], () => {
               <button type="button" @click="goTo(match.bib)">
                 <span class="match-rank">{{ match.rank ?? '–' }}</span>
                 <span class="mono bib">{{ match.bib }}</span>
-                {{ match.name }}
+                {{ match.name }} <UnrankedMark v-if="unranked.has(match.bib)" />
               </button>
             </li>
           </ul>
@@ -281,6 +285,7 @@ watch([competitionName, event, eventExists], () => {
                 {{ rowCell(column, row) }}
               </button>
               <template v-else>{{ rowCell(column, row) }}</template>
+              {{ ' ' }}<UnrankedMark v-if="column.kind === 'name' && unranked.has(row.bib)" />
             </td>
           </tr>
         </tbody>
@@ -291,7 +296,7 @@ watch([competitionName, event, eventExists], () => {
     <dialog ref="dialog" class="details" :aria-label="shown ? `${shown.bib} ${shown.name}` : undefined" @click="onDialogClick" @close="shownBib = null">
       <div v-if="shown" class="content">
         <header>
-          <h3><span class="mono bib">{{ shown.bib }}</span> {{ shown.name }}</h3>
+          <h3><span class="mono bib">{{ shown.bib }}</span> {{ shown.name }} <UnrankedMark v-if="unranked.has(shown.bib)" /></h3>
           <button type="button" class="close" :aria-label="$t('results.close')" :title="$t('results.close')" @click="closeDetails">✕</button>
         </header>
         <dl>

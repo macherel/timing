@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import type { Participant } from '../../types';
+import UnrankedMark from './UnrankedMark.vue';
 import { searchParticipants } from '../../race/participantSearch';
 
 // Most suggestions shown for a search: enough to pick from, short enough to scan. An empty input lists everyone.
@@ -15,6 +16,8 @@ const props = defineProps<{
   taken?: Map<string, string>;
   // The participants expected here, highlighted, with why: in finals, the opponents of those on the other lines
   awaited?: Map<string, string>;
+  // In finals, the finalists without a place of their own in the ranking, marked after their name
+  unranked?: ReadonlySet<string>;
   disabled?: boolean;
 }>();
 const selected = defineModel<Participant | null>({ required: true });
@@ -136,7 +139,7 @@ defineExpose({ focus: () => input.value?.focus() });
         @mousemove="activeIndex = index"
       >
         <span class="bib mono">{{ participant.bib }}</span>
-        <span class="name">{{ participant.name }}</span>
+        <span class="name">{{ participant.name }} <UnrankedMark v-if="unranked?.has(participant.bib)" /></span>
         <span v-if="participant.category" class="category muted">{{ participant.category }}</span>
         <span v-if="taken?.has(participant.bib)" class="badge taken" data-testid="taken">{{ taken.get(participant.bib) }}</span>
         <span v-if="awaited?.has(participant.bib)" class="badge awaited" data-testid="awaited">{{ awaited.get(participant.bib) }}</span>

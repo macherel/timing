@@ -1,4 +1,4 @@
-import type { Duel, DuelSide, Finals, FinalsRound, WaitingFor } from '../types';
+import type { Duel, DuelSide, Finals, FinalsRanking, FinalsRound, WaitingFor } from '../types';
 
 export type Translate = (key: string, named: Record<string, unknown>) => string;
 
@@ -63,6 +63,41 @@ export function awaitedOpponents(finals: Finals, taken: Iterable<string>): Map<s
   }
   return awaited;
 }
+
+/**
+ * The first three places of finals that are over (two are third without a small final), the best first; nobody before.
+ * Without the finalists who have no place of their own (see rankedFilter).
+ */
+export function podiumOf(finals: Finals): FinalsRanking[] {
+  if (finals.problem || finals.current !== null) return [];
+  return finals.ranking.filter(({ rank, unranked }) => rank !== null && rank <= 3 && !unranked).slice(0, 4);
+}
+
+/** A step of the podium: who has the place, and the finalists without a place of their own who share it. */
+export interface PodiumStep {
+  rank: number;
+  // null: only finalists without a place of their own are at this place
+  holder: FinalsRanking | null;
+  unranked: FinalsRanking[];
+}
+
+/** The steps of the podium of the live page, the best first (none when nobody has a place of their own, see podiumOf). */
+export function podiumSteps(finals: Finals): PodiumStep[] {
+  const holders = podiumOf(finals);
+  if (holders.length === 0) return [];
+  return [1, 2, 3].flatMap((rank): PodiumStep[] => {
+    const unranked = finals.ranking.filter((entry) => entry.unranked && entry.rank === rank);
+    const own = holders.filter((entry) => entry.rank === rank);
+    if (own.length === 0) return unranked.length > 0 ? [{ rank, holder: null, unranked }] : [];
+    return own.map((holder, index) => ({ rank, holder, unranked: index === 0 ? unranked : [] }));
+  });
+}
+
+/** The mark after their name, on the pages and in the PDF. */
+export const UNRANKED_MARK = '*';
+
+/** The finalists without a place of their own in the ranking (see rankedFilter), by bib: marked after their name. */
+export const unrankedBibs = (finals: Finals | null): ReadonlySet<string> => new Set(finals?.ranking.flatMap(({ bib, unranked }) => (unranked ? [bib] : [])));
 
 /** The key of the clock of a finalist running in a duel. */
 export const clockKey = (duel: string, bib: string) => `${duel}\n${bib}`;

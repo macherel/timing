@@ -22,6 +22,8 @@ import { useRaceSocket } from '../composables/useRaceSocket';
 import { formatDuration, formatValue, parseInstant } from '../format';
 import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf } from '../race/results';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
+import UnrankedMark from '../components/race/UnrankedMark.vue';
+import FinalsPodium from '../components/race/FinalsPodium.vue';
 import DuelAnnouncement from '../components/race/DuelAnnouncement.vue';
 import { usePortraits } from '../composables/usePortraits';
 import { DEFAULT_PORTRAIT_STYLE, genericPortrait, portraitStyleOf, type PortraitStyle } from '../race/genericPortrait';
@@ -29,7 +31,7 @@ import { duelsJustWon, duelsOnLines, type Announcement } from '../race/announcem
 import { takenParticipants } from '../race/takenParticipants';
 import { useFinals } from '../composables/useFinals';
 import { useWakeLock } from '../composables/useWakeLock';
-import { clockKey, duelLabel, duelSide, findDuel, openDuels, opponentValue, waitedFor } from '../race/finals';
+import { clockKey, duelLabel, duelSide, findDuel, openDuels, opponentValue, podiumOf, unrankedBibs, waitedFor } from '../race/finals';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
 
 /**
@@ -38,7 +40,8 @@ import { event, eventExists, competitionName, competitionsLoaded, loadCompetitio
  * in the columns of the settings, with a note that it is not official. In an event that measures a distance: the
  * distance waiting to be validated, the last distance, and the ranking by longest distance. In finals: the bracket
  * instead of the ranking, and on each card the opponent of the participant; on the whole screen, each duel once its two
- * finalists are on the lines, with their portraits, and its winner once it is decided.
+ * finalists are on the lines, with their portraits, and its winner once it is decided. Once the finals are over,
+ * the podium above the bracket, instead of the lines.
  */
 
 // Refresh rate of the running clocks, and otherwise of the "just finished" highlight
@@ -85,6 +88,8 @@ const error = ref<string | null>(null);
 
 // The duels of finals, null for an event won by its ranking
 const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
+// The finalists without a place of their own, marked after their name
+const unranked = computed(() => unrankedBibs(finals.value));
 // The screen stays on, and the computer awake, while the live page is shown
 useWakeLock(() => true);
 
@@ -383,15 +388,25 @@ watch([finals, duelBibs, liveLoaded], ([current]) => {
   }
 });
 watch(finals, (current, previous) => {
-  if (current && previous && watchedEvent === eventKey()) announce(duelsJustWon(previous, current));
+  if (!current || !previous || watchedEvent !== eventKey()) return;
+  announce(duelsJustWon(previous, current));
+  // Not again for a result changed once the finals are over
+  if (previous.current !== null || current.current !== null) podiumAnimated.value = current.current === null && announcementsOn.value;
 });
+// The podium, once the finals are over and their last winner announced. Animated as the announcements: when the finals get
+// over while the page is open, unless they are turned off
+const podiumAnimated = ref(false);
+const showPodium = computed(() => !!finals.value && podiumOf(finals.value).length > 0 && announcements.value.length === 0);
 watch([competitionName, event], () => {
   watchedEvent = null;
+  podiumAnimated.value = false;
   announcements.value = [];
 });
 // Those waiting are dropped when the setting is turned off
 watch(announcementsOn, (on) => {
-  if (!on) announcements.value = [];
+  if (on) return;
+  announcements.value = [];
+  podiumAnimated.value = false;
 });
 /** The result of a finalist in a duel, e.g. "10.58", "DQ" or "10.58 / 10.40" after a tie. */
 const announcedResult = (side: DuelSide) =>
@@ -561,7 +576,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 </script>
 
 <template>
-  <main class="page live" :class="{ 'finals-live': finals && !finals.problem, 'lane-portraits': finals && livePortraits }">
+  <main class="page live" :class="{ 'finals-live': finals && !finals.problem, 'lane-portraits': finals && livePortraits, 'with-podium': showPodium }">
     <DuelAnnouncement
       v-if="finals && announcementsOn && announcements.length > 0"
       :key="announcements[0].key"
@@ -569,6 +584,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
       :label="duelLabel(finals, announcements[0].duel.id, t)"
       :portraits="livePortraits ? portraits : undefined"
       :generic="genericOf"
+      :unranked="unranked"
       :result="announcedResult"
       @done="announcements.shift()"
     />
@@ -581,7 +597,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
     </div>
 
     <template v-else-if="eventExists">
-      <section class="track" :aria-label="$t('live.onTrack')">
+      <section v-if="!showPodium" class="track" :aria-label="$t('live.onTrack')">
         <p v-if="onTrack.length === 0" class="muted empty">{{ $t('live.nobody', { competition: competitionName, event }) }}</p>
         <article v-for="lane in onTrack" :key="lane.key" class="lane" :class="[cardState(lane).kind, { portrait: lanePortrait(lane) }]">
           <div class="lane-name">{{ lane.instance.name }} · {{ lane.line.line }}</div>
@@ -591,7 +607,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
               <div class="lane-content">
                 <template v-for="state in [cardState(lane)]" :key="state.kind">
                   <template v-if="state.kind === 'running'">
-                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }} <UnrankedMark v-if="unranked.has(state.bib)" /></div>
                     <template v-for="ms in [elapsed(lane.instance, state.startedAt)]" :key="state.startedAt">
                       <div class="clock mono" :class="finals ? duelTrend(state.bib, state.duel, ms) : virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
                       <div v-if="!finals" class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
@@ -599,7 +615,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
                     <div class="best">{{ bestText(state.bib, state.duel) }}</div>
                   </template>
                   <template v-else-if="state.kind === 'ready'">
-                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }} <UnrankedMark v-if="unranked.has(state.bib)" /></div>
                     <template v-if="state.distanceCm !== null">
                       <div class="clock mono pending">{{ showValue(state.distanceCm) }}</div>
                       <div class="status-text">{{ $t('live.toValidate') }}</div>
@@ -609,12 +625,12 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
                     <div class="best">{{ bestText(state.bib, state.duel) }}</div>
                   </template>
                   <template v-else-if="state.kind === 'selected'">
-                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }}</div>
+                    <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }} <UnrankedMark v-if="unranked.has(state.bib)" /></div>
                     <div class="status-text muted">{{ $t('live.nextUp') }}</div>
                     <div class="best">{{ bestText(state.bib) }}</div>
                   </template>
                   <template v-else-if="state.kind === 'finished'">
-                    <div class="who"><span class="bib">{{ state.result.bib }}</span> {{ state.result.name }}</div>
+                    <div class="who"><span class="bib">{{ state.result.bib }}</span> {{ state.result.name }} <UnrankedMark v-if="unranked.has(state.result.bib)" /></div>
                     <div v-if="state.result.status === 'ok' && valueOfResult(state.result) !== null" class="clock mono done">
                       {{ showValue(valueOfResult(state.result)!) }}
                     </div>
@@ -631,7 +647,8 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
       <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
         <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
-        <FinalsBracket v-else spectators without-places :seeds="bracketSeeds" :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
+        <FinalsPodium v-if="showPodium" :animated="podiumAnimated" :finals="finals" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
+        <FinalsBracket v-if="!finals.problem" spectators without-places :seeds="bracketSeeds" :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
       </section>
       <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">
         <h2>{{ $t('live.provisionalRanking') }}</h2>
@@ -714,8 +731,21 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
   min-height: calc(100dvh - 56px);
   padding-inline: clamp(16px, 2vw, 40px);
   padding-bottom: 16px;
-  /* The height left to the bracket: under the title bar, the margins of the page, the lines and the space above it */
-  --bracket-room: calc(100dvh - 56px - 32px - 24px - var(--lane-height) - 8px);
+  --podium-room: 0px;
+  /*
+   * The height left to the bracket: under the title bar, the margins of the page, the lines and the space above it, and
+   * the podium
+   */
+  --bracket-room: calc(100dvh - 56px - 32px - 24px - var(--lane-height) - 8px - var(--podium-room));
+}
+.live.finals-live.with-podium {
+  /* Instead of the lines */
+  --lane-height: 0px;
+  --podium-room: clamp(170px, 38vh, 480px);
+}
+.finals-live .podium {
+  flex: none;
+  margin-bottom: 24px;
 }
 .finals-live .finals {
   display: flex;

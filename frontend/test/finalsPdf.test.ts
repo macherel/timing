@@ -103,9 +103,10 @@ describe('finalsPdf', () => {
     const { doc, text } = await pdf('fr-unranked', finals, 'Finale Coupe de France');
     expect(doc.getNumberOfPages()).toBe(2);
     const times = (name: string) => text.split(`(${name}) Tj`).length - 1;
-    // In their duels, on the podium (not Cleo), then in the ranking of the second page
+    // In their duels (Cleo marked), on the podium (not Cleo), then in the ranking of the second page
     expect(times('Bea')).toBe(2 + 1 + 1);
-    expect(times('Cleo')).toBe(2 + 0 + 1);
+    expect(times('Cleo *')).toBe(2);
+    expect(times('Cleo')).toBe(0 + 0 + 1);
     expect(times('hors classement')).toBe(1);
   });
 

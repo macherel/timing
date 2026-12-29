@@ -2,7 +2,7 @@ import type { jsPDF } from 'jspdf';
 import type { Duel, DuelSide, EventSettings, Finals, FinalsRound } from '../types';
 import type { Locale } from '../i18n';
 import { formatValue } from '../format';
-import { roundLabel, type Translate } from './finals';
+import { podiumOf, roundLabel, UNRANKED_MARK, unrankedBibs, type Translate } from './finals';
 
 /**
  * The export of finals: their bracket on one landscape page, as a PDF. A column per round, a card per duel with its two
@@ -186,7 +186,7 @@ class Page {
   }
 
   /** The card of a duel, around `middle`: a row per finalist, their bib and name, then their result. */
-  duel(duel: Duel, x: number, middle: number, width: number, rowHeight: number): void {
+  duel(duel: Duel, x: number, middle: number, width: number, rowHeight: number, unranked: ReadonlySet<string>): void {
     const size = rowHeight * 0.5;
     const padding = rowHeight * 0.38;
     const bibWidth = rowHeight * 1.2;
@@ -211,10 +211,15 @@ class Page {
       if (side.bib !== null) {
         this.text(side.bib, x + padding, baseline, { size: size * 0.85, bold: true, color: bold ? this.accent : MUTED, maxWidth: bibWidth - padding * 0.4 });
       }
-      const name = side.bib !== null ? side.name : side.kind === 'empty' ? '–' : side.kind === 'none' ? this.options.t('finals.nobody', {}) : '';
+      const name = side.bib !== null ? this.marked(side.name, unranked.has(side.bib)) : side.kind === 'empty' ? '–' : side.kind === 'none' ? this.options.t('finals.nobody', {}) : '';
       const left = side.bib !== null ? padding + bibWidth : padding;
       if (name) this.text(name, x + left, baseline, { size, bold, color: side.kind === 'empty' || side.kind === 'none' ? MUTED : color, maxWidth: width - left - padding - resultWidth });
     });
+  }
+
+  /** A name, with the mark of a finalist without a place of their own. */
+  marked(name: string, unranked = false): string {
+    return unranked ? `${name} ${UNRANKED_MARK}` : name;
   }
 
   private result(side: DuelSide, duel: Duel): string {
@@ -263,23 +268,22 @@ function drawBracket(page: Page, finals: Finals): void {
         });
       }
     }
-    duels.forEach((duel, n) => page.duel(duel, x(column), middle(duels.length, n), width, rowHeight));
+    duels.forEach((duel, n) => page.duel(duel, x(column), middle(duels.length, n), width, rowHeight, unrankedBibs(finals)));
   });
   const last = x(knockout.length - 1);
   if (small) {
     // Level with the last duel of the first round
     const y = middle(firstDuels, firstDuels - 1);
     page.heading(label(small), last, aboveDuel(y), width);
-    page.duel(small.round.duels[0], last, y, width, rowHeight);
+    page.duel(small.round.duels[0], last, y, width, rowHeight, unrankedBibs(finals));
   }
-  if (finals.current === null) drawPodium(page, finals, last, width);
+  drawPodium(page, finals, last, width);
 }
 
-/** The first three places, at the top of the column of the final. */
+/** The first three places, at the top of the column of the final, once the finals are over. */
 function drawPodium(page: Page, finals: Finals, x: number, width: number): void {
   const { scale } = page;
-  // Two are third without a small final
-  const podium = finals.ranking.filter(({ rank, unranked }) => rank !== null && rank <= 3 && !unranked).slice(0, 4);
+  const podium = podiumOf(finals);
   if (podium.length === 0) return;
   page.heading(page.options.t('finals.ranking', {}), x, HEADING_Y * scale, width);
   podium.forEach(({ rank, name, bib }, index) => {
@@ -330,7 +334,7 @@ function drawRoundRobin(page: Page, finals: Finals): void {
   const { x, width } = columnsOf(page, finals.rounds.length);
   finals.rounds.forEach((round, index) => {
     page.heading(roundLabel(round, index, t), x(index), 128, width);
-    page.duel(round.duels[0], x(index), 138 + ROW_HEIGHT, width, ROW_HEIGHT);
+    page.duel(round.duels[0], x(index), 138 + ROW_HEIGHT, width, ROW_HEIGHT, unrankedBibs(finals));
   });
 
   const left = x(0);
@@ -350,7 +354,7 @@ function drawRoundRobin(page: Page, finals: Finals): void {
     const baseline = middle + 5;
     page.place(entry.rank, left + 17, middle, 10.5, entry.unranked);
     page.text(entry.bib, left + 42, baseline, { size: 12, bold: true, color: first ? page.accent : MUTED, maxWidth: 30 });
-    page.text(entry.name, left + 78, baseline, { ...style, maxWidth: numbers[0] - left - 190 });
+    page.text(page.marked(entry.name, entry.unranked), left + 78, baseline, { ...style, maxWidth: numbers[0] - left - 190 });
     const average = entry.average == null ? '—' : page.value(Math.round(entry.average));
     [String(entry.wins ?? 0), String(entry.valid ?? 0), average].forEach((cell, n) => page.text(cell, numbers[n], baseline, { ...style, maxWidth: 110, align: 'right' }));
     page.line(left, middle + 19, right, middle + 19);

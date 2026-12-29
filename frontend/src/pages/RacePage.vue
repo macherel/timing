@@ -25,7 +25,8 @@ import { takenParticipants, type TakenBy } from '../race/takenParticipants';
 import RunPanel from '../components/race/RunPanel.vue';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
 import { useFinals } from '../composables/useFinals';
-import { awaitedOpponents, currentDuels, duelJustOver, duelSide, openDuels, roundLabel } from '../race/finals';
+import { awaitedOpponents, currentDuels, duelJustOver, duelSide, openDuels, roundLabel, unrankedBibs } from '../race/finals';
+import UnrankedMark from '../components/race/UnrankedMark.vue';
 import { duelsOnLines, VERSUS_MS } from '../race/announcements';
 import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
@@ -238,6 +239,8 @@ watch(selected, () => (chosenDuel.value = null), { flush: 'sync' });
 // who have no run left in it are shown as done); the others can be opened from the last runs or the bracket, to change
 // their results
 const { finals, error: finalsError, loadFinals, onFinalsMessage } = useFinals();
+// The finalists without a place of their own, marked after their name
+const unranked = computed(() => unrankedBibs(finals.value));
 watch(finals, (current, previous) => {
   if (!current) return;
   participants.value = current.finalists.map(({ bib, name, category }) => ({ bib, name, category }));
@@ -832,6 +835,7 @@ onMounted(reload);
           :finished="finishedBibs"
           :taken="takenLabels"
           :awaited="awaited"
+          :unranked="unranked"
           :disabled="locked"
         />
       </div>
@@ -847,7 +851,7 @@ onMounted(reload);
       <legend>{{ $t('finals.opponent') }}</legend>
       <label v-for="{ duel, opponent } in selectedDuels" :key="duel.id" :class="{ checked: selectedDuel?.duel.id === duel.id }">
         <input type="radio" name="opponent" :checked="selectedDuel?.duel.id === duel.id" @change="chosenDuel = duel.id" />
-        {{ opponent.bib }} {{ opponent.name }}
+        {{ opponent.bib }} {{ opponent.name }} <UnrankedMark v-if="unranked.has(opponent.bib!)" />
       </label>
     </fieldset>
     <p v-if="eventExists && forcedOpen" class="alert hint">
@@ -892,6 +896,7 @@ onMounted(reload);
       :allow-distance-change="selectedDuel?.duel.tieBreak || (settings.allowDistanceChange ?? false)"
       v-if="selected"
       :participant="selected"
+      :unranked="unranked.has(selected.bib)"
       :run="run"
       :results="participantResults"
       :last-result="lastResult"
@@ -914,6 +919,7 @@ onMounted(reload);
       v-if="eventExists && settings.recentRuns > 0"
       :results="recentRuns"
       :count="recentCount"
+      :unranked="unranked"
       :settings-count="settings.recentRuns"
       :precision="settings.precision"
       :measure="measure"

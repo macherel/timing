@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import type { EventSettings, Measure, RunResult, RunStatus } from '../../types';
+import UnrankedMark from './UnrankedMark.vue';
 import { formatTime, formatValue } from '../../format';
 import { valueOf } from '../../race/results';
 
@@ -22,6 +23,8 @@ const props = defineProps<{
   measure?: Measure;
   // Bibs of the participants that can be selected (those of the participant files); none while a run is in progress
   selectable?: Set<string>;
+  // In finals, the finalists without a place of their own in the ranking, marked after their name
+  unranked?: ReadonlySet<string>;
 }>();
 
 defineEmits<{
@@ -78,12 +81,12 @@ const statusLabel = (status: RunStatus) => t(`common.status.${status}`);
               <button type="button" class="pick" :title="$t('recent.select')" data-testid="recent-select" @click="$emit('select', result.bib)">{{ result.bib }}</button>
             </td>
             <td>
-              <button type="button" class="pick" :title="$t('recent.select')" @click="$emit('select', result.bib)">{{ result.name }}</button>
+              <button type="button" class="pick" :title="$t('recent.select')" @click="$emit('select', result.bib)">{{ result.name }}</button> <UnrankedMark v-if="unranked?.has(result.bib)" />
             </td>
           </template>
           <template v-else>
             <td class="mono">{{ result.bib }}</td>
-            <td>{{ result.name }}</td>
+            <td>{{ result.name }} <UnrankedMark v-if="unranked?.has(result.bib)" /></td>
           </template>
           <td class="mono time">
             <s v-if="result.status !== 'ok' && valueOfResult(result) !== null">{{ showValue(valueOfResult(result)!) }}</s>

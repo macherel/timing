@@ -3046,7 +3046,7 @@ components:
         livePortraits: { type: boolean, description: 'In finals, whether the live page shows the portraits of the finalists, in the bracket and on the lines' }
         bracketSeeds: { type: string, enum: [none, first, all], description: 'In finals, the places of the finalists in the qualification beside them in the brackets: in none of their rounds, the first one (the default) or all' }
         portraitStyle: { $ref: '#/components/schemas/PortraitStyle' }
-        announcements: { type: boolean, description: 'In finals, whether the live page announces each duel and its winner on the whole screen' }
+        announcements: { type: boolean, description: 'In finals, whether the live page announces each duel and its winner on the whole screen, and animates the podium at the end' }
         attempts:
           type: [integer, 'null']
           minimum: 1

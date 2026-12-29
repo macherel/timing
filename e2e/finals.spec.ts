@@ -105,11 +105,25 @@ test('runs the rounds one after the other, the live page showing the bracket', a
   await live.screenshot({ path: test.info().outputPath('live.png'), fullPage: true });
   await run(page, request, '3', true);
   await run(page, request, '5');
+  // No podium before the end of the final
+  await expect(live.getByTestId('finals-podium')).toHaveCount(0);
   await run(page, request, '2', true);
 
   await expect(page.getByText('The finals are over.')).toBeVisible();
   // The ranking of the finals is on the results page, not on the live page
   await expect(live.getByTestId('duel-final').locator('.winner')).toContainText('Rider 5');
+  // The podium with its movement, left out of the tests otherwise
+  await live.emulateMedia({ reducedMotion: 'no-preference' });
+  // Once the announcements of the winners, run here one just after the other, are over: closed at once
+  await expect(async () => {
+    await live.keyboard.press('Escape');
+    await expect(live.getByTestId('finals-podium')).toBeVisible({ timeout: 700 });
+  }).toPass({ timeout: 30_000 });
+  await expect(live.getByTestId('finals-podium').getByRole('listitem')).toHaveText([/Rider 5\s*1/, /Rider 2\s*2/, /Rider 1\s*3/], { timeout: 30_000 });
+  await expect(live.getByTestId('finals-podium')).toHaveClass(/animated/);
+  await live.screenshot({ path: test.info().outputPath('podium-start.png') });
+  await live.waitForTimeout(3500);
+  await live.screenshot({ path: test.info().outputPath('podium-animated.png') });
   await expect(live.getByTestId('finals-places')).toHaveCount(0);
   await expect(live.getByText('For information only')).toHaveCount(0);
   await live.screenshot({ path: test.info().outputPath('live-over.png'), fullPage: true });
@@ -145,6 +159,8 @@ test('has three finalists meet each other', async ({ page, request }) => {
   await expect(page.getByTestId('finals')).toContainText('in any order');
   // Not the order of the bracket: 1-2, then 2-3, then 1-3
   for (const [index, [winner, loser]] of [['1', '2'], ['2', '3'], ['3', '1']].entries()) {
+    // No podium before the last duel is over
+    await expect(live.getByTestId('finals-podium')).toHaveCount(0);
     await participantInput(page).fill('');
     await expect(page.getByRole('option')).toHaveCount(3);
     if (index === 0) {
@@ -178,7 +194,18 @@ test('has three finalists meet each other', async ({ page, request }) => {
   }
   await expect(live.getByTestId('duel-round-robin-3').locator('.winner')).toHaveCount(1);
   await expect(live.getByTestId('finals-places')).toHaveCount(0);
+  // The podium, still there when the page is opened again
+  const podium = live.getByTestId('finals-podium').getByRole('listitem');
+  // The second and the third depend on the times measured
+  await expect(podium).toHaveText([/3\s*Rider 3\s*1/, /Rider [12]\s*2/, /Rider [12]\s*3/], { timeout: 30_000 });
+  await live.reload();
+  await expect(podium).toHaveCount(3);
+  await expect(live.getByTestId('finals-podium')).not.toHaveClass(/animated/);
   await live.screenshot({ path: test.info().outputPath('robin.png'), fullPage: true });
+  await live.setViewportSize({ width: 390, height: 800 });
+  await live.screenshot({ path: test.info().outputPath('robin-phone.png'), fullPage: true });
+  await live.setViewportSize({ width: 1920, height: 1080 });
+  await live.screenshot({ path: test.info().outputPath('robin-large.png'), fullPage: true });
   await live.goto('/CFM26/Finals/results');
   await expect(live.locator('.ranking-table tbody tr').first()).toContainText('Rider 3');
 });
@@ -230,6 +257,9 @@ test('has two of three finalists meet as soon as both are ready, in any order', 
   await duels('1', '2');
   await duels('1', '3');
   await duels('2', '3');
+  // The podium without its animation, as the announcements are turned off
+  await expect(live.getByTestId('finals-podium')).toBeVisible();
+  await expect(live.getByTestId('finals-podium')).not.toHaveClass(/animated/);
   // The ranking of the finals is on the results page, not on the live page
   await expect(live.getByTestId('duel-round-robin-1').locator('.winner')).toHaveCount(1);
   await expect(live.getByTestId('finals-places')).toHaveCount(0);
@@ -709,7 +739,19 @@ test('gives a place of their own in the ranking of the finals only to the finali
   ]);
   await page.goto('/CFM26/Finals/results');
   await expect(rows).toHaveText(placed([[1, 1], [1, 2], [2, 3], [3, 4]]));
+  // Marked after their name, everywhere it is shown
+  await expect(page.locator('.ranking-table').getByTestId('unranked-mark')).toHaveCount(1);
+  await expect(rows.nth(1).getByTestId('unranked-mark')).toHaveText('*');
+  await expect(rows.nth(1).getByTestId('unranked-mark')).toHaveAttribute('title', 'no place of their own');
+  await expect(page.getByTestId('duel-final').getByTestId('unranked-mark')).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath('ranked-results.png'), fullPage: true });
+  await page.goto('/CFM26/Finals/live');
+  await expect(page.getByTestId('duel-final').locator('.side').filter({ hasText: 'Rider 2' }).getByTestId('unranked-mark')).toBeVisible();
+  // On the podium under the one whose place they share; it takes the place of the lines
+  await expect(page.locator('.track')).toHaveCount(0);
+  await expect(page.getByTestId('finals-podium').getByRole('listitem')).toHaveText([/Rider 1\s*2\s*Rider 2\s*1$/, /Rider 3\s*2$/, /Rider 4\s*3$/]);
+  await page.screenshot({ path: test.info().outputPath('ranked-live.png'), fullPage: true });
+  await page.goto('/CFM26/Finals/results');
 
   // The PDF: the bracket, then the ranking
   const downloading = page.waitForEvent('download');
