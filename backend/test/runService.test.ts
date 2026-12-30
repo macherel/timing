@@ -334,9 +334,9 @@ describe('UDA export', () => {
 
     it('keeps the longest time for a slow race', () => {
         const rows = [
-            { bib: '7', name: 'X', start: '2026-11-05T10:00:00Z', finish: '2026-11-05T10:00:30Z', distance: '', status: 'OK', computer: '', line: '', updated: '', duel: '' },
-            { bib: '7', name: 'X', start: '2026-11-05T10:01:00Z', finish: '2026-11-05T10:01:45.5Z', distance: '', status: 'OK', computer: '', line: '', updated: '', duel: '' },
-            { bib: '7', name: 'X', start: '2026-11-05T10:02:00Z', finish: '2026-11-05T10:03:50Z', distance: '', status: 'DQ', computer: '', line: '', updated: '', duel: '' },
+            { bib: '7', name: 'X', start: '2026-11-05T10:00:00Z', finish: '2026-11-05T10:00:30Z', distance: '', status: 'OK', computer: '', line: '', updated: '', duel: '', qualified: '' },
+            { bib: '7', name: 'X', start: '2026-11-05T10:01:00Z', finish: '2026-11-05T10:01:45.5Z', distance: '', status: 'OK', computer: '', line: '', updated: '', duel: '', qualified: '' },
+            { bib: '7', name: 'X', start: '2026-11-05T10:02:00Z', finish: '2026-11-05T10:03:50Z', distance: '', status: 'DQ', computer: '', line: '', updated: '', duel: '', qualified: '' },
         ];
         expect(runs.udaResults(rows, ['7'], { ...DEFAULT_SETTINGS, best: 'longest' })).toBe('7,,0,45,50\r\n');
         expect(runs.udaResults(rows, ['7'])).toBe('7,,0,30,0\r\n');
@@ -344,7 +344,7 @@ describe('UDA export', () => {
 
     it('keeps the best run among the first attempts allowed only, invalid runs not counted', () => {
         const run = (start: string, seconds: string, status: string): ResultRow => ({
-            bib: '7', name: 'X', start, finish: start.replace(':00Z', `:${seconds}Z`), distance: '', status, computer: '', line: '', updated: '', duel: '',
+            bib: '7', name: 'X', start, finish: start.replace(':00Z', `:${seconds}Z`), distance: '', status, computer: '', line: '', updated: '', duel: '', qualified: '',
         });
         // The run at 10:01 was invalid when the participant ran the other two, then made valid: it is the third attempt
         const rows = [run('2026-11-05T10:00:00Z', '30', 'OK'), run('2026-11-05T10:01:00Z', '20', 'OK'), run('2026-11-05T10:02:00Z', '25', 'DQ'), run('2026-11-05T10:03:00Z', '28', 'OK')];
@@ -356,7 +356,7 @@ describe('UDA export', () => {
     });
 
     it('lists bibs with runs that are not in the participant list', async () => {
-        const rows = [{ bib: '5', name: 'X', start: '2026-11-05T10:00:00Z', finish: '', distance: '', status: 'INVALID', computer: '', line: '', updated: '', duel: '' }];
+        const rows = [{ bib: '5', name: 'X', start: '2026-11-05T10:00:00Z', finish: '', distance: '', status: 'INVALID', computer: '', line: '', updated: '', duel: '', qualified: '' }];
         expect(runs.udaResults(rows, ['7'])).toBe('5,DNF,0,0,0\r\n7,DNF,0,0,0\r\n');
     });
 
@@ -366,7 +366,7 @@ describe('UDA export', () => {
     });
 
     it('uses the precision and rounding of the event, the fraction of a second in its unit', () => {
-        const rows = [{ bib: '7', name: 'X', start: '2026-11-05T10:00:00Z', finish: '2026-11-05T10:00:12.3449Z', distance: '', status: 'OK', computer: '', line: '', updated: '', duel: '' }];
+        const rows = [{ bib: '7', name: 'X', start: '2026-11-05T10:00:00Z', finish: '2026-11-05T10:00:12.3449Z', distance: '', status: 'OK', computer: '', line: '', updated: '', duel: '', qualified: '' }];
         const uda = (precision: Precision, rounding: Rounding) => runs.udaResults(rows, ['7'], { measure: 'time', best: 'shortest', precision, rounding });
         expect(uda('second', 'up')).toBe('7,,0,13,0\r\n');
         expect(uda('tenth', 'nearest')).toBe('7,,0,12,3\r\n');
@@ -379,7 +379,7 @@ describe('UDA export', () => {
     it('numbers the runs of a participant: all, OK, attempts, and the run of the best result', () => {
         const row = (bib: string, minute: number, seconds: number | null, status: string): ResultRow => ({
             bib, name: 'X', start: `2026-11-05T10:0${minute}:00Z`, finish: seconds === null ? '' : `2026-11-05T10:0${minute}:${seconds}Z`,
-            distance: '', status, computer: '', line: '', updated: '', duel: '',
+            distance: '', status, computer: '', line: '', updated: '', duel: '', qualified: '',
         });
         // Written out of order: numbered by start
         const rows = [row('7', 4, 19, 'OK'), row('7', 1, null, 'INVALID'), row('7', 2, 23, 'OK'), row('7', 3, 30, 'DQ'), row('12', 1, 40, 'DQ')];
@@ -390,7 +390,7 @@ describe('UDA export', () => {
     it('ranks first, for the same result, the participant who reached it at an earlier attempt', () => {
         const row = (bib: string, minute: number, seconds: number, status: string): ResultRow => ({
             bib, name: 'X', start: `2026-11-05T10:0${minute}:00Z`, finish: `2026-11-05T10:0${minute}:${seconds}Z`,
-            distance: '', status, computer: '', line: '', updated: '', duel: '',
+            distance: '', status, computer: '', line: '', updated: '', duel: '', qualified: '',
         });
         // 20 s at the attempt: 1: 2nd (a DQ before), 2: 1st (an invalid run is not an attempt), 3: 1st (then 30 s),
         // 5: 2nd (reached again at the 3rd); 4: 25 s at the 1st. Written out of order
@@ -405,7 +405,7 @@ describe('UDA export', () => {
     it('writes the lines with the templates of the event: statuses, ranks, order, header and separator', () => {
         const row = (bib: string, seconds: number | null, status: string): ResultRow => ({
             bib, name: 'X', start: '2026-11-05T10:00:00Z', finish: seconds === null ? '' : `2026-11-05T10:00:${String(seconds).padStart(2, '0')}Z`,
-            distance: '', status, computer: '', line: '', updated: '', duel: '',
+            distance: '', status, computer: '', line: '', updated: '', duel: '', qualified: '',
         });
         const rows = [row('1', 20, 'OK'), row('2', 15, 'OK'), row('3', 20, 'OK'), row('4', 30, 'DQ'), row('5', null, 'INVALID'), row('6', 25, 'OK')];
         const person = (bib: string, category: string, lastName = '') => ({ bib, name: `P${bib}`, category, firstName: '', lastName, columns: { Country: `C${bib}` } });
@@ -595,7 +595,7 @@ describe('mergeResultRows (sync)', () => {
         computer: 'PC',
         line: 'Line 1',
         updated,
-        duel: '',
+        duel: '', qualified: '',
     });
 
     it('adds the lines it does not have, oldest run first', async () => {
@@ -688,7 +688,7 @@ describe('results reset', () => {
             computer: 'PC',
             line: 'Line 1',
             updated: '2026-11-05T12:00:00Z',
-            duel: '',
+            duel: '', qualified: '',
         });
         expect(await runs.mergeResultRows('CFM26', '100m', [row('7', '2026-11-05T10:00:00Z')])).toBe(false);
         expect(readFile(RESULTS)).toBeNull();
