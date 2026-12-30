@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { readFile, resetServer, resetWorkDir, writeFiles, SAMPLE } from './helpers';
+import { dropFile, readFile, resetServer, resetWorkDir, writeFiles, SAMPLE } from './helpers';
 
 const logo = (colour: string, width = 200) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="64"><rect width="${width}" height="64" fill="${colour}"/></svg>`;
@@ -69,20 +69,6 @@ test('scrolls the sponsors continuously when they do not fit, in a row or a colu
   await expect(page.getByTestId('sponsors-left')).not.toHaveClass(/scrolling/);
   await expect(page.getByTestId('sponsors-left').locator('img')).toHaveCount(10);
 });
-
-/** Drops a file of the computer on an element, as the browser does. */
-async function dropFile(page: Page, target: Locator, name: string, content: string, type: string): Promise<void> {
-  const dataTransfer = await page.evaluateHandle(
-    ({ name, content, type }) => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([content], name, { type }));
-      return transfer;
-    },
-    { name, content, type },
-  );
-  await target.dispatchEvent('dragover', { dataTransfer });
-  await target.dispatchEvent('drop', { dataTransfer });
-}
 
 /** Drags an element onto another with the mouse, in small steps, as a person does. */
 async function drag(page: Page, source: Locator, target: Locator): Promise<void> {

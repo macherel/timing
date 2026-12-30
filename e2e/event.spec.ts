@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WORK_DIR } from './env';
-import { chooseLine, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
+import { dropFile, chooseLine, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
 
 test.beforeEach(async ({ request }) => {
   resetWorkDir();
@@ -118,6 +118,34 @@ test('saves the first participant file of an event as <competition>-<event>-comp
   await page.goto('/CFM26/200m/race');
   await chooseLine(page);
   await expect(page.getByText('Participant (2)')).toBeVisible();
+});
+
+test('takes a participant file dropped on the data tab: the first one, then in place of the only one or of the one of a row', async ({ page }) => {
+  writeFiles({ 'CFM26/200m/config.yaml': 'access: auto\n' });
+  await page.goto('/CFM26/200m/config/data');
+  const zone = page.getByTestId('participant-files');
+  await expect(zone).toContainText('Or drop the CSV file here.');
+  await dropFile(page, zone, 'export.txt', 'bib;name\n', 'text/plain');
+  await expect(zone.getByRole('alert')).toHaveText('export.txt is not a CSV file.');
+  await dropFile(page, zone, 'export.csv', 'bib;name\n30;Zoé Petit\n', 'text/csv');
+  await expect(zone.getByRole('status')).toHaveText('CFM26-200m-competitors.csv added.');
+  await expect(zone.getByRole('alert')).toHaveCount(0);
+  await expect(zone).toContainText('Drop a CSV file here to replace this file.');
+  await dropFile(page, zone, 'NEW.CSV', 'bib;name\n31;Paul Roux\n', 'application/vnd.ms-excel');
+  await expect(zone.getByRole('status')).toHaveText('CFM26-200m-competitors.csv replaced.');
+  expect(readFile('CFM26/200m/CFM26-200m-competitors.csv')).toBe('bib;name\n31;Paul Roux\n');
+  await page.screenshot({ path: test.info().outputPath('drop-participants.png') });
+
+  // Several files: only on the row of one
+  await page.goto('/CFM26/100m/config/data');
+  const women = readFile('CFM26/100m/women.csv');
+  await expect(zone.locator('tbody tr')).not.toHaveCount(0);
+  await dropFile(page, zone, 'women.csv', 'bib;name\n13;Inès Roux\n', 'text/csv');
+  await expect(zone.getByRole('alert')).toHaveText('Drop a CSV file on the row of the file to replace.');
+  expect(readFile('CFM26/100m/women.csv')).toBe(women);
+  await dropFile(page, zone.getByRole('row', { name: /women\.csv/ }).locator('.mono'), 'export.csv', 'bib;name\n13;Inès Roux\n', 'text/csv');
+  await expect(zone.getByRole('status')).toHaveText('women.csv replaced.');
+  expect(readFile('CFM26/100m/women.csv')).toBe('bib;name\n13;Inès Roux\n');
 });
 
 test('resets the results, after a backup with the participants and a confirmation, when the participants change', async ({ page }) => {

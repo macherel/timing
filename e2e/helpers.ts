@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { WORK_DIR } from './env';
 
 /** The sample competition most tests use: CFM26, event 100m, three participants in two categories. */
@@ -76,4 +76,18 @@ export async function startRun(page: Page, request: APIRequestContext): Promise<
 /** Chooses a line on the race page, which asks for one each time it is opened. */
 export async function chooseLine(page: Page, line = 'Line 1'): Promise<void> {
   await page.getByTestId('line-choice').getByRole('button', { name: new RegExp(`^${line}`) }).click();
+}
+
+/** Drops a file of the computer on an element, as the browser does. */
+export async function dropFile(page: Page, target: Locator, name: string, content: string, type: string): Promise<void> {
+  const dataTransfer = await page.evaluateHandle(
+    ({ name, content, type }) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([content], name, { type }));
+      return transfer;
+    },
+    { name, content, type },
+  );
+  await target.dispatchEvent('dragover', { dataTransfer });
+  await target.dispatchEvent('drop', { dataTransfer });
 }

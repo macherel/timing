@@ -14,6 +14,8 @@ defineProps<{
   empty: string;
   // Text shown under the name of a file, e.g. what it holds
   label?: (file: EventFile) => string;
+  // Name of the file highlighted, e.g. the one a dragged file would replace
+  highlighted?: string | null;
 }>();
 
 function size(bytes: number): string {
@@ -35,7 +37,7 @@ function size(bytes: number): string {
       </tr>
     </thead>
     <tbody>
-      <tr v-for="file in files" :key="file.name">
+      <tr v-for="file in files" :key="file.name" :data-file="file.name" :class="{ highlighted: file.name === highlighted }">
         <td>
           <span class="mono">{{ file.name }}</span>
           <span v-if="label" class="muted small label">{{ label(file) }}</span>
@@ -54,6 +56,9 @@ function size(bytes: number): string {
 <style scoped>
 .files {
   width: 100%;
+}
+.highlighted td {
+  background: var(--accent-bg);
 }
 .label {
   display: block;
