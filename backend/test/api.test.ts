@@ -150,6 +150,11 @@ describe('creating competitions and events', () => {
 describe('event types', () => {
     const jump = { measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100, udaColumns: [{ title: '', value: '{distance}', extra: 'dropped' }] };
 
+    it('lists the types in alphabetical order, whatever their case, accents and place in the file', async () => {
+        writeFiles({ 'event-types.yaml': 'types:\n  - name: Slalom\n  - name: 100m\n  - name: épreuve lente\n  - name: Finale\n  - name: 50m\n' });
+        expect((await call('GET', '/event-types')).body.types.map((type: any) => type.name)).toEqual(['50m', '100m', 'épreuve lente', 'Finale', 'Slalom']);
+    });
+
     it('adds, lists, changes, renames and removes a type, kept in event-types.yaml', async () => {
         expect(await call('GET', '/event-types')).toEqual({ status: 200, body: { types: [], problems: [] } });
 

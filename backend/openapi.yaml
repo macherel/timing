@@ -552,7 +552,7 @@ paths:
       operationId: listEventTypes
       responses:
         '200':
-          description: The types, in the order of event-types.yaml, and the problems found in it
+          description: The types, in alphabetical order, and the problems found in event-types.yaml
           content:
             application/json:
               schema:

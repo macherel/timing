@@ -335,10 +335,11 @@ router.get('/uda-formats', async (_req: Request, res: Response) => {
     res.json({ formats: await listUdaFormats() });
 });
 
-// Event types page, settings page of an event and home page: the event types, with the problems
-// found in their file
+// Event types page, settings page of an event and home page: the event types, in alphabetical
+// order, with the problems found in their file
 router.get('/event-types', async (_req: Request, res: Response) => {
     const { types, problems } = await loadEventTypes();
+    types.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
     res.json({ types, problems });
 });
 
