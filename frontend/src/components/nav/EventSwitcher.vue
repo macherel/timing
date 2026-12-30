@@ -31,7 +31,9 @@ const competitionSelect = ref<HTMLSelectElement | null>(null);
 const { toggle, close } = usePopover(root, button, switcherOpen);
 const { t } = useI18n();
 const route = useRoute();
-// On the settings page, the gear closes it (asking first when changes are not saved)
+// On the settings page, the gear closes it (asking first when changes are not saved). Called before the link follows the
+// click (capture), which it then leaves alone: it would open the settings again meanwhile, one more entry in the history,
+// and staying on the page when the answer is no would not find its way back
 const onSettings = computed(() => route.name === 'eventConfig');
 function onGear(event: MouseEvent): void {
   if (!onSettings.value) return;
@@ -93,7 +95,7 @@ function onEvent(name: string): void {
       :aria-current="onSettings ? 'page' : undefined"
       :title="onSettings ? $t('switcher.closeSettings') : $t('switcher.settingsTitle')"
       :aria-label="$t('pages.eventConfig')"
-      @click="onGear"
+      @click.capture="onGear"
     >
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
         <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
