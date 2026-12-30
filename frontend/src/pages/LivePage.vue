@@ -27,7 +27,7 @@ import FinalsPodium from '../components/race/FinalsPodium.vue';
 import DuelAnnouncement from '../components/race/DuelAnnouncement.vue';
 import { usePortraits } from '../composables/usePortraits';
 import { DEFAULT_PORTRAIT_STYLE, genericPortrait, portraitStyleOf, type PortraitStyle } from '../race/genericPortrait';
-import { duelsJustWon, duelsOnLines, type Announcement } from '../race/announcements';
+import { animationSecondsOf, duelsJustWon, duelsOnLines, type Announcement } from '../race/announcements';
 import { takenParticipants } from '../race/takenParticipants';
 import { useFinals } from '../composables/useFinals';
 import { useWakeLock } from '../composables/useWakeLock';
@@ -78,6 +78,8 @@ const livePortraits = ref(true);
 // The style of the generic portraits, for the finalists without one
 const portraitStyle = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
 const announcementsOn = ref(true);
+// How long they last, and the animation of the podium
+const animationSeconds = ref(animationSecondsOf());
 // The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
 const liveColumns = ref<UdaColumn[] | null>(null);
 const standings = shallowRef(emptyStandings());
@@ -500,6 +502,7 @@ async function loadResults(): Promise<void> {
     livePortraits.value = true;
     portraitStyle.value = DEFAULT_PORTRAIT_STYLE;
     announcementsOn.value = true;
+    animationSeconds.value = animationSecondsOf();
     liveColumns.value = null;
     standings.value = emptyStandings();
     return;
@@ -526,6 +529,7 @@ async function loadResults(): Promise<void> {
     livePortraits.value = participantsBody.settings?.livePortraits ?? true;
     portraitStyle.value = portraitStyleOf(participantsBody.settings?.portraitStyle);
     announcementsOn.value = participantsBody.settings?.announcements ?? true;
+    animationSeconds.value = animationSecondsOf(participantsBody.settings);
     liveColumns.value = participantsBody.settings?.liveColumns ?? null;
     error.value = null;
   } catch (e) {
@@ -552,6 +556,7 @@ function onMessage(message: ServerMessage): void {
     livePortraits.value = message.settings.livePortraits ?? true;
     portraitStyle.value = portraitStyleOf(message.settings.portraitStyle);
     announcementsOn.value = message.settings.announcements ?? true;
+    animationSeconds.value = animationSecondsOf(message.settings);
     liveColumns.value = message.settings.liveColumns ?? null;
     // The times depend on the precision and rounding
     loadResults();
@@ -581,6 +586,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
       v-if="finals && announcementsOn && announcements.length > 0"
       :key="announcements[0].key"
       :announcement="announcements[0]"
+      :seconds="announcements[0].kind === 'winner' ? animationSeconds.winner : animationSeconds.duel"
       :label="duelLabel(finals, announcements[0].duel.id, t)"
       :portraits="livePortraits ? portraits : undefined"
       :generic="genericOf"
@@ -647,7 +653,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
       <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
         <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
-        <FinalsPodium v-if="showPodium" :animated="podiumAnimated" :finals="finals" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
+        <FinalsPodium v-if="showPodium" :animated="podiumAnimated" :seconds="animationSeconds.podium" :finals="finals" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
         <FinalsBracket v-if="!finals.problem" spectators without-places :seeds="bracketSeeds" :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
       </section>
       <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">

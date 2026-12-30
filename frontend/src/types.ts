@@ -611,6 +611,11 @@ export interface EventSettings {
   // The style of the generic portraits of the finalists without one. Missing from a server of an older version: creature
   portraitStyle?: PortraitStyle;
   announcements?: boolean;
+  // For finals: how long the live page announces a duel and its winner, and animates the podium, in seconds. Missing from a
+  // server of an older version: see ANIMATION_SECONDS
+  duelSeconds?: number;
+  winnerSeconds?: number;
+  podiumSeconds?: number;
   // Runs allowed per participant (invalid runs do not count). null: unlimited
   attempts: number | null;
   // For a distance: runs allowed at one same distance (invalid runs do not count); a participant who used them all at a

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Finals } from '../../types';
+import { ANIMATION_SECONDS } from '../../race/announcements';
 import { podiumSteps } from '../../race/finals';
 
 /**
@@ -17,6 +18,8 @@ const props = defineProps<{
   // The generic portrait of a finalist without one
   generic: (bib: string) => string;
   animated?: boolean;
+  // How long the animation lasts, confetti included: all of it is faster or slower
+  seconds: number;
 }>();
 
 const steps = computed(() => podiumSteps(props.finals));
@@ -25,20 +28,22 @@ const extraNames = computed(() => Math.max(0, ...steps.value.map(({ unranked }) 
 
 // Always the same, spread over the width, falling at different speeds once the first is there
 const COLORS = ['#f5c542', 'var(--primary)', 'var(--secondary)', '#22c55e'];
-const confetti = Array.from({ length: 70 }, (_, n) => ({
+// The times below are those of the usual animation
+const pace = computed(() => props.seconds / ANIMATION_SECONDS.podium);
+const confetti = computed(() => Array.from({ length: 70 }, (_, n) => ({
   left: `${(n * 37) % 100}%`,
   background: COLORS[n % COLORS.length],
-  animationDelay: `${2.6 + ((n * 13) % 20) / 10}s`,
-  animationDuration: `${3 + ((n * 7) % 10) / 4}s`,
+  animationDelay: `${(2.6 + ((n * 13) % 20) / 10) * pace.value}s`,
+  animationDuration: `${(3 + ((n * 7) % 10) / 4) * pace.value}s`,
   width: `${6 + (n % 4) * 2}px`,
   height: `${10 + (n % 3) * 4}px`,
   '--drift': `${((n * 29) % 120) - 60}px`,
   '--spin': `${360 + ((n * 53) % 720)}deg`,
-}));
+})));
 </script>
 
 <template>
-  <section v-if="steps.length > 0" class="podium" :style="{ '--extra-names': extraNames }" :class="{ animated }" :aria-label="$t('finals.podium')" data-testid="finals-podium">
+  <section v-if="steps.length > 0" class="podium" :style="{ '--extra-names': extraNames, '--pace': pace }" :class="{ animated }" :aria-label="$t('finals.podium')" data-testid="finals-podium">
     <ol>
       <li v-for="{ rank, holder, unranked } in steps" :key="holder?.bib ?? `place-${rank}`" :class="`place-${rank}`">
         <template v-if="holder">
@@ -137,11 +142,11 @@ li {
 }
 .animated .step {
   transform-origin: bottom;
-  animation: step-up 0.6s var(--delay) ease-out both;
+  animation: step-up calc(0.6s * var(--pace)) calc(var(--delay) * var(--pace)) ease-out both;
 }
 .animated .portrait,
 .animated .who {
-  animation: drop-in 0.6s calc(var(--delay) + 0.4s) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: drop-in calc(0.6s * var(--pace)) calc((var(--delay) + 0.4s) * var(--pace)) cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 /* Over the whole page, which stays usable */
 .confetti {

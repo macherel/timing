@@ -7,6 +7,7 @@ import { genericPortrait, PORTRAIT_STYLES, type PortraitStyle } from '../../race
 import { portraitImage } from '../../race/portrait';
 import { BRACKET_SEEDS, passesFinalsFilter, type BracketSeeds, type FinalsFilter } from '../../types';
 import ParticipantFilter from './ParticipantFilter.vue';
+import { ANIMATION_SECONDS, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, type AnimationSeconds } from '../../race/announcements';
 import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsResponse } from '../../types';
 
 /**
@@ -37,6 +38,8 @@ const bracketSeeds = defineModel<BracketSeeds>('bracketSeeds', { required: true 
 // The style of the generic portraits
 const portraitStyle = defineModel<PortraitStyle>('portraitStyle', { required: true });
 const announcements = defineModel<boolean>('announcements', { required: true });
+// How long they last and the animation of the podium, in seconds as typed
+const seconds = defineModel<Record<keyof AnimationSeconds, string | number>>('seconds', { required: true });
 
 const { t } = useI18n();
 const events = ref<string[]>([]);
@@ -236,6 +239,26 @@ async function restart(): Promise<void> {
       {{ $t('finals.settings.announcements') }}
     </label>
     <p class="muted small">{{ $t('finals.settings.announcementsHint') }}</p>
+    <fieldset v-if="announcements" class="durations" data-testid="animation-seconds">
+      <legend>{{ $t('finals.settings.seconds.label') }}</legend>
+      <label v-for="(usual, kind) in ANIMATION_SECONDS" :key="kind">
+        {{ $t(`finals.settings.seconds.${kind}`) }}
+        <span>
+          <input
+            :value="seconds[kind]"
+            type="number"
+            :min="MIN_ANIMATION_SECONDS"
+            :max="MAX_ANIMATION_SECONDS"
+            step="any"
+            :placeholder="String(usual)"
+            :data-testid="`${kind}-seconds`"
+            @input="seconds = { ...seconds, [kind]: ($event.target as HTMLInputElement).value }"
+          />
+          s
+        </span>
+      </label>
+    </fieldset>
+    <p v-if="announcements" class="muted small">{{ $t('finals.settings.seconds.hint', { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS }) }}</p>
     <label class="check">
       <input v-model="livePortraits" type="checkbox" data-testid="live-portraits" />
       {{ $t('finals.settings.livePortraits') }}
@@ -301,6 +324,37 @@ async function restart(): Promise<void> {
 </template>
 
 <style scoped>
+.durations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+}
+.durations legend {
+  padding: 0;
+}
+.durations legend,
+.durations label {
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+.durations label span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.durations input {
+  width: 5em;
+  padding: 5px 8px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+}
 .finals-settings .source-name {
   width: 16em;
   max-width: 100%;

@@ -17,6 +17,7 @@ import { defaultRankingColumns, sameColumns, type RankingPage } from '../../race
 import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
 import { loadEventTypes } from '../../eventTypes';
 import { eventRulesUrl, typeRulesUrl } from '../../composables/useRules';
+import { ANIMATION_SECONDS, animationSecondsOf, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, type AnimationSeconds } from '../../race/announcements';
 import { DEFAULT_PORTRAIT_STYLE, portraitStyleOf, type PortraitStyle } from '../../race/genericPortrait';
 
 /**
@@ -126,6 +127,8 @@ const livePortraitsInput = ref(true);
 const bracketSeedsInput = ref<BracketSeeds>('first');
 const portraitStyleInput = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
 const announcementsInput = ref(true);
+// The durations of the animations of the live page in finals as typed, the usual ones when empty
+const animationSecondsInput = ref<Record<keyof AnimationSeconds, string | number>>({ ...ANIMATION_SECONDS });
 // For a distance, the attempts at one same distance as typed, empty for unlimited
 const attemptsPerDistanceInput = ref<string | number>('');
 // For a distance, the minimum distance in centimetres as typed, empty for none
@@ -291,6 +294,7 @@ const fields = () =>
     bracketSeedsInput.value,
     portraitStyleInput.value,
     announcementsInput.value,
+    Object.values(animationSecondsInput.value).map(String),
     String(attemptsInput.value ?? '').trim(),
     String(attemptsPerDistanceInput.value ?? '').trim(),
     String(minDistanceInput.value ?? '').trim(),
@@ -395,6 +399,7 @@ function applySettings(settings: EventTypeSettings | EventSettings): void {
   bracketSeedsInput.value = settings.bracketSeeds ?? 'first';
   portraitStyleInput.value = portraitStyleOf(settings.portraitStyle);
   announcementsInput.value = settings.announcements ?? true;
+  animationSecondsInput.value = animationSecondsOf(settings);
   attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
   attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
   minDistanceInput.value = settings.minDistance == null ? '' : String(settings.minDistance);
@@ -579,6 +584,16 @@ async function save(): Promise<void> {
     error.value = t('settings.highlightSecondsInvalid');
     return;
   }
+  const secondsOf = (kind: keyof AnimationSeconds) => Number(String(animationSecondsInput.value[kind] ?? '').trim() || ANIMATION_SECONDS[kind]);
+  const animation: AnimationSeconds = { duel: secondsOf('duel'), winner: secondsOf('winner'), podium: secondsOf('podium') };
+  if (!Object.values(animation).every((seconds) => seconds >= MIN_ANIMATION_SECONDS && seconds <= MAX_ANIMATION_SECONDS)) {
+    // Not shown: nothing to correct, the usual ones
+    if (formatInput.value === 'finals' && announcementsInput.value) {
+      error.value = t('finals.settings.seconds.invalid', { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS });
+      return;
+    }
+    Object.assign(animation, ANIMATION_SECONDS);
+  }
   if (props.forType && !nameInput.value.trim()) {
     error.value = t('eventTypes.nameMissing');
     return;
@@ -606,6 +621,9 @@ async function save(): Promise<void> {
           bracketSeeds: bracketSeedsInput.value,
           portraitStyle: portraitStyleInput.value,
           announcements: announcementsInput.value,
+          duelSeconds: animation.duel,
+          winnerSeconds: animation.winner,
+          podiumSeconds: animation.podium,
           finalsSource: finalsSourceInput.value.trim() || null,
           ...(props.forType ? {} : { finalsExcluded: finalsExcludedInput.value }),
           attempts,
@@ -695,6 +713,7 @@ async function save(): Promise<void> {
           v-model:bracket-seeds="bracketSeedsInput"
           v-model:portrait-style="portraitStyleInput"
           v-model:announcements="announcementsInput"
+          v-model:seconds="animationSecondsInput"
           :measure="measureInput"
           :competition="forType ? null : (competition ?? null)"
           :event="event ?? null"

@@ -906,3 +906,50 @@ test('shows the qualification places in the first round of the brackets, in ever
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(live.locator('.seed')).toHaveCount(0);
 });
+
+test('sets how long the animations of the live page last', async ({ page, request }) => {
+  await setup(request, 2, 'format: finals\nfinalsSource: 100m\n');
+  await page.goto('/CFM26/Finals/config');
+  await expect(page.getByTestId('duel-seconds')).toHaveValue('6.5');
+  await page.getByTestId('duel-seconds').fill('2');
+  await page.getByRole('button', { name: 'Save' }).click();
+  // Refused by the field itself, nothing saved
+  expect(await page.getByTestId('duel-seconds').evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
+  expect(readFile('CFM26/Finals/config.yaml')).not.toContain('duelSeconds');
+  await page.getByTestId('duel-seconds').fill('3');
+  await page.getByTestId('winner-seconds').fill('');
+  await page.getByTestId('podium-seconds').fill('4.5');
+  await page.getByTestId('animation-seconds').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('seconds.png') });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toMatch(/duelSeconds: 3\nwinnerSeconds: 7.5\npodiumSeconds: 4.5\n/);
+  // Not shown without the announcements
+  await page.goto('/CFM26/Finals/config');
+  await page.getByTestId('announcements').uncheck();
+  await expect(page.getByTestId('animation-seconds')).toHaveCount(0);
+  page.on('dialog', (dialog) => dialog.accept());
+
+  const live = await page.context().newPage();
+  await live.goto('/CFM26/Finals/live');
+  const other = await page.context().newPage();
+  for (const [tab, line, bib] of [[page, 'Line 1', '1'], [other, 'Line 2', '2']] as const) {
+    await tab.goto('/CFM26/Finals/race');
+    await chooseLine(tab, line);
+    await participantInput(tab).fill(bib);
+    await tab.getByRole('option', { name: `Rider ${bib}` }).click();
+  }
+  // Over sooner than the usual 6.5 s, on the live page and on the race pages that wait for it
+  await expect(live.getByTestId('announcement')).toHaveClass(/versus/);
+  await expect(live.getByTestId('announcement')).toHaveCount(0, { timeout: 4500 });
+  await expect(page.getByRole('button', { name: 'Ready to start' })).toBeEnabled({ timeout: 1000 });
+
+  for (const tab of [page, other]) await tab.getByRole('button', { name: 'Ready to start' }).click();
+  for (const tab of [page, other]) await expect(tab.getByText('Waiting for the start…')).toBeVisible();
+  for (const line of ['Line 1', 'Line 2']) await cross(request, 'start', undefined, line);
+  await cross(request, 'finish', undefined, 'Line 2');
+  await cross(request, 'finish', undefined, 'Line 1');
+  await expect(live.getByTestId('announcement')).toHaveClass(/winner/);
+  await live.keyboard.press('Escape');
+  await expect(live.getByTestId('finals-podium')).toHaveClass(/animated/);
+  await expect(live.getByTestId('finals-podium')).toHaveAttribute('style', /--pace: 0\.5/);
+});

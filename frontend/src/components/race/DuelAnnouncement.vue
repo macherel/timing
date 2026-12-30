@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { DuelSide } from '../../types';
 import UnrankedMark from './UnrankedMark.vue';
-import { VERSUS_MS, WINNER_MS, type Announcement } from '../../race/announcements';
+import type { Announcement } from '../../race/announcements';
 
 /**
  * An announcement of the live page of finals, on the whole screen, for the spectators: the two finalists of a duel about
@@ -11,6 +11,8 @@ import { VERSUS_MS, WINNER_MS, type Announcement } from '../../race/announcement
  */
 const props = defineProps<{
   announcement: Announcement;
+  // How long it lasts, its fade out included
+  seconds: number;
   // The name of the duel, e.g. "Semifinal 1"
   label: string;
   // The portrait of each finalist that has one, by bib; undefined: no portrait shown, not even a generic one
@@ -28,7 +30,6 @@ const emit = defineEmits<{ done: [] }>();
 const photo = (bib: string) => props.portraits?.get(bib) ?? props.generic(bib);
 const isGeneric = (bib: string) => !props.portraits?.has(bib);
 
-const DURATIONS = { versus: VERSUS_MS, winner: WINNER_MS };
 // How long it takes to fade out, before it is done
 const LEAVE_MS = 600;
 
@@ -45,7 +46,7 @@ function leave(): void {
 const onKey = (event: KeyboardEvent) => event.key === 'Escape' && leave();
 
 onMounted(() => {
-  leaveTimer = setTimeout(leave, DURATIONS[props.announcement.kind] - LEAVE_MS);
+  leaveTimer = setTimeout(leave, props.seconds * 1000 - LEAVE_MS);
   window.addEventListener('keydown', onKey);
 });
 onUnmounted(() => {

@@ -1,9 +1,25 @@
-import type { Duel, DuelSide, Finals } from '../types';
+import type { Duel, DuelSide, EventSettings, Finals } from '../types';
 import { currentDuels } from './finals';
 
-/** How long each announcement lasts, its fade out included: the race pages wait for the end of that of a duel. */
-export const VERSUS_MS = 6500;
-export const WINNER_MS = 7500;
+/**
+ * How long, in seconds, the announcement of a duel and that of its winner last, their fade out included, and the
+ * animation of the podium, confetti included. The race pages wait for the end of the announcement of a duel.
+ */
+export interface AnimationSeconds {
+  duel: number;
+  winner: number;
+  podium: number;
+}
+/** Those of an event without the settings. */
+export const ANIMATION_SECONDS: AnimationSeconds = { duel: 6.5, winner: 7.5, podium: 9 };
+export const MIN_ANIMATION_SECONDS = 3;
+export const MAX_ANIMATION_SECONDS = 30;
+
+export const animationSecondsOf = (settings?: Pick<EventSettings, 'duelSeconds' | 'winnerSeconds' | 'podiumSeconds'> | null): AnimationSeconds => ({
+  duel: settings?.duelSeconds ?? ANIMATION_SECONDS.duel,
+  winner: settings?.winnerSeconds ?? ANIMATION_SECONDS.winner,
+  podium: settings?.podiumSeconds ?? ANIMATION_SECONDS.podium,
+});
 
 /**
  * What the live page of finals announces on the whole screen: a duel about to be run, once both finalists are on the

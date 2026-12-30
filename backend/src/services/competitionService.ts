@@ -169,6 +169,10 @@ export interface EventSettings {
     // The style of the generic portraits, for the finalists without one
     portraitStyle: PortraitStyle;
     announcements: boolean;
+    // How long, in seconds, the live page announces a duel and its winner, and animates the podium
+    duelSeconds: number;
+    winnerSeconds: number;
+    podiumSeconds: number;
     attempts: number | null; // Runs allowed per participant (invalid runs do not count); the best result is among the first ones only. null: unlimited
     // For a distance: runs allowed at one same distance (invalid runs do not count). A participant who used them all at
     // a distance without validating it is eliminated: no more runs. null: unlimited. Ignored for a time
@@ -267,6 +271,10 @@ export const PORTRAIT_STYLES: PortraitStyle[] = ['creature', 'robot', 'animal', 
 export type BracketSeeds = 'none' | 'first' | 'all';
 export const BRACKET_SEEDS: BracketSeeds[] = ['none', 'first', 'all'];
 
+// The durations of the animations of the live page in finals: long enough for their movements, not to block the race
+const ANIMATION_SETTINGS = ['duelSeconds', 'winnerSeconds', 'podiumSeconds'] as const;
+const isAnimationSeconds = (value: unknown) => typeof value === 'number' && value >= 3 && value <= 30;
+
 /**
  * Which participants of the source can be finalists: those whose category, or the cell of another column of their file
  * (by its title), contains, starts with, ends with or is the value, case sensitive (spaces around ignored).
@@ -327,6 +335,9 @@ export const DEFAULT_SETTINGS: EventSettings = {
     bracketSeeds: 'first',
     portraitStyle: 'creature',
     announcements: true,
+    duelSeconds: 6.5,
+    winnerSeconds: 7.5,
+    podiumSeconds: 9,
     attempts: null,
     attemptsPerDistance: null,
     minDistance: null,
@@ -864,6 +875,10 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'announcements') {
             if (typeof value === 'boolean') settings.announcements = value;
             else if (value !== null) problems.push(`${source}: announcements must be true or false (duels are announced)`);
+        } else if ((ANIMATION_SETTINGS as readonly string[]).includes(key)) {
+            const name = key as (typeof ANIMATION_SETTINGS)[number];
+            if (isAnimationSeconds(value)) settings[name] = value as number;
+            else if (value !== null) problems.push(`${source}: ${name} must be a number of seconds from 3 to 30 (${DEFAULT_SETTINGS[name]})`);
         } else if (key === 'attempts') {
             if (Number.isInteger(value) && (value as number) >= 1) settings.attempts = value as number;
             else if (value !== null) problems.push(`${source}: attempts must be a whole number from 1 (attempts are unlimited)`);
@@ -1043,6 +1058,9 @@ export function validateEventSettings(settings: any): string[] {
         bracketSeeds = DEFAULT_SETTINGS.bracketSeeds,
         portraitStyle = DEFAULT_SETTINGS.portraitStyle,
         announcements = DEFAULT_SETTINGS.announcements,
+        duelSeconds = DEFAULT_SETTINGS.duelSeconds,
+        winnerSeconds = DEFAULT_SETTINGS.winnerSeconds,
+        podiumSeconds = DEFAULT_SETTINGS.podiumSeconds,
         attempts = null,
         attemptsPerDistance = null,
         minDistance = null,
@@ -1085,6 +1103,9 @@ export function validateEventSettings(settings: any): string[] {
     if (!BRACKET_SEEDS.includes(bracketSeeds)) problems.push(`bracketSeeds must be ${BRACKET_SEEDS.join(', ')}`);
     if (!PORTRAIT_STYLES.includes(portraitStyle)) problems.push(`portraitStyle must be ${PORTRAIT_STYLES.join(', ')}`);
     if (typeof announcements !== 'boolean') problems.push('announcements must be true or false');
+    for (const [name, seconds] of Object.entries({ duelSeconds, winnerSeconds, podiumSeconds })) {
+        if (!isAnimationSeconds(seconds)) problems.push(`${name} must be a number of seconds from 3 to 30`);
+    }
     if (attempts !== null && !(Number.isInteger(attempts) && attempts >= 1)) {
         problems.push('attempts must be a whole number from 1, or null for unlimited attempts');
     }
@@ -1132,7 +1153,7 @@ export function validateEventSettings(settings: any): string[] {
  * period in UTC, the columns of the UDA export with their title and value only.
  */
 export function normalizeEventSettings(input: any): EventSettings {
-    const { measure, format, finalsSource = null, finalists, finalsExcluded, finalsFilter = null, rankedFilter = null, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
+    const { measure, format, finalsSource = null, finalists, finalsExcluded, finalsFilter = null, rankedFilter = null, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, duelSeconds, winnerSeconds, podiumSeconds, attempts = null, attemptsPerDistance = null, minDistance = null, allowDistanceChange, start, end, access, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns = null, resultsColumns = null, displayName, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns = null, udaSeparator, udaSort } = input;
     return {
         measure: measure ?? DEFAULT_SETTINGS.measure,
         format: format ?? DEFAULT_SETTINGS.format,
@@ -1147,6 +1168,9 @@ export function normalizeEventSettings(input: any): EventSettings {
         bracketSeeds: bracketSeeds ?? DEFAULT_SETTINGS.bracketSeeds,
         portraitStyle: portraitStyle ?? DEFAULT_SETTINGS.portraitStyle,
         announcements: announcements ?? DEFAULT_SETTINGS.announcements,
+        duelSeconds: duelSeconds ?? DEFAULT_SETTINGS.duelSeconds,
+        winnerSeconds: winnerSeconds ?? DEFAULT_SETTINGS.winnerSeconds,
+        podiumSeconds: podiumSeconds ?? DEFAULT_SETTINGS.podiumSeconds,
         attempts,
         attemptsPerDistance,
         minDistance,
@@ -1187,7 +1211,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, finalsFilter: _finalsFilter, rankedFilter: _rankedFilter, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, livePortraits: _livePortraits, livePlaces: _livePlaces, bracketSeeds: _bracketSeeds, portraitStyle: _portraitStyle, announcements: _announcements, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, finalsFilter: _finalsFilter, rankedFilter: _rankedFilter, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, livePortraits: _livePortraits, livePlaces: _livePlaces, bracketSeeds: _bracketSeeds, portraitStyle: _portraitStyle, announcements: _announcements, duelSeconds: _duelSeconds, winnerSeconds: _winnerSeconds, podiumSeconds: _podiumSeconds, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {
@@ -1215,7 +1239,8 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         '# brackets: in none of their rounds, the first one or all; portraitStyle, the style of the generic portraits of the finalists without one: creature,',
         '# robot, animal, pixel, hero, fruit, abstract, silhouette, helmet, crest, poster, neon, origami, astronaut, medal',
         '# or landscape (they change with the name of the competition); announcements, whether the live page announces',
-        '# each duel and its winner on the whole screen.',
+        '# each duel and its winner on the whole screen; duelSeconds, winnerSeconds and podiumSeconds, how long it announces',
+        '# a duel and its winner, and animates the podium at the end (3 to 30 seconds).',
         '# attempts below is then for each duel (1 when not set).',
         `format: ${settings.format}`,
         settings.finalsSource === null ? '#finalsSource: Qualification' : `finalsSource: ${JSON.stringify(settings.finalsSource)}`,
@@ -1229,6 +1254,9 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
         `bracketSeeds: ${settings.bracketSeeds}`,
         `portraitStyle: ${settings.portraitStyle}`,
         `announcements: ${settings.announcements}`,
+        `duelSeconds: ${settings.duelSeconds}`,
+        `winnerSeconds: ${settings.winnerSeconds}`,
+        `podiumSeconds: ${settings.podiumSeconds}`,
         '',
         '# Runs allowed per participant (invalid runs do not count). The best result is among the first ones only (a run',
         '# made valid afterwards beyond them does not count). Unlimited when not set.',

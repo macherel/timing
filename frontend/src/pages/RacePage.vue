@@ -27,7 +27,7 @@ import FinalsBracket from '../components/race/FinalsBracket.vue';
 import { useFinals } from '../composables/useFinals';
 import { awaitedOpponents, currentDuels, duelJustOver, duelSide, openDuels, roundLabel, unrankedBibs } from '../race/finals';
 import UnrankedMark from '../components/race/UnrankedMark.vue';
-import { duelsOnLines, VERSUS_MS } from '../race/announcements';
+import { animationSecondsOf, duelsOnLines } from '../race/announcements';
 import RecentRuns from '../components/race/RecentRuns.vue';
 import { showDateTime } from '../race/dateTime';
 import { isModifierKey, keyLabel } from '../race/keys';
@@ -303,7 +303,7 @@ watch([formedDuels, liveLoaded], ([ids]) => {
       setTimeout(() => {
         announcingTimers.delete(id);
         announcing.value = new Set([...announcing.value].filter((other) => other !== id));
-      }, VERSUS_MS),
+      }, animationSecondsOf(settings.value).duel * 1000),
     );
   }
 });

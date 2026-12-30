@@ -3133,7 +3133,7 @@ components:
     EventTypeSettings:
       type: object
       description: The settings of an event but its period and access, which belong to each competition, its display name, and the participants of finals set aside
-      required: [measure, format, finalsSource, finalists, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalsSource, finalists, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, duelSeconds, winnerSeconds, podiumSeconds, attempts, attemptsPerDistance, minDistance, allowDistanceChange, best, precision, rounding, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/EventSettings/properties/measure' }
         format: { $ref: '#/components/schemas/EventSettings/properties/format' }
@@ -3145,6 +3145,9 @@ components:
         bracketSeeds: { $ref: '#/components/schemas/EventSettings/properties/bracketSeeds' }
         portraitStyle: { $ref: '#/components/schemas/EventSettings/properties/portraitStyle' }
         announcements: { $ref: '#/components/schemas/EventSettings/properties/announcements' }
+        duelSeconds: { $ref: '#/components/schemas/EventSettings/properties/duelSeconds' }
+        winnerSeconds: { $ref: '#/components/schemas/EventSettings/properties/winnerSeconds' }
+        podiumSeconds: { $ref: '#/components/schemas/EventSettings/properties/podiumSeconds' }
         attempts: { $ref: '#/components/schemas/EventSettings/properties/attempts' }
         attemptsPerDistance: { $ref: '#/components/schemas/EventSettings/properties/attemptsPerDistance' }
         minDistance: { $ref: '#/components/schemas/EventSettings/properties/minDistance' }
@@ -3181,7 +3184,7 @@ components:
 
     EventSettings:
       type: object
-      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, rankedFilter, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
+      required: [measure, format, finalsSource, finalists, finalsExcluded, finalsFilter, rankedFilter, smallFinal, waitForOpponent, livePortraits, bracketSeeds, portraitStyle, announcements, duelSeconds, winnerSeconds, podiumSeconds, attempts, attemptsPerDistance, minDistance, allowDistanceChange, start, end, access, best, precision, rounding, displayName, recentRuns, resultRows, rankingRows, highlightSeconds, highlightUntilNext, virtualRanking, liveColumns, resultsColumns, trigger, triggerKey, focusFlash, focusSound, udaHeader, udaColumns, udaSeparator, udaSort]
       properties:
         measure: { $ref: '#/components/schemas/Measure' }
         format:
@@ -3219,6 +3222,9 @@ components:
         bracketSeeds: { type: string, enum: [none, first, all], description: 'In finals, the places of the finalists in the qualification beside them in the brackets: in none of their rounds, the first one (the default) or all' }
         portraitStyle: { $ref: '#/components/schemas/PortraitStyle' }
         announcements: { type: boolean, description: 'In finals, whether the live page announces each duel and its winner on the whole screen, and animates the podium at the end' }
+        duelSeconds: { type: number, minimum: 3, maximum: 30, description: 'In finals, how long the live page announces a duel, in seconds; its finalists cannot get ready meanwhile' }
+        winnerSeconds: { type: number, minimum: 3, maximum: 30, description: 'In finals, how long the live page announces the winner of a duel, in seconds' }
+        podiumSeconds: { type: number, minimum: 3, maximum: 30, description: 'In finals, how long the live page animates the podium, confetti included, in seconds' }
         attempts:
           type: [integer, 'null']
           minimum: 1
@@ -3446,6 +3452,9 @@ components:
         bracketSeeds: { type: string, enum: [none, first, all], description: first by default }
         portraitStyle: { $ref: '#/components/schemas/PortraitStyle' }
         announcements: { type: boolean, description: true by default }
+        duelSeconds: { type: number, minimum: 3, maximum: 30, description: 6.5 by default }
+        winnerSeconds: { type: number, minimum: 3, maximum: 30, description: 7.5 by default }
+        podiumSeconds: { type: number, minimum: 3, maximum: 30, description: 9 by default }
         attempts: { type: [integer, 'null'], minimum: 1 }
         attemptsPerDistance: { type: [integer, 'null'], minimum: 1 }
         minDistance: { type: [integer, 'null'], minimum: 1, maximum: 99999 }
