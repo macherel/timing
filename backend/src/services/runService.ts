@@ -36,11 +36,14 @@ import {
     DEFAULT_SORT,
     csvCell,
     defaultColumns,
+    DISPLAY_VARIABLES,
     HEADER_VARIABLES,
     LINE_VARIABLES,
+    LIVE_VARIABLES,
     parseSort,
     parseTemplate,
     renderTemplate,
+    templateColumns,
     TemplateError,
     udaColumnsProblems,
     type UdaColumn,
@@ -825,18 +828,41 @@ async function udaExportOf(dir: string, rows: Row[], settings?: EventSettings, p
 /**
  * The variables of the templates of the columns of the rankings of the live and results pages (see participantLines),
  * for each participant of an event, with the cells of their row in their participant file, by the name of its column
- * (for col("…")); null for an unknown event.
+ * (for col("…")); null for an unknown event. For the other computers of the network (`shownOnly`), only the cells the
+ * columns of these rankings show: the file may hold others that are nobody else's business (a birth date, an e-mail…).
  */
 export async function eventStandings(
     competition: string,
-    event: string
+    event: string,
+    shownOnly = false
 ): Promise<{ common: Record<string, Value>; lines: { bib: string; vars: Record<string, Value>; columns: Record<string, string> }[] } | null> {
     const dir = await eventDir(competition, event);
     if (!dir) return null;
     const rows = await readRows(resultsFile(dir));
     const read = await exportEvent(dir, rows);
     const { common, lines } = participantLines(rows, read.participants, read.settings, { competition, event }, read.ranks, read.unranked);
-    return { common, lines: lines.map(({ bib, vars, participant }) => ({ bib, vars, columns: participant.columns })) };
+    const shownCells = shownOnly ? rankingCells(read.settings) : (_vars: Record<string, Value>, cells: Record<string, string>) => cells;
+    return { common, lines: lines.map(({ bib, vars, participant }) => ({ bib, vars, columns: shownCells(vars, participant.columns) })) };
+}
+
+// The languages of the pages: the variable lang of the columns of the rankings
+const PAGE_LANGUAGES = ['en', 'fr', 'de'];
+
+/** Gives the cells of a participant that the columns of the rankings of the live and results pages read. */
+function rankingCells({ liveColumns, resultsColumns }: EventSettings): (vars: Record<string, Value>, cells: Record<string, string>) => Record<string, string> {
+    // The usual columns, without settings, read none
+    const templates = [
+        ...(liveColumns ?? []).map(({ value }) => parseTemplate(value, LIVE_VARIABLES)),
+        ...(resultsColumns ?? []).map(({ value }) => parseTemplate(value, DISPLAY_VARIABLES)),
+    ];
+    return (vars, cells) => {
+        const byKey = new Map(Object.entries(cells).map(([title, value]) => [headerKey(title), value]));
+        const column = (name: string) => byKey.get(headerKey(name)) ?? '';
+        const used = new Set(
+            PAGE_LANGUAGES.flatMap((lang) => templates.flatMap((template) => [...templateColumns(template, { vars: { ...vars, lang }, column })])).map(headerKey),
+        );
+        return Object.fromEntries(Object.entries(cells).filter(([title]) => used.has(headerKey(title))));
+    };
 }
 
 /**

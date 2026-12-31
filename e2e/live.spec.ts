@@ -50,6 +50,19 @@ test('follows the race page: next up, ready, running, finished, waiting', async 
   await expect(card.locator('.clock.done')).toBeVisible();
 });
 
+test('counts the running clock on the clock of the server, whatever that of the phone', async ({ page, request }) => {
+  // An hour ahead
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 3_600_000;
+  });
+  await page.goto('/CFM26/100m/live');
+  const ready = await request.post('/api/lines/Line%201/ready', { data: { competition: 'CFM26', event: '100m', bib: '7' } });
+  expect(ready.ok()).toBe(true);
+  await cross(request, 'start');
+  await expect(page.locator('.lane').getByRole('timer')).toHaveText(/^\d{1,2}\.\d$/);
+});
+
 test('shows the display name of the event as its title, and only it in full screen', async ({ page }) => {
   await page.goto('/CFM26/100m/live');
   const title = page.locator('.switch-button');

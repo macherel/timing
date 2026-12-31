@@ -771,6 +771,24 @@ describe('event settings', () => {
         expect((await call('GET', '/competitions/CFM26/nope/standings')).status).toBe(404);
     });
 
+    it('only gives the other computers the cells of the participant files that the rankings show', async () => {
+        writeFiles({ 'CFM26/100m/men.csv': 'Bib;Name;Club;Nation FR;Nation EN;Birth Date;E-mail\n7;Hugo Guérin;CNM;Suisse;Switzerland;2001-02-03;hugo@example.org\n' });
+        const columnsOf = async (headers: Record<string, string>) =>
+            ((await (await fetch(`${base}/competitions/CFM26/100m/standings`, { headers })).json()) as any).lines[0].columns;
+        const other = { 'X-Forwarded-For': '192.0.2.10' };
+        expect(await columnsOf(other)).toEqual({});
+
+        const settings = {
+            liveColumns: [{ title: '', value: '{if rank == 1}{upper(col("CLUB"))}{end}' }],
+            resultsColumns: [{ title: '', value: '{col("nation " + lang)}' }],
+        };
+        expect((await call('PUT', '/competitions/CFM26/100m/settings', { settings })).status).toBe(200);
+        // Whatever the condition says now, and in every language
+        expect(await columnsOf(other)).toEqual({ Club: 'CNM', 'Nation FR': 'Suisse', 'Nation EN': 'Switzerland' });
+        // The settings page, on this computer, offers them all
+        expect(Object.keys(await columnsOf({}))).toHaveLength(7);
+    });
+
     it('saves the columns of the rankings of the live and results pages, and refuses wrong ones', async () => {
         const columns = { liveColumns: [{ title: '#', value: '{rank}' }, { title: 'Time', value: '{liveBest}' }], resultsColumns: [{ title: '{if lang == "fr"}Club{else}Team{end}', value: '{col("Club")}' }] };
         const { status, body } = await call('PUT', '/competitions/CFM26/100m/settings', { settings: columns });

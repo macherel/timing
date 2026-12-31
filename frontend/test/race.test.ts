@@ -7,7 +7,20 @@ import { cellText, defaultRankingColumns, rankingColumns, sameColumns, templateP
 import { rankAt, rankParticipants } from '../src/race/ranking';
 import { countsAsAttempt, eliminatedAt, failedAt, openDistance, recentRunsOf, sameRun } from '../src/race/results';
 import { takenParticipants } from '../src/race/takenParticipants';
+import { clockOffset } from '../src/serverClock';
 import type { LiveInstance, Participant, RunResult } from '../src/types';
+
+describe('server clock', () => {
+  it('is measured from the quickest request, halfway through it', () => {
+    expect(clockOffset([])).toBeNull();
+    expect(
+      clockOffset([
+        { sentAt: 1000, receivedAt: 1900, serverTime: 6800 },
+        { sentAt: 2000, receivedAt: 2040, serverTime: 7020 },
+      ]),
+    ).toBe(5000);
+  });
+});
 
 describe('format', () => {
   it('shows race times with milliseconds, and minutes from one minute', () => {

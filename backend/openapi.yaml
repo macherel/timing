@@ -880,7 +880,8 @@ paths:
         For each participant of the event (and any other bib with runs), the variables of the templates of the columns
         of the rankings of the live and results pages (liveColumns, resultsColumns): those of the lines of the UDA
         export, as it computes them, and the cells of their row in their participant file by column name, for
-        col("…"). common holds the variables of the titles.
+        col("…"). common holds the variables of the titles. The other computers of the network only get the cells that
+        the columns of these rankings show.
       operationId: eventStandings
       responses:
         '200':

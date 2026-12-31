@@ -19,6 +19,7 @@ import type {
 } from '../types';
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
+import { serverNow, syncServerClock } from '../serverClock';
 import { formatDuration, formatValue, parseInstant } from '../format';
 import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf } from '../race/results';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
@@ -47,6 +48,7 @@ import { event, eventExists, competitionName, competitionsLoaded, loadCompetitio
 // Refresh rate of the running clocks, and otherwise of the "just finished" highlight
 const CLOCK_INTERVAL_MS = 100;
 const IDLE_INTERVAL_MS = 1000;
+const CLOCK_SYNC_INTERVAL_MS = 60_000;
 
 const { t, locale } = useI18n();
 
@@ -184,19 +186,29 @@ function noAttemptLeft(bib: string): boolean {
   return isDistance.value && eliminatedAt(runs, attemptsPerDistance.value) !== null;
 }
 
-// Running clocks: this computer's time corrected by each computer's clock offset
-const now = ref(Date.now());
+// Running clocks: the time of the server (that of a phone may be wrong) corrected by the clock offset of each computer
+const now = ref(serverNow());
 let clockTimer: ReturnType<typeof setInterval> | undefined;
 const anyRunning = computed(() => onTrack.value.some((lane) => cardState(lane).kind === 'running'));
 watch(
   anyRunning,
   (running) => {
     clearInterval(clockTimer);
-    clockTimer = setInterval(() => (now.value = Date.now()), running ? CLOCK_INTERVAL_MS : IDLE_INTERVAL_MS);
+    clockTimer = setInterval(() => (now.value = serverNow()), running ? CLOCK_INTERVAL_MS : IDLE_INTERVAL_MS);
   },
   { immediate: true },
 );
 onUnmounted(() => clearInterval(clockTimer));
+// Measured on each connection too, and again when the page is shown: a phone may have set its clock meanwhile
+const clockSyncTimer = setInterval(syncServerClock, CLOCK_SYNC_INTERVAL_MS);
+const onVisible = () => {
+  if (document.visibilityState === 'visible') syncServerClock();
+};
+document.addEventListener('visibilitychange', onVisible);
+onUnmounted(() => {
+  clearInterval(clockSyncTimer);
+  document.removeEventListener('visibilitychange', onVisible);
+});
 const elapsed = (instance: LiveInstance, startedAt: string) => now.value + instance.clockOffsetMs - parseInstant(startedAt);
 
 // The last run ended on each line of each computer, kept until another one ends on that line: the computers forget it
@@ -571,6 +583,7 @@ function onMessage(message: ServerMessage): void {
 useRaceSocket({
   onMessage,
   onConnect: () => {
+    syncServerClock();
     loadLive();
     loadFinals();
     loadResults();

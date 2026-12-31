@@ -383,24 +383,23 @@ function evaluate(expr: Expr, scope: Scope): Value {
     }
 }
 
-/** The variables a template uses, in its expressions and conditions. */
-export function templateVariables(template: Template): Set<string> {
-    const found = new Set<string>();
-    const visit = (expr: Expr): void => {
-        if (expr.kind === 'var') found.add(expr.name);
-        else if (expr.kind === 'call') expr.args.forEach(visit);
-        else if (expr.kind === 'unary') visit(expr.operand);
+/** Calls `visit` with every expression of a template, those of its conditions and those inside others included. */
+function visitExpressions(template: Template, visit: (expr: Expr) => void): void {
+    const walkExpr = (expr: Expr): void => {
+        visit(expr);
+        if (expr.kind === 'call') expr.args.forEach(walkExpr);
+        else if (expr.kind === 'unary') walkExpr(expr.operand);
         else if (expr.kind === 'binary') {
-            visit(expr.left);
-            visit(expr.right);
+            walkExpr(expr.left);
+            walkExpr(expr.right);
         }
     };
     const walk = (nodes: Node[]): void => {
         for (const node of nodes) {
-            if (node.kind === 'expr') visit(node.expr);
+            if (node.kind === 'expr') walkExpr(node.expr);
             else if (node.kind === 'if') {
                 for (const branch of node.branches) {
-                    visit(branch.condition);
+                    walkExpr(branch.condition);
                     walk(branch.body);
                 }
                 walk(node.otherwise);
@@ -408,6 +407,31 @@ export function templateVariables(template: Template): Set<string> {
         }
     };
     walk(template.nodes);
+}
+
+/** The variables a template uses, in its expressions and conditions. */
+export function templateVariables(template: Template): Set<string> {
+    const found = new Set<string>();
+    visitExpressions(template, (expr) => {
+        if (expr.kind === 'var') found.add(expr.name);
+    });
+    return found;
+}
+
+/**
+ * The columns of the participant file a template can read for a scope, as named in its col("…") calls, whichever of
+ * its conditions are true. A name that cannot be worked out is left out.
+ */
+export function templateColumns(template: Template, scope: Scope): Set<string> {
+    const found = new Set<string>();
+    visitExpressions(template, (expr) => {
+        if (expr.kind !== 'call' || expr.name !== 'col') return;
+        try {
+            found.add(toText(evaluate(expr.args[0], scope)));
+        } catch (error) {
+            if (!(error instanceof TemplateError)) throw error;
+        }
+    });
     return found;
 }
 

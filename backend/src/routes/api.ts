@@ -391,7 +391,7 @@ router.delete('/event-types/:name', async (req: Request, res: Response) => {
 
 // Live and results pages of an event: the variables of the templates of the columns of their ranking, by participant
 router.get('/competitions/:competition/:event/standings', async (req: Request, res: Response) => {
-    const standings = await eventStandings(String(req.params.competition), String(req.params.event));
+    const standings = await eventStandings(String(req.params.competition), String(req.params.event), !isLocalRequest(req));
     if (!standings) {
         res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
