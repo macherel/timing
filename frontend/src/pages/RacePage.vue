@@ -98,12 +98,13 @@ const outsidePeriod = computed(() => {
 // Why runs and result changes are disabled (locked, or outside the period unless access is open), or null.
 // The backend checks it too: this only avoids offering actions that would be refused.
 const closedReason = computed(() => {
+  if (currentCompetition.value?.locked) return t('race.reason.competitionLocked');
   if (settings.value.access === 'locked') return t('race.reason.locked');
   if (settings.value.access === 'open') return null;
   return outsidePeriod.value;
 });
 // Open although the period would close it: shown as a reminder, so it is not left open by mistake
-const forcedOpen = computed(() => settings.value.access === 'open' && outsidePeriod.value !== null);
+const forcedOpen = computed(() => !currentCompetition.value?.locked && settings.value.access === 'open' && outsidePeriod.value !== null);
 const loadingParticipants = ref(false);
 const selected = ref<Participant | null>(null);
 const picker = ref<InstanceType<typeof ParticipantPicker> | null>(null);

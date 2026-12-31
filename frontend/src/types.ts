@@ -547,6 +547,10 @@ export interface ConfigFileResponse {
 export interface CompetitionSummary {
   name: string;
   events: string[];
+  // Only when the whole competition is locked: none of its events can be changed, whatever their settings
+  locked?: true;
+  // Only on another computer than the one of the app: its first open event
+  openEvent?: string;
 }
 
 /** A file of an event folder (GET /api/competitions/:competition/:event/files) */

@@ -11,6 +11,9 @@ info:
     - Instants are ISO 8601 in UTC. Run starts and finishes come from the hardware and have up to nanosecond
       precision (e.g. `2026-11-05T10:00:12.345678901Z`); event periods are to the minute
       (e.g. `2026-11-05T07:00Z`).
+    - From another computer of the network, only the reads of the live and results pages are allowed: every other route
+      answers 403 with `code: localOnly`, but the `/sync/…` ones, which need signed requests. A competition without an
+      open event does not exist for it (404, left out of the lists and of `/live`, `workDir` being empty).
     - Changes are also pushed to the pages over a WebSocket on the same port (see backend/README.md): this API
       returns the state, the WebSocket tells when it changed.
     - The routes are listed in backend/src/routes/api.ts. `npm test` checks that this file lists the same routes.
@@ -20,7 +23,8 @@ info:
 servers:
   - url: http://localhost:3001/api
     description: Local app (the port is set by --port, PORT or port in config.yaml)
-# No authentication: the app is used on a local network. Only the sync routes between instances need the sync key
+# No authentication on the computer the app runs on. The other computers only get the routes of the live and results
+# pages (PUBLIC_READS in src/utils/networkAccess.ts), and the sync routes with requests signed with the sync key
 security: []
 tags:
   - name: Status
@@ -54,13 +58,13 @@ tags:
   - name: Administration lock
     description: |
       With an `adminPassword` in config.yaml, the pages hide the administration pages and the event settings
-      until the password is typed. Only the pages are locked, not the API.
+      until the password is typed. Only the pages are locked, not the API of this computer.
   - name: Simulated gates
     description: Gate crossings over HTTP, only when the server is started with `TIMING_SIMULATE_GATES=1`
   - name: Sync
     description: |
-      Between instances with the same sync key. Except `GET /sync`, these routes need the hash of the key in the
-      `x-timing-sync` header, and answer 403 otherwise.
+      Between instances with the same sync key. Except `GET /sync`, these routes need requests signed with the
+      key (see the `syncKey` security scheme), and answer 403 otherwise. Their responses are signed too.
 
 paths:
   /status:
@@ -282,6 +286,48 @@ paths:
         '409': { $ref: '#/components/responses/Exists' }
         '422':
           description: Invalid name, or unknown event type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /competitions/{competition}/lock:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+    put:
+      tags: [Competitions]
+      summary: Locks or unlocks a whole competition
+      description: |
+        While it is locked, no run can be timed and no result changed in any of its events, whatever their settings
+        (which are kept), and the other computers of the network do not see it. Saved in the competition.yaml of its
+        folder (synced). Pages get a `COMPETITIONS_UPDATE` message. Only the pages hide it while the administration is
+        locked.
+      operationId: lockCompetition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locked]
+              properties:
+                locked: { type: boolean }
+      responses:
+        '200':
+          description: The lock saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [locked]
+                properties:
+                  locked: { type: boolean }
+        '400':
+          description: locked is not a boolean
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '404':
+          description: Unknown competition
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -2491,10 +2537,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [protected, unlocked]
+                required: [protected, unlocked, remote]
                 properties:
                   protected: { type: boolean, description: Whether config.yaml has an adminPassword }
                   unlocked: { type: boolean, description: Whether the token unlocks the administration }
+                  remote: { type: boolean, description: 'Whether the request comes from another computer, which only has the live and results pages' }
 
   /admin/unlock:
     post:
@@ -2530,7 +2577,7 @@ paths:
     get:
       tags: [Sync]
       summary: Whether sync is on, and the other computers found
-      description: Public, unlike the other sync routes (shown in the page menu).
+      description: Shown in the page menu. Without a signature, unlike the other sync routes, but only on this computer.
       operationId: getSyncStatus
       responses:
         '200':
@@ -2653,10 +2700,12 @@ components:
     syncKey:
       type: apiKey
       in: header
-      name: x-timing-sync
+      name: x-timing-signature
       description: |
-        SHA-256 (hex) of `timing-sync\n<key>`, where `<key>` is the sync key of config.yaml. It only keeps instances
-        of other competitions apart: it is not a protection against someone on the network.
+        HMAC-SHA256 (hex) of the request (method, URL, id of the computer it is for, time, nonce, SHA-256 of the
+        body) with a secret derived from the sync key of config.yaml, see src/services/syncAuth.ts. The time (within
+        30 s) and the nonce (used once) are in the `x-timing-time` and `x-timing-nonce` headers. The response has its
+        own signature in the same header.
 
   parameters:
     SponsorPlacementQuery:
@@ -2750,7 +2799,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
     NotAPeer:
-      description: Sync is off, or the sync key differs
+      description: Sync is off, the sync key differs, or the request is too old or was already received
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problems' }
@@ -3010,6 +3059,8 @@ components:
           type: array
           items: { type: string }
           examples: [['10km', '100m']]
+        locked: { type: boolean, const: true, description: Only when the whole competition is locked }
+        openEvent: { type: string, description: 'Its first open event, only for the other computers of the network' }
 
     Participant:
       type: object

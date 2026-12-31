@@ -11,8 +11,8 @@ import { listEventFiles } from './eventFiles.js';
 import { getLive } from './syncService.js';
 import { exportEvent, chooseRunDuel, finalsOfEvent, finalsRunDuels, recordFinalists } from './finals.js';
 import {
-    closedReason,
     DEFAULT_SETTINGS,
+    eventClosedReason,
     eventDir,
     loadEventSettings,
     parseCsv,
@@ -266,7 +266,7 @@ export async function prepareRun(
     if (!dir) return 'Unknown competition or event.';
 
     const { settings } = await loadEventSettings(dir);
-    const closed = closedReason(settings);
+    const closed = await eventClosedReason(dir, settings);
     if (closed) return `${competition} / ${event} is closed: ${closed}.`;
     // The events timed by hand, and those measuring a distance, run on the manual line, and only them
     if (settings.measure === 'distance' && !isManualLine(line)) {
@@ -547,7 +547,7 @@ export async function disqualifyAbsent(line: string, competition: string, event:
     if (!dir) return 'Unknown competition or event.';
     const { settings } = await loadEventSettings(dir);
     if (settings.format !== 'finals') return `${competition} / ${event} is not finals: only a finalist can be absent.`;
-    const closed = closedReason(settings);
+    const closed = await eventClosedReason(dir, settings);
     if (closed) return `${competition} / ${event} is closed: ${closed}.`;
     await writesDone();
     const finals = await finalsOfEvent(dir, settings);
@@ -598,7 +598,7 @@ export async function qualifyFinalist(competition: string, event: string, duelId
     if (!dir) return { status: 404, problem: 'Unknown competition or event.' };
     const { settings } = await loadEventSettings(dir);
     if (settings.format !== 'finals') return { status: 404, problem: `${competition} / ${event} is not finals.` };
-    const closed = closedReason(settings);
+    const closed = await eventClosedReason(dir, settings);
     if (closed) return { status: 409, problem: `${competition} / ${event} is closed: ${closed}.` };
     await writesDone();
     const finals = await finalsOfEvent(dir, settings);
@@ -642,7 +642,7 @@ export async function cancelQualification(competition: string, event: string, du
     const dir = await eventDir(competition, event);
     if (!dir) return { status: 404, problem: 'Unknown competition or event.' };
     const { settings } = await loadEventSettings(dir);
-    const closed = closedReason(settings);
+    const closed = await eventClosedReason(dir, settings);
     if (closed) return { status: 409, problem: `${competition} / ${event} is closed: ${closed}.` };
     const found = await enqueueWrite(async () => {
         const file = resultsFile(dir);
@@ -1349,7 +1349,7 @@ export async function setResultStatus(
         if (!dir) return { status: 404 as const, problem: 'Unknown competition or event.' };
 
         const { settings } = await loadEventSettings(dir);
-        const closed = closedReason(settings);
+        const closed = await eventClosedReason(dir, settings);
         if (closed) return { status: 409 as const, problem: `${competition} / ${event} is closed: ${closed}.` };
 
         const file = resultsFile(dir);

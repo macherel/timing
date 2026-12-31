@@ -17,7 +17,9 @@ beforeAll(async () => {
     process.env.TIMING_SIMULATE_GATES = '1';
     const { default: apiRouter } = await import('../src/routes/api.js');
     const app = express();
-    app.use(express.json());
+    const { jsonBody, restrictNetworkAccess } = await import('../src/utils/networkAccess.js');
+    app.use('/api', restrictNetworkAccess);
+    app.use(jsonBody());
     app.use('/api', apiRouter);
     server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
@@ -68,6 +70,100 @@ describe('competitions and participants', () => {
         expect(body.participants.map((p: any) => p.bib)).toEqual(['7', '12']);
         expect(body.settings).toEqual({ measure: 'time', format: 'ranking', finalsSource: null, finalists: 8, finalsExcluded: [], finalsFilter: null, rankedFilter: null, smallFinal: false, waitForOpponent: true, livePortraits: true, bracketSeeds: 'first', portraitStyle: 'creature', announcements: true, duelSeconds: 6.5, winnerSeconds: 7.5, podiumSeconds: 9, attempts: null, attemptsPerDistance: null, minDistance: null, allowDistanceChange: false, start: null, end: null, access: 'auto', best: 'shortest', precision: 'hundredth', rounding: 'up', recentRuns: 3, resultRows: 5, rankingRows: 5, highlightSeconds: 15, highlightUntilNext: false, virtualRanking: false, liveColumns: null, resultsColumns: null, displayName: '', trigger: 'gates', triggerKey: 'Space', focusFlash: true, focusSound: true, udaHeader: false, udaColumns: null, udaSeparator: ',', udaSort: 'bib' });
         expect((await call('GET', '/competitions/CFM26/nope/participants')).status).toBe(404);
+    });
+});
+
+describe('other computers of the network', () => {
+    const remote = async (path: string) => {
+        const response = await fetch(`${base}${path}`, { headers: { 'X-Forwarded-For': '192.0.2.10' } });
+        return { status: response.status, body: (await response.json()) as any };
+    };
+    const names = async () => (await remote('/competitions')).body.competitions.map((competition: any) => competition.name);
+
+    it('only show the competitions with an open event, with all their events', async () => {
+        writeFiles({
+            'CFM26/200m/config.yaml': 'access: locked\n',
+            'Locked/100m/config.yaml': 'access: locked\n',
+            'Over/100m/config.yaml': 'start: 2020-01-01T08:00Z\nend: 2020-01-02T08:00Z\n',
+            'Later/100m/config.yaml': 'start: 2999-01-01T08:00Z\n',
+            'Always/100m/config.yaml': 'end: 2020-01-02T08:00Z\naccess: open\n',
+            'Locked/theme.yaml': 'mode: dark\n',
+        });
+        fs.mkdirSync(path.join(workDir(), 'Empty'));
+        expect((await remote('/competitions')).body).toEqual({
+            workDir: '',
+            competitions: [
+                { name: 'Always', events: ['100m'], openEvent: '100m' },
+                { name: 'CFM26', events: ['100m', '200m'], openEvent: '100m' },
+            ],
+        });
+        // On this computer, all of them
+        expect((await call('GET', '/competitions')).body.competitions).toHaveLength(6);
+
+        for (const route of ['settings', 'participants', 'results', 'standings', 'finals', 'sponsors', 'portraits']) {
+            expect((await remote(`/competitions/CFM26/200m/${route}`)).status, route).toBe(200);
+            expect((await remote(`/competitions/Locked/100m/${route}`)).status, route).toBe(404);
+        }
+        expect((await remote('/competitions/Locked/theme')).status).toBe(404);
+        expect((await remote('/sponsors/event/Locked/100m/bank.png')).body.problems).toEqual(['Unknown competition or event.']);
+        expect((await call('GET', '/competitions/Locked/100m/results')).status).toBe(200);
+    });
+
+    it('follow the settings, and leave out of the live page what is timed in a closed competition', async () => {
+        const { messagesForOthers } = await import('../src/services/openCompetitions.js');
+        await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '7' });
+        const runs = async () => (await remote('/live')).body.instances[0].lines.map((line: any) => line.run.status);
+        const { instances } = (await call('GET', '/live')).body;
+        expect(await names()).toEqual(['CFM26']);
+        expect(await runs()).toContain('ready');
+        const sync = { type: 'SYNC_UPDATE', competition: 'CFM26', event: '100m' } as const;
+        expect(await messagesForOthers(sync)).toEqual([sync, { type: 'COMPETITIONS_UPDATE' }]);
+
+        writeFiles({ 'CFM26/100m/config.yaml': 'access: locked\n' });
+        expect(await names()).toEqual([]);
+        expect(await runs()).not.toContain('ready');
+        expect(JSON.stringify(await messagesForOthers({ type: 'LIVE_UPDATE', instances }))).not.toContain('CFM26');
+        expect(await messagesForOthers(sync)).toEqual([{ type: 'COMPETITIONS_UPDATE' }]);
+        expect(await messagesForOthers({ type: 'RULES_UPDATE', competition: 'CFM26', event: '100m' })).toEqual([]);
+        expect(await messagesForOthers({ type: 'THEME_UPDATE', competition: null })).toHaveLength(1);
+    });
+});
+
+describe('competition lock', () => {
+    it('locks every event whatever its settings, then gives them back their own', async () => {
+        writeFiles({ 'CFM26/100m/config.yaml': 'access: open\n' });
+        const ready = () => call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '7' });
+        const remoteList = async () =>
+            ((await (await fetch(`${base}/competitions`, { headers: { 'X-Forwarded-For': '192.0.2.10' } })).json()) as any).competitions;
+        expect(await remoteList()).toHaveLength(1);
+
+        expect(await call('PUT', '/competitions/CFM26/lock', { locked: true })).toEqual({ status: 200, body: { locked: true } });
+        expect((await call('GET', '/competitions')).body.competitions).toEqual([{ name: 'CFM26', events: ['100m'], locked: true }]);
+        expect(await ready()).toMatchObject({ status: 409, body: { problems: ['CFM26 / 100m is closed: its competition is locked.'] } });
+        expect(await remoteList()).toEqual([]);
+        expect((await call('GET', '/competitions/CFM26/100m/settings')).body.settings.access).toBe('open');
+
+        await call('PUT', '/competitions/CFM26/lock', { locked: false });
+        // Written, not deleted: the other computers unlock it too
+        expect(readFile('CFM26/competition.yaml')).toContain('locked: false');
+        expect((await call('GET', '/competitions')).body.competitions).toEqual([{ name: 'CFM26', events: ['100m'] }]);
+        expect(await remoteList()).toHaveLength(1);
+        expect((await ready()).status).toBe(200);
+    });
+
+    it('refuses changes of the results of a locked competition', async () => {
+        await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '7' });
+        await cross('start');
+        await cross('finish');
+        const [run] = await waitForResults(1);
+        await call('PUT', '/competitions/CFM26/lock', { locked: true });
+        const change = { bib: '7', start: run.start, status: 'invalid' };
+        expect((await call('PATCH', '/competitions/CFM26/100m/results', change)).status).toBe(409);
+    });
+
+    it('refuses an unknown competition or a wrong value', async () => {
+        expect((await call('PUT', '/competitions/Nope/lock', { locked: true })).status).toBe(404);
+        expect((await call('PUT', '/competitions/CFM26/lock', {})).status).toBe(400);
     });
 });
 
@@ -962,18 +1058,18 @@ describe('device configuration', () => {
 
 describe('administration lock', () => {
     it('is unlocked without password', async () => {
-        expect((await call('GET', '/admin/lock')).body).toEqual({ protected: false, unlocked: true });
+        expect((await call('GET', '/admin/lock')).body).toEqual({ protected: false, unlocked: true, remote: false });
         expect((await call('POST', '/admin/unlock', { password: 'x' })).status).toBe(401);
     });
 
     it('unlocks with the token of the right password, until the password changes', async () => {
         writeFiles({ 'config.yaml': 'adminPassword: secret\ndevices: []\n' });
-        expect((await call('GET', '/admin/lock')).body).toEqual({ protected: true, unlocked: false });
+        expect((await call('GET', '/admin/lock')).body).toEqual({ protected: true, unlocked: false, remote: false });
         expect((await call('POST', '/admin/unlock', { password: 'wrong' })).status).toBe(401);
 
         const { status, body } = await call('POST', '/admin/unlock', { password: 'secret' });
         expect(status).toBe(200);
-        expect((await call('GET', `/admin/lock?token=${body.token}`)).body).toEqual({ protected: true, unlocked: true });
+        expect((await call('GET', `/admin/lock?token=${body.token}`)).body).toEqual({ protected: true, unlocked: true, remote: false });
         expect((await call('GET', '/admin/lock?token=other')).body.unlocked).toBe(false);
 
         writeFiles({ 'config.yaml': 'adminPassword: changed\ndevices: []\n' });

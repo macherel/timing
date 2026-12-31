@@ -1,8 +1,10 @@
-import { Server as HTTPServer } from 'http';
+import type { IncomingMessage, Server as HTTPServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMessage, ServerMessage, Viewing } from '../types/messages.js';
 import { createLogger } from '../utils/logger.js';
 import { notifyActivityChange } from '../utils/localChanges.js';
+import { isLocalRequest, isSameOrigin } from '../utils/networkAccess.js';
+import { messagesForOthers } from '../services/openCompetitions.js';
 
 const log = createLogger('WebSocket');
 
@@ -10,6 +12,10 @@ let wss: WebSocketServer | null = null;
 
 // The competition, event, line and selected participant each connected race page shows
 const views = new Map<WebSocket, Viewing>();
+// The pages of the other computers of the network, which only hear about the open competitions
+const others = new Set<WebSocket>();
+// Their messages, prepared one after the other to keep their order
+let othersQueue: Promise<void> = Promise.resolve();
 
 /** What the race pages connected now show, without duplicates. */
 export function getViewing(): Viewing[] {
@@ -49,11 +55,14 @@ export function setupWebSocketServer(): { attach: (httpServer: HTTPServer) => vo
     wss = new WebSocketServer({ noServer: true });
     const server = wss;
 
-    server.on('connection', (ws: WebSocket) => {
+    server.on('connection', (ws: WebSocket, request: IncomingMessage) => {
         log.info('Frontend client connected');
-        ws.on('message', (data) => onClientMessage(ws, data));
+        // The live and results pages of the other computers only listen
+        if (isLocalRequest(request)) ws.on('message', (data) => onClientMessage(ws, data));
+        else others.add(ws);
         ws.on('close', () => {
             log.info('Frontend client disconnected');
+            others.delete(ws);
             if (views.delete(ws)) notifyActivityChange();
         });
         ws.on('error', (error) => log.error('Client error:', error));
@@ -62,7 +71,14 @@ export function setupWebSocketServer(): { attach: (httpServer: HTTPServer) => vo
     log.info('WebSocket server ready');
     return {
         attach: (httpServer) =>
-            httpServer.on('upgrade', (request, socket, head) => server.handleUpgrade(request, socket, head, (ws) => server.emit('connection', ws, request))),
+            httpServer.on('upgrade', (request, socket, head) => {
+                // A page of another website: browsers let it connect, unlike its HTTP requests
+                if (!isSameOrigin(request)) {
+                    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+                    return;
+                }
+                server.handleUpgrade(request, socket, head, (ws) => server.emit('connection', ws, request));
+            }),
     };
 }
 
@@ -77,8 +93,19 @@ export function broadcastToUI(message: ServerMessage): void {
 
     const payload = JSON.stringify(message);
     wss.clients.forEach((client) => {
-        if (client.readyState === WebSocket.OPEN) {
+        if (client.readyState === WebSocket.OPEN && !others.has(client)) {
             client.send(payload);
         }
     });
+    if (others.size === 0) return;
+    othersQueue = othersQueue
+        // As it was when it was sent, whatever changed meanwhile
+        .then(() => messagesForOthers(JSON.parse(payload)))
+        .then((messages) => {
+            for (const client of others) {
+                if (client.readyState !== WebSocket.OPEN) continue;
+                for (const shown of messages) client.send(JSON.stringify(shown));
+            }
+        })
+        .catch((error) => log.error('Cannot send a message to the other computers:', error));
 }

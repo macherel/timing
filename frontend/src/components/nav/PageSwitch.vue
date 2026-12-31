@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import { RouterLink, useRoute } from 'vue-router';
+import { remoteViewer } from '../../adminLock';
 import { LIST_TARGETS, listTarget, pageLock, type ListTarget } from '../../selection';
 
 /**
  * Discreet race / live / results toggle of the navigation bar, as three small icons (a stopwatch, a broadcast, a podium), named by their
  * tooltip. On a race page, goes to the other page on the same competition and
  * event; on the home page, chooses which of them a click in the list of the competitions opens. While a run is in
- * progress, the race page cannot be left: the other page is shown disabled.
+ * progress, the race page cannot be left: the other page is shown disabled. Another computer has no race page.
  */
-const PAGES = LIST_TARGETS;
+const pages = computed(() => LIST_TARGETS.filter((page) => page !== 'race' || !remoteViewer.value));
 
 const route = useRoute();
 const onList = () => route.path === '/';
@@ -25,7 +27,7 @@ const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) 
   <nav class="page-switch" :aria-label="$t('nav.pageSwitch')">
     <component
       :is="pageLock && !isCurrent(page) ? 'span' : RouterLink"
-      v-for="page in PAGES"
+      v-for="page in pages"
       :key="page"
       v-bind="pageLock && !isCurrent(page) ? { 'aria-disabled': 'true' } : { to: linkTo(page), replace: onList() }"
       class="option"

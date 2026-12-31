@@ -83,6 +83,17 @@ describe('portraits', () => {
     });
 });
 
+describe('competition lock', () => {
+    beforeEach(resetWorkDir);
+
+    it('allows the competition.yaml of a competition, and lists it', async () => {
+        expect(syncedFilePath('CFM26/competition.yaml')).toBe(`${workDir()}/CFM26/competition.yaml`);
+        for (const path of ['competition.yaml', 'sponsors/competition.yaml', '../competition.yaml']) expect(syncedFilePath(path), path).toBeNull();
+        writeFiles({ 'CFM26/100m/men.csv': '1;Hugo', 'CFM26/competition.yaml': 'locked: true\n' });
+        expect((await buildManifest()).files.map((file) => file.path)).toContain('CFM26/competition.yaml');
+    });
+});
+
 describe('themes', () => {
     beforeEach(resetWorkDir);
 

@@ -18,9 +18,10 @@ export default defineConfig({
   server: {
     // The templates of the columns come from the backend (src/templates.ts)
     fs: { allow: ['..'] },
-    // In dev mode the backend runs separately; same-origin /api calls are forwarded to it
+    // In dev mode the backend runs separately; same-origin /api calls are forwarded to it, with the address they come
+    // from (xfwd): the backend only gives the live and results pages to the other computers (npm run dev:lan)
     proxy: {
-      '/api': 'http://localhost:3001',
+      '/api': { target: 'http://localhost:3001', xfwd: true },
     },
   },
 })

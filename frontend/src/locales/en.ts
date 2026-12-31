@@ -306,6 +306,7 @@ export default {
     titleLive: 'Choose the competition and event to show live',
     titleResults: 'Choose the competition and event to show the results of',
     // {dir} is the working directory
+    noneOpen: 'No competition is open at the moment.',
     noCompetition:
       'No competition yet. Create one folder per competition in {dir}, one subfolder per event, and put the participant CSV files in it:',
     noCompetitionThen: 'Then reload the page.',
@@ -453,12 +454,22 @@ export default {
     problems: '{n} problem | {n} problems',
   },
 
+  competitionLock: {
+    lock: 'Lock the competition {competition}',
+    unlock: 'Unlock the competition {competition}',
+    locked: 'Locked',
+    lockHint: 'At once, no run can be timed and no result changed in any of its events, whatever their settings, and the other computers of the network no longer see it.',
+    lockedHint: 'The competition is locked: none of its events can be timed or changed, and the other computers of the network do not see it. Once unlocked, each event follows its own settings again.',
+    error: 'The lock cannot be changed: {error}',
+  },
+
   race: {
     participantTaken: '{bib} {name} is already selected elsewhere ({where}): choose another participant.',
     // Why an event is closed (or would be): completes "is closed: …" and "is open although …"
     reason: {
       notStarted: 'its period starts on {date}',
       ended: 'its period ended on {date}',
+      competitionLocked: 'its competition is locked',
       locked: 'its results are locked',
     },
     runInProgress: 'A run is in progress: the competition and event cannot change.',
@@ -958,6 +969,7 @@ export default {
       portHint: 'Used at startup: restart the app after a change. Empty for {port} (the port of the app + 1).',
       insecureHere: 'This page is opened without HTTPS: on this computer, the screen may go to sleep during a run. Open the app at one of the HTTPS addresses below.',
       error: 'The state of HTTPS cannot be read: {error}',
+      limited: 'The other computers only have the live and results pages: the rest of the app only opens on this computer.',
       off: 'HTTPS is off: the other computers open the app at its HTTP address.',
       open: 'On the other computers, open the app at one of these addresses (the one of the network they share with this computer):',
       install: 'So that they open it without a warning, install the certificate of this computer once on each of them:',

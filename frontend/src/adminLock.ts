@@ -6,6 +6,9 @@ import { computed, ref } from 'vue';
  *
  * Unlocking gives a token from the server, remembered by this browser. The server says whether it still unlocks:
  * changing the password or restarting the app locks every browser again.
+ *
+ * Opened from another computer of the network, the app only has the live and results pages: the server refuses the rest,
+ * and the administration is locked there without a way to unlock it.
  */
 
 const STORAGE_KEY = 'timing.adminToken';
@@ -13,9 +16,13 @@ const STORAGE_KEY = 'timing.adminToken';
 // Whether config.yaml has a password, and whether this browser typed it. Unknown until the first check
 const isProtected = ref(false);
 const unlocked = ref(true);
+const remote = ref(false);
 
-export const lockProtected = computed(() => isProtected.value);
-export const adminLocked = computed(() => isProtected.value && !unlocked.value);
+/** Whether the page is opened from another computer than the one the app runs on. */
+export const remoteViewer = computed(() => remote.value);
+/** Whether the administration can be locked and unlocked with the password. */
+export const lockProtected = computed(() => isProtected.value && !remote.value);
+export const adminLocked = computed(() => remote.value || (isProtected.value && !unlocked.value));
 
 function storedToken(): string | null {
   try {
@@ -42,9 +49,10 @@ export async function checkLock(): Promise<void> {
   try {
     const response = await fetch(`/api/admin/lock${token ? `?token=${encodeURIComponent(token)}` : ''}`);
     if (!response.ok) return;
-    const state: { protected: boolean; unlocked: boolean } = await response.json();
+    const state: { protected: boolean; unlocked: boolean; remote: boolean } = await response.json();
     isProtected.value = state.protected;
     unlocked.value = state.unlocked;
+    remote.value = state.remote;
   } catch {
     // Server unreachable: keep the current state
   }

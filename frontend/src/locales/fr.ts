@@ -301,6 +301,7 @@ const fr: Messages = {
     title: 'Choisissez la compétition et l’épreuve à chronométrer',
     titleLive: 'Choisissez la compétition et l’épreuve à afficher en direct',
     titleResults: 'Choisissez la compétition et l’épreuve dont afficher les résultats',
+    noneOpen: 'Aucune compétition n’est ouverte pour le moment.',
     noCompetition:
       'Aucune compétition pour l’instant. Créez un dossier par compétition dans {dir}, un sous-dossier par épreuve, et placez-y les fichiers CSV des participants :',
     noCompetitionThen: 'Rechargez ensuite la page.',
@@ -448,11 +449,21 @@ const fr: Messages = {
     problems: '{n} problème | {n} problèmes',
   },
 
+  competitionLock: {
+    lock: 'Verrouiller la compétition {competition}',
+    unlock: 'Déverrouiller la compétition {competition}',
+    locked: 'Verrouillée',
+    lockHint: 'Aussitôt, plus aucun passage ne peut être chronométré ni aucun résultat modifié dans ses épreuves, quels que soient leurs réglages, et les autres ordinateurs du réseau ne la voient plus.',
+    lockedHint: 'La compétition est verrouillée : aucune de ses épreuves ne peut être chronométrée ni modifiée, et les autres ordinateurs du réseau ne la voient pas. Une fois déverrouillée, chaque épreuve suit de nouveau ses propres réglages.',
+    error: 'Le verrouillage ne peut pas être changé : {error}',
+  },
+
   race: {
     participantTaken: '{bib} {name} est déjà sélectionné ailleurs ({where}) : choisissez un autre participant.',
     reason: {
       notStarted: 'sa période commence le {date}',
       ended: 'sa période s’est terminée le {date}',
+      competitionLocked: 'sa compétition est verrouillée',
       locked: 'ses résultats sont verrouillés',
     },
     runInProgress: 'Un passage est en cours : la compétition et l’épreuve ne peuvent pas changer.',
@@ -950,6 +961,7 @@ const fr: Messages = {
       portHint: 'Utilisé au démarrage : redémarrez l’application après un changement. Vide pour {port} (le port de l’application + 1).',
       insecureHere: 'Cette page est ouverte sans HTTPS : sur cet ordinateur, l’écran peut se mettre en veille pendant une course. Ouvrez l’application à l’une des adresses HTTPS ci-dessous.',
       error: 'L’état du HTTPS ne peut pas être lu : {error}',
+      limited: 'Les autres ordinateurs n’ont que les pages Direct et Résultats : le reste de l’application ne s’ouvre que sur cet ordinateur.',
       off: 'Le HTTPS est désactivé : les autres ordinateurs ouvrent l’application à son adresse HTTP.',
       open: 'Sur les autres ordinateurs, ouvrez l’application à l’une de ces adresses (celle du réseau qu’ils partagent avec cet ordinateur) :',
       install: 'Pour qu’ils l’ouvrent sans avertissement, installez une fois sur chacun le certificat de cet ordinateur :',

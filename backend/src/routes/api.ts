@@ -23,6 +23,7 @@ import {
     listUdaFormats,
     loadEventSettings,
     normalizeEventSettings,
+    saveCompetitionLock,
     saveEventSettings,
     validateEventSettings,
 } from '../services/competitionService.js';
@@ -96,6 +97,9 @@ import { handleCrossing } from '../services/raceService.js';
 import { notifyLocalChange } from '../utils/localChanges.js';
 import { computerName } from '../utils/computerName.js';
 import { lockState, unlock } from '../services/adminLock.js';
+import { isLocalRequest, rawBody } from '../utils/networkAccess.js';
+import { SIGNATURE_HEADER } from '../services/syncAuth.js';
+import { isCompetitionOpen, listOpenCompetitions, openInstances } from '../services/openCompetitions.js';
 import { authorityCertificate, httpsStatus } from '../services/httpsService.js';
 import {
     addParticipant,
@@ -110,7 +114,7 @@ import {
     getLive,
     getSyncStatus,
     isFolderName,
-    isPeerRequest,
+    acceptPeerRequest,
     onPeerActivity,
     onPeerNotification,
     peerRunOf,
@@ -119,6 +123,12 @@ import {
 
 const router = Router();
 const log = createLogger('API');
+
+// Every route about a competition: for the other computers of the network, one that is not open does not exist
+router.param('competition', async (req: Request, res: Response, next, competition: string) => {
+    if (isLocalRequest(req) || (await isCompetitionOpen(competition))) next();
+    else res.status(404).json({ problems: ['Unknown competition or event.'] });
+});
 
 
 // Server health check route
@@ -154,9 +164,11 @@ router.get('/hardware/status', (req: Request, res: Response) => {
     res.json(getHardwareStatus(monitor));
 });
 
-// Race page: competitions of the working directory, with their events
+// Race page: competitions of the working directory, with their events; for the other computers, the open ones only,
+// without the directory
 router.get('/competitions', async (req: Request, res: Response) => {
-    res.json({ workDir: getWorkDir(), competitions: await listCompetitions() });
+    if (isLocalRequest(req)) res.json({ workDir: getWorkDir(), competitions: await listCompetitions() });
+    else res.json({ workDir: '', competitions: await listOpenCompetitions() });
 });
 
 /** Sends why a competition or event cannot be created, or passes on another error. */
@@ -760,6 +772,22 @@ async function requestedCompetitionDir(req: Request, res: Response): Promise<str
     return dir;
 }
 
+// Home page (administration): locks a whole competition ({ locked }), whatever the settings of its
+// events, or unlocks it. The pages read the competitions again, and the other computers get it
+router.put('/competitions/:competition/lock', async (req: Request, res: Response) => {
+    const locked = req.body?.locked;
+    if (typeof locked !== 'boolean') {
+        res.status(400).json({ problems: ['locked must be true or false.'] });
+        return;
+    }
+    const dir = await requestedCompetitionDir(req, res);
+    if (!dir) return;
+    await saveCompetitionLock(dir, locked);
+    broadcastToUI({ type: 'COMPETITIONS_UPDATE' });
+    notifyLocalChange(String(req.params.competition), '');
+    res.json({ locked });
+});
+
 // The theme of a competition (on the pages of its events): its own over the general one, whether it has its own, the
 // general one, and what is wrong in its theme.yaml
 router.get('/competitions/:competition/theme', async (req: Request, res: Response) => {
@@ -1109,8 +1137,8 @@ if (SIMULATE_GATES) {
 }
 
 // Live page: what this computer and the synced ones are doing
-router.get('/live', (req: Request, res: Response) => {
-    res.json({ instances: getLive() });
+router.get('/live', async (req: Request, res: Response) => {
+    res.json({ instances: isLocalRequest(req) ? getLive() : await openInstances(getLive()) });
 });
 
 // Sync: whether it is on and which other computers were found (shown in the navigation bar)
@@ -1118,10 +1146,20 @@ router.get('/sync', (req: Request, res: Response) => {
     res.json(getSyncStatus());
 });
 
-// Sync between instances: only for peers with the same key (its hash is in the x-timing-sync header)
+// Sync between instances: only for peers with the same key, which signs their requests and the responses (see syncAuth.ts)
 router.use('/sync', (req: Request, res: Response, next) => {
-    if (isPeerRequest(req.get('x-timing-sync'))) next();
-    else res.status(403).json({ problems: ['Sync is off, or the sync key differs.'] });
+    const signResponse = acceptPeerRequest(req.method, req.originalUrl, (name) => req.get(name), rawBody(req));
+    if (!signResponse) {
+        res.status(403).json({ problems: ['Sync is off, the sync key differs, or the request is too old.'] });
+        return;
+    }
+    // Every answer goes through send, as text (json) or bytes
+    const send = res.send.bind(res);
+    res.send = (body) => {
+        if (typeof body === 'string' || Buffer.isBuffer(body)) res.set(SIGNATURE_HEADER, signResponse(res.statusCode, body));
+        return send(body);
+    };
+    next();
 });
 
 // Sync: the competition files and results digests this instance offers
@@ -1248,9 +1286,10 @@ router.post('/shutdown', (req: Request, res: Response) => {
     setTimeout(() => shutdown('Closed from a page'), 200);
 });
 
-// Administration lock: whether config.yaml has an adminPassword, and whether ?token= (from unlock) unlocks it
+// Administration lock: whether config.yaml has an adminPassword, and whether ?token= (from unlock) unlocks it; and
+// whether the page is opened from another computer, which only has the live and results pages
 router.get('/admin/lock', (req: Request, res: Response) => {
-    res.json(lockState(req.query.token));
+    res.json({ ...lockState(req.query.token), remote: !isLocalRequest(req) });
 });
 
 // Administration lock: the token for the password typed, to send with GET /admin/lock

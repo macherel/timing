@@ -10,11 +10,12 @@ import { createLogger, errorMessage } from '../utils/logger.js';
 import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
 import { getWorkDir, workDirPath } from '../utils/workDir.js';
 import { setSyncName } from '../utils/computerName.js';
-import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitionService.js';
+import { BACKUP_DIR, COMPETITION_FILE, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitionService.js';
 import { configPath } from './hardware/deviceConfig.js';
 import { isRulesFileName } from './rules.js';
 import { deleteRemovedPortraits, isPortraitName, PORTRAITS_DIR, PORTRAITS_FILE, portraitsDir, syncedPortraitFiles } from './portraits.js';
 import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
+import { acceptRequest, NONCE_HEADER, requestHeaders, sameSignature, secretOf, SIGNATURE_HEADER, signAnnouncement, signResponse, TIME_HEADER } from './syncAuth.js';
 import { THEME_FILE } from './theme.js';
 import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, refreshDuelStarts, releaseDuelStarts, writeUdaResults, type ResultRow } from './runService.js';
 
@@ -23,11 +24,12 @@ const log = createLogger('Sync');
 /**
  * Syncs the competition folders with the other instances of the app on the local network that have the same sync key.
  *
- * - Discovery: every instance broadcasts an announcement on UDP port 41234 (its id, name, HTTP port and a hash of
- *   its key). Instances with the same key hash become peers; a peer that stops announcing is forgotten.
+ * - Discovery: every instance broadcasts an announcement on UDP port 41234 (its id, name, HTTP port and time), signed
+ *   with its key. Instances with the same key become peers; a peer that stops announcing is forgotten.
+ * - Authentication: every announcement, request and response is signed with the key (see syncAuth.ts).
  * - Sync: each instance pulls from each peer, over HTTP: the list of competition files (participant CSVs, event
  *   config.yaml, results-reset.yaml and finals.yaml, the backups of the results and participants of an event, the
- *   theme.yaml of the working directory and of a competition) with their
+ *   theme.yaml of the working directory and of a competition, the competition.yaml of a competition) with their
  *   modification time and hash, and the results file lines.
  *     - A file is copied when the peer's copy is newer; the copy keeps the peer's modification time, so it is not
  *       sent back.
@@ -61,13 +63,14 @@ const SYNCED_EXTENSIONS = ['.csv', '.yaml', '.yml'];
 // 5: results are reset when the participants change (an older peer would send the runs dropped back), backups are synced
 // 6: competitions and events (were events and disciplines): the activity and the results query name them so
 // 8: finals: the results lines have the duel of the run (an older peer would drop it)
-const PROTOCOL = 'timing-sync/8';
+// 9: messages signed with the key (its hash, sent before, was enough to pass for a synced computer)
+const PROTOCOL = 'timing-sync/9';
 
 // Identifies this process in announcements, so it ignores its own and tells peers apart on one computer
 const INSTANCE_ID = crypto.randomUUID();
 
 interface SyncConfig {
-    keyHash: string;
+    secret: Buffer;
     name: string;
 }
 
@@ -84,6 +87,9 @@ interface Peer {
     error: string | null;
     // Peer clock minus this clock, measured at the last sync. The latest change wins, so clocks must roughly agree
     clockOffsetMs: number | null;
+    // The time of its last announcement on its clock, and that clock minus this one then: its requests are dated with it
+    announcedAt: number;
+    announcedOffsetMs: number;
     pulling: boolean;
     pullAgain: boolean;
     // What the peer is doing, for the live page
@@ -115,7 +121,6 @@ const peers = new Map<string, Peer>();
 // Configuration and status
 // ---------------------------------------------------------------------------
 
-const hashKey = (key: string) => crypto.createHash('sha256').update(`timing-sync\n${key}`).digest('hex');
 const sha256 = (data: Buffer | string) => crypto.createHash('sha256').update(data).digest('hex');
 
 /** The sync section of config.yaml, or null when there is no key (sync disabled). */
@@ -138,7 +143,7 @@ function toSyncConfig(section: any): SyncConfig | null {
     const key = section?.key;
     if ((typeof key !== 'string' && typeof key !== 'number') || String(key).trim() === '') return null;
     const name = typeof section?.name === 'string' && section.name.trim() ? section.name.trim() : os.hostname();
-    return { keyHash: hashKey(String(key).trim()), name };
+    return { secret: secretOf(String(key).trim()), name };
 }
 
 /** What the page shows: whether sync is on, and the peers found. */
@@ -158,9 +163,22 @@ export function getSyncStatus() {
     };
 }
 
-/** Whether a request comes from a peer with the same key (the hash is sent in the x-timing-sync header). */
-export function isPeerRequest(keyHash: string | undefined): boolean {
-    return config !== null && keyHash === config.keyHash;
+/**
+ * Checks that a request comes from a peer with the same key (see syncAuth.ts): the function that signs its response, or
+ * null when it does not.
+ */
+export function acceptPeerRequest(
+    method: string,
+    url: string,
+    header: (name: string) => string | undefined,
+    body: Buffer,
+): ((status: number, body: Buffer | string) => string) | null {
+    if (!config) return null;
+    const { secret } = config;
+    const signature = header(SIGNATURE_HEADER);
+    const request = { method, url, to: INSTANCE_ID, time: Number(header(TIME_HEADER)), nonce: header(NONCE_HEADER) ?? '', body };
+    if (signature === undefined || !acceptRequest(secret, request, signature)) return null;
+    return (status, responseBody) => signResponse(secret, signature, status, responseBody);
 }
 
 // ---------------------------------------------------------------------------
@@ -203,7 +221,7 @@ export function stopSyncService(): void {
 /** Re-reads the sync settings, announces this instance, forgets silent peers and pulls from the others. */
 async function tick(): Promise<void> {
     const next = await readSyncConfig();
-    if ((next === null) !== (config === null) || (next && config && next.keyHash !== config.keyHash)) {
+    if ((next === null) !== (config === null) || (next && config && !next.secret.equals(config.secret))) {
         log.info(next ? `Sync on as "${next.name}" (key in config.yaml).` : 'Sync off (no sync key in config.yaml).');
         peers.clear();
         config = next;
@@ -246,16 +264,9 @@ function broadcastAddresses(): string[] {
 
 function announce(): void {
     if (!socket || !config) return;
-    const message = Buffer.from(
-        JSON.stringify({
-            protocol: PROTOCOL,
-            id: INSTANCE_ID,
-            name: config.name,
-            port: httpPort,
-            keyHash: config.keyHash,
-            activity: localActivity(),
-        })
-    );
+    // Signed as the text sent, which the peers check before reading it
+    const payload = JSON.stringify({ id: INSTANCE_ID, name: config.name, port: httpPort, time: Date.now(), activity: localActivity() });
+    const message = Buffer.from(JSON.stringify({ protocol: PROTOCOL, payload, signature: signAnnouncement(config.secret, payload) }));
     for (const address of broadcastAddresses()) {
         socket.send(message, UDP_PORT, address, (error) => {
             // A network without broadcast (e.g. no network at all) only stops discovery on it
@@ -265,17 +276,25 @@ function announce(): void {
 }
 
 function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
+    if (!config) return;
     let message: any;
     try {
-        message = JSON.parse(data.toString('utf8'));
+        const { protocol, payload, signature } = JSON.parse(data.toString('utf8'));
+        if (protocol !== PROTOCOL || typeof payload !== 'string') return;
+        if (!sameSignature(signature, signAnnouncement(config.secret, payload))) return;
+        message = JSON.parse(payload);
     } catch {
         return;
     }
-    if (message?.protocol !== PROTOCOL || message.id === INSTANCE_ID || !config) return;
-    if (message.keyHash !== config.keyHash || !Number.isInteger(message.port)) return;
+    if (typeof message?.id !== 'string' || message.id === INSTANCE_ID) return;
+    if (!Number.isInteger(message.port) || !Number.isFinite(message.time)) return;
+    const announced = { announcedAt: message.time, announcedOffsetMs: message.time - Date.now() };
 
     const known = peers.get(message.id);
     if (known) {
+        // Received already on another network, or an old one sent again by someone else
+        if (message.time <= known.announcedAt) return;
+        Object.assign(known, announced);
         known.lastSeen = Date.now();
         known.address = sender.address;
         known.port = message.port;
@@ -292,6 +311,7 @@ function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
         lastSyncAt: null,
         error: null,
         clockOffsetMs: null,
+        ...announced,
         pulling: false,
         pullAgain: false,
         activity: isActivity(message.activity) ? message.activity : null,
@@ -338,9 +358,11 @@ export async function buildManifest(): Promise<Manifest> {
     const generalStats = await fs.promises.stat(generalTheme).catch(() => null);
     if (generalStats?.isFile()) manifest.files.push({ path: THEME_FILE, mtimeMs: generalStats.mtimeMs, hash: await fileHash(generalTheme, generalStats) });
     for (const competition of await visibleDirs(getWorkDir())) {
-        const theme = path.join(getWorkDir(), competition, THEME_FILE);
-        const themeStats = await fs.promises.stat(theme).catch(() => null);
-        if (themeStats?.isFile()) manifest.files.push({ path: `${competition}/${THEME_FILE}`, mtimeMs: themeStats.mtimeMs, hash: await fileHash(theme, themeStats) });
+        for (const name of [COMPETITION_FILE, THEME_FILE]) {
+            const file = path.join(getWorkDir(), competition, name);
+            const stats = await fs.promises.stat(file).catch(() => null);
+            if (stats?.isFile()) manifest.files.push({ path: `${competition}/${name}`, mtimeMs: stats.mtimeMs, hash: await fileHash(file, stats) });
+        }
         for (const event of await visibleDirs(path.join(getWorkDir(), competition))) {
             const dir = path.join(getWorkDir(), competition, event);
             for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
@@ -413,6 +435,9 @@ function isSponsorPath(parts: string[]): boolean {
     );
 }
 
+/** The competition.yaml of a competition (whether it is locked). */
+const isCompetitionFilePath = (parts: string[]) => parts.length === 2 && parts[1] === COMPETITION_FILE && parts[0].toLowerCase() !== SPONSORS_DIR;
+
 /** Whether a synced path is the general theme, "theme.yaml", or that of a competition, "<competition>/theme.yaml". */
 const isThemePath = (parts: string[]) =>
     parts[parts.length - 1] === THEME_FILE && (parts.length === 1 || (parts.length === 2 && parts[0].toLowerCase() !== SPONSORS_DIR));
@@ -430,7 +455,7 @@ export function syncedFilePath(relative: unknown): string | null {
     const parts = relative.split('/');
     const validName = (name: string) => name !== '' && !name.startsWith('.') && !/[\\/:\0]/.test(name);
     if (!parts.every(validName)) return null;
-    if (isSponsorPath(parts) || isThemePath(parts)) return path.join(getWorkDir(), ...parts);
+    if (isSponsorPath(parts) || isThemePath(parts) || isCompetitionFilePath(parts)) return path.join(getWorkDir(), ...parts);
     // A sponsors folder is not a competition nor an event
     if (parts.slice(0, -1).some((folder) => folder.toLowerCase() === SPONSORS_DIR)) return null;
     const synced =
@@ -451,15 +476,27 @@ export function isFolderName(name: unknown): name is string {
 // Pulling from a peer
 // ---------------------------------------------------------------------------
 
-async function request(peer: Peer, urlPath: string, init: RequestInit = {}): Promise<Response> {
+/** Sends a signed request to a peer, a POST when it has a body, and gives the body of the response once checked. */
+async function request(peer: Peer, urlPath: string, json?: string): Promise<Buffer> {
+    if (!config) throw new Error('sync is off');
+    const { secret } = config;
+    const method = json === undefined ? 'GET' : 'POST';
+    const headers = requestHeaders(secret, { method, url: urlPath, to: peer.id, time: Date.now() + peer.announcedOffsetMs, body: json ?? '' });
     const response = await fetch(`http://${peer.address}:${peer.port}${urlPath}`, {
-        ...init,
-        headers: { 'x-timing-sync': config?.keyHash ?? '', 'content-type': 'application/json', ...init.headers },
+        method,
+        body: json,
+        headers: { 'content-type': 'application/json', ...headers },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`${urlPath}: HTTP ${response.status}`);
-    return response;
+    const body = Buffer.from(await response.arrayBuffer());
+    if (!sameSignature(response.headers.get(SIGNATURE_HEADER), signResponse(secret, headers[SIGNATURE_HEADER], response.status, body))) {
+        throw new Error(`${urlPath}: the response is not signed with the sync key`);
+    }
+    return body;
 }
+
+const requestJson = async (peer: Peer, urlPath: string): Promise<unknown> => JSON.parse((await request(peer, urlPath)).toString('utf8'));
 
 /** Pulls from a peer, one pull at a time; a pull asked for meanwhile runs right after. */
 async function pull(peer: Peer): Promise<void> {
@@ -487,7 +524,7 @@ async function pull(peer: Peer): Promise<void> {
 
 async function pullOnce(peer: Peer): Promise<void> {
     const sentAt = Date.now();
-    const manifest = (await (await request(peer, '/api/sync/manifest')).json()) as Manifest;
+    const manifest = (await requestJson(peer, '/api/sync/manifest')) as Manifest;
     if (manifest.protocol !== PROTOCOL) throw new Error(`the peer speaks ${manifest.protocol}, not ${PROTOCOL}`);
     peer.clockOffsetMs = Date.parse(manifest.serverTime) - (sentAt + Date.now()) / 2;
 
@@ -511,13 +548,17 @@ async function pullOnce(peer: Peer): Promise<void> {
         const local = await fs.promises.stat(file).catch(() => null);
         if (local && ((await fileHash(file, local)) === remote.hash || local.mtimeMs >= remote.mtimeMs)) continue;
 
-        const content = Buffer.from(await (await request(peer, `/api/sync/file?path=${encodeURIComponent(remote.path)}`)).arrayBuffer());
+        const content = await request(peer, `/api/sync/file?path=${encodeURIComponent(remote.path)}`);
         // The file changed on the peer since its list was made: the next pull gets the new version
         if (sha256(content) !== remote.hash) continue;
         await writeSyncedFile(file, content, remote.mtimeMs);
         log.info(`${remote.path} copied from "${peer.name}".`);
         if (isSponsorPath(remote.path.split('/'))) {
             sponsorsCopied = true;
+            continue;
+        }
+        if (isCompetitionFilePath(remote.path.split('/'))) {
+            broadcastToUI({ type: 'COMPETITIONS_UPDATE' });
             continue;
         }
         if (isThemePath(remote.path.split('/'))) {
@@ -545,7 +586,7 @@ async function pullOnce(peer: Peer): Promise<void> {
         if (localRows && resultsDigest(localRows) === remote.digest) continue;
 
         const query = `competition=${encodeURIComponent(remote.competition)}&event=${encodeURIComponent(remote.event)}`;
-        const { rows } = (await (await request(peer, `/api/sync/results?${query}`)).json()) as { rows: ResultRow[] };
+        const { rows } = (await requestJson(peer, `/api/sync/results?${query}`)) as { rows: ResultRow[] };
         await fs.promises.mkdir(path.join(getWorkDir(), remote.competition, remote.event), { recursive: true });
         if (await mergeResultRows(remote.competition, remote.event, rows)) {
             mark(remote.competition, remote.event);
@@ -586,7 +627,7 @@ async function writeSyncedFile(file: string, content: Buffer, mtimeMs: number): 
 /** Asks every peer to pull now (after a change here). */
 function notifyPeers(): void {
     for (const peer of peers.values()) {
-        request(peer, '/api/sync/notify', { method: 'POST', body: JSON.stringify({ id: INSTANCE_ID }) }).catch((error) =>
+        request(peer, '/api/sync/notify', JSON.stringify({ id: INSTANCE_ID })).catch((error) =>
             log.debug(`Cannot notify "${peer.name}":`, errorMessage(error))
         );
     }
@@ -665,7 +706,7 @@ function broadcastLive(): void {
 function pushActivity(): void {
     const body = JSON.stringify({ id: INSTANCE_ID, activity: localActivity() });
     for (const peer of peers.values()) {
-        request(peer, '/api/sync/activity', { method: 'POST', body }).catch((error) =>
+        request(peer, '/api/sync/activity', body).catch((error) =>
             log.debug(`Cannot send the activity to "${peer.name}":`, errorMessage(error))
         );
     }

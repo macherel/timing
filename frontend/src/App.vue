@@ -8,7 +8,8 @@ import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import LanguageSwitch from './components/nav/LanguageSwitch.vue';
 import SponsorStrip from './components/SponsorStrip.vue';
-import { competitionName, currentCompetition, event, eventExists, switchesPage, usesSelection } from './selection';
+import { remoteViewer } from './adminLock';
+import { competitionName, currentCompetition, event, eventExists, loadCompetitions, switchesPage, usesSelection } from './selection';
 import { applyTheme, currentTheme, customTheme, fetchTheme } from './theme';
 import { useRaceSocket } from './composables/useRaceSocket';
 import { DEFAULT_ZONES, type EventSettings, type Placement, type ServerMessage, type Sponsor, type ZonesSettings } from './types';
@@ -97,6 +98,13 @@ async function loadTheme(): Promise<void> {
 }
 watch(themedCompetition, loadTheme, { immediate: true });
 
+// On another computer, only the open competitions are shown: they open and close with time, or when their settings change
+const COMPETITIONS_REFRESH_MS = 30_000;
+const competitionsTimer = setInterval(() => {
+  if (remoteViewer.value && !appStopped.value) loadCompetitions();
+}, COMPETITIONS_REFRESH_MS);
+onUnmounted(() => clearInterval(competitionsTimer));
+
 // Every page hears that the app is closed (SHUTDOWN) or uses another working directory, even without a socket of its
 // own; and the settings of the event changed (its display name)
 useRaceSocket({
@@ -107,9 +115,12 @@ useRaceSocket({
       loadSponsors();
     } else if (message.type === 'THEME_UPDATE' && (message.competition === null || message.competition === themedCompetition.value)) {
       loadTheme();
+    } else if (message.type === 'COMPETITIONS_UPDATE') {
+      loadCompetitions();
     }
   },
   onConnect: () => {
+    if (remoteViewer.value) loadCompetitions();
     loadDisplayName();
     loadSponsors();
     loadTheme();
@@ -123,7 +134,8 @@ useRaceSocket({
        columns on the left and the right of the page, and in a band at the bottom -->
   <nav ref="nav" class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route), themed: customTheme, 'colored-bar': currentTheme.titleBar || currentTheme.titleBarText }">
     <div class="nav-start">
-      <NavMenu class="hide-in-fullscreen" />
+      <!-- Another computer has a single thing to choose, the event, with the title -->
+      <NavMenu v-if="!remoteViewer" class="hide-in-fullscreen" />
       <SponsorStrip v-if="topLeft.length > 0" class="top-sponsors" :style="sizeOf('top-left')" v-bind="scrollOf('top-left')" :sponsors="topLeft" direction="row" data-testid="sponsors-top-left" />
     </div>
     <EventSwitcher v-if="usesSelection(route)" class="competition-title" :display-name="displayName" />

@@ -151,6 +151,18 @@ test('shares the general theme and that of a competition, followed by the open p
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.mode), { timeout: 15_000 }).toBe('dark');
 });
 
+test('locks and unlocks a competition on both computers', async ({ request }) => {
+  for (const [file, content] of Object.entries(SAMPLE)) {
+    fs.mkdirSync(path.dirname(path.join(a.dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(a.dir, file), content);
+  }
+  await expect.poll(() => readFile('CFM26/100m/men.csv', b.dir), { timeout: 15_000 }).toBe(SAMPLE['CFM26/100m/men.csv']);
+  for (const locked of [true, false]) {
+    expect((await request.put(url(a, '/api/competitions/CFM26/lock'), { data: { locked } })).status()).toBe(200);
+    await expect.poll(() => readFile('CFM26/competition.yaml', b.dir), { timeout: 15_000 }).toContain(`locked: ${locked}`);
+  }
+});
+
 test('blocks the start of a finalist until their opponent is ready on the other computer', async ({ request }) => {
   const files = {
     'CFM26/200m/all.csv': 'bib;name\n1;Rider 1\n2;Rider 2\n',

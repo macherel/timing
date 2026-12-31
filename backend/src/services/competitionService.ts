@@ -446,12 +446,39 @@ export function closedReason(settings: EventSettings): string | null {
     return null;
 }
 
+// In the folder of a competition: whether it is locked. Synced, so unlocking writes it too rather than deleting it
+export const COMPETITION_FILE = 'competition.yaml';
+
+/** Whether a whole competition is locked, given its folder: none of its events can be changed, whatever their settings. */
+export async function isCompetitionLocked(dir: string): Promise<boolean> {
+    try {
+        return yaml.parse(await fs.promises.readFile(path.join(dir, COMPETITION_FILE), 'utf8'))?.locked === true;
+    } catch (error: any) {
+        if (error.code !== 'ENOENT') log.warn(`${path.join(dir, COMPETITION_FILE)} cannot be read, the competition is not locked: ${errorMessage(error)}`);
+        return false;
+    }
+}
+
+/** Locks or unlocks a whole competition, given its folder. The settings of its events are kept as they are. */
+export async function saveCompetitionLock(dir: string, locked: boolean): Promise<void> {
+    const file = path.join(dir, COMPETITION_FILE);
+    const temporary = `${file}.${process.pid}.tmp`;
+    await fs.promises.writeFile(temporary, `# Written by the app. locked: whether every event of the competition is locked, whatever its own settings\nlocked: ${locked}\n`);
+    await fs.promises.rename(temporary, file);
+}
+
+/** Why an event cannot be changed now, given its folder: its competition is locked, or closedReason; null when it can. */
+export const eventClosedReason = async (dir: string, settings: EventSettings): Promise<string | null> =>
+    (await isCompetitionLocked(path.dirname(dir))) ? 'its competition is locked' : closedReason(settings);
+
 /** Whether a start comes before an end (both from toDateTime). */
 const isBefore = (start: string, end: string) => Temporal.Instant.compare(Temporal.Instant.from(start), Temporal.Instant.from(end)) < 0;
 
 export interface CompetitionSummary {
     name: string;
     events: string[];
+    // Only when the whole competition is locked
+    locked?: true;
 }
 
 export interface Participant {
@@ -490,7 +517,10 @@ async function subdirectories(dir: string): Promise<string[]> {
 export async function listCompetitions(): Promise<CompetitionSummary[]> {
     const competitions = await subdirectories(getWorkDir());
     return Promise.all(
-        competitions.map(async (name) => ({ name, events: await subdirectories(path.join(getWorkDir(), name)) }))
+        competitions.map(async (name) => {
+            const dir = path.join(getWorkDir(), name);
+            return { name, events: await subdirectories(dir), ...((await isCompetitionLocked(dir)) ? { locked: true as const } : {}) };
+        })
     );
 }
 

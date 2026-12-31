@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { SAMPLE, chooseLine, participantInput, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
+import { SAMPLE, chooseLine, participantInput, pickParticipant, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
 
 test.beforeEach(async ({ request }) => {
   resetWorkDir();
@@ -106,4 +106,40 @@ test('creates a competition and its events, unless the administration is locked'
   await page.goto('/');
   await expect(page.getByRole('button', { name: '+ New competition' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '+ New event' })).toHaveCount(0);
+});
+
+test('locks a whole competition from the list, and unlocks it, unless the administration is locked', async ({ page }) => {
+  // Always open, which the lock of the competition overrides
+  writeFiles({ 'CFM26/100m/config.yaml': 'access: open\n' });
+  // The only competition and event open at once: the menu still leads to the list
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
+  await chooseLine(page);
+  const list = await page.context().newPage();
+  await list.goto('/CFM26/100m/race');
+  await list.getByRole('button', { name: 'Timing menu' }).click();
+  await list.getByRole('menuitem', { name: 'Competitions' }).click();
+  await expect(list).toHaveURL(/\/$/);
+
+  await list.getByRole('button', { name: 'Lock the competition CFM26', exact: true }).click();
+  await expect(list.getByRole('button', { name: 'Unlock the competition CFM26' })).toBeVisible();
+  expect(readFile('CFM26/competition.yaml')).toContain('locked: true');
+  expect(readFile('CFM26/100m/config.yaml')).toBe('access: open\n');
+  // The race page already open follows
+  await expect(page.getByText('CFM26 / 100m is closed: its competition is locked.')).toBeVisible();
+
+  await list.getByRole('button', { name: 'Unlock the competition CFM26' }).click();
+  await expect(page.getByText('its competition is locked')).toHaveCount(0);
+  await pickParticipant(page, '7', '7 Hugo Guérin');
+  await expect(page.getByRole('button', { name: 'Ready to start' })).toBeEnabled();
+
+  // Not in the settings of the event, nor in the list while the administration is locked
+  await page.goto('/CFM26/100m/config/lock');
+  await expect(page.getByText('Always open, ignores the period')).toBeVisible();
+  await expect(page.getByRole('button', { name: /the competition CFM26/ })).toHaveCount(0);
+  writeFiles({ 'config.yaml': 'adminPassword: "s3cret"\n', 'CFM26/200m/men.csv': 'bib;name\n', 'CFM26/competition.yaml': 'locked: true\n' });
+  await list.goto('/');
+  await expect(list.getByRole('img', { name: 'Locked' })).toBeVisible();
+  await expect(list.getByRole('button', { name: '200m' })).toBeVisible();
+  await expect(list.getByRole('button', { name: /the competition CFM26/ })).toHaveCount(0);
 });

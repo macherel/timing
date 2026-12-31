@@ -31,6 +31,7 @@ onMounted(async () => {
 <template>
   <section data-testid="https-panel">
     <h2>{{ $t('config.https.title') }}</h2>
+    <p class="muted small">{{ $t('config.https.limited') }}</p>
     <p class="muted small">{{ $t('config.https.why') }}</p>
     <label class="switch">
       <input v-model="useHttps" type="checkbox" data-testid="https-enabled" />

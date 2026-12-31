@@ -4,14 +4,18 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import NewNameForm from '../components/choice/NewNameForm.vue';
-import { adminLocked } from '../adminLock';
+import CompetitionLock from '../components/choice/CompetitionLock.vue';
+import { adminLocked, remoteViewer } from '../adminLock';
 import { loadEventTypes } from '../eventTypes';
 import { eventRoute, competitions, competitionsError, competitionsLoaded, lastSelection, listTarget, loadCompetitions, workDir } from '../selection';
 
 /**
  * The home page: every competition of the working directory, as an accordion of its events. A click opens the race page
  * on it, or the live page (?open=live, set by the race / live switch of the navigation bar). Unless the administration
- * is locked, new competitions and events can be created here.
+ * is locked, new competitions and events can be created here, and a whole competition locked.
+ *
+ * Another computer of the network has no list: it leads to an event at once, the others being chosen with the title of
+ * its pages. The page only stays while no competition is open.
  */
 const route = useRoute();
 const router = useRouter();
@@ -38,11 +42,20 @@ const creating = ref(false);
 // The competition just created: its "+ New event" opens at once
 const newCompetition = ref('');
 
-// A single competition and event need no click
+// A single competition and event need no click when the app is opened; coming from another page
+// while the administration is unlocked, the list was asked for (to add an event, to lock the competition)
+const cameFromApp = typeof router.options.history.state.back === 'string';
 watch(
   competitions,
   (list) => {
-    if (creating.value) return;
+    if (remoteViewer.value) {
+      // The last event shown in this browser, while it is still visible, or the first open one
+      const last = lastSelection();
+      if (last && list.some(({ name, events }) => name === last.competition && events.includes(last.event))) open(last.competition, last.event, true);
+      else if (list[0]?.openEvent) open(list[0].name, list[0].openEvent, true);
+      return;
+    }
+    if (creating.value || (cameFromApp && !adminLocked.value)) return;
     if (list.length === 1 && list[0].events.length === 1) open(list[0].name, list[0].events[0], true);
   },
   { immediate: true },
@@ -108,11 +121,15 @@ loadCompetitions();
   <main class="page choice">
     <p v-if="competitionsError" class="alert error">{{ competitionsError }}</p>
 
-    <div class="heading">
+    <div v-if="!remoteViewer" class="heading">
       <h2>{{ $t({ race: 'choice.title', live: 'choice.titleLive', results: 'choice.titleResults' }[target]) }}</h2>
     </div>
 
     <p v-if="!competitionsLoaded" class="muted">{{ $t('common.loading') }}</p>
+
+    <template v-else-if="remoteViewer">
+      <p v-if="competitions.length === 0 && !competitionsError" class="alert hint">{{ $t('choice.noneOpen') }}</p>
+    </template>
 
     <div v-else-if="competitions.length === 0 && !competitionsError" class="alert hint">
       <i18n-t keypath="choice.noCompetition" tag="p">
@@ -140,6 +157,7 @@ loadCompetitions();
             <span class="muted count">{{ $t('choice.events', competition.events.length) }}</span>
           </button>
         </h3>
+        <CompetitionLock :competition="competition.name" :locked="competition.locked === true" />
         <div v-show="isOpen(competition.name)" :id="panelId(index)" role="region" :aria-label="competition.name" class="panel">
           <p v-if="competition.events.length === 0" class="muted small">{{ $t('switcher.noEvent') }}</p>
           <div v-else class="events">
@@ -201,6 +219,10 @@ loadCompetitions();
 .competition + .competition {
   border-top: 1px solid var(--border);
 }
+.competition {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
 .competition h3 {
   margin: 0;
 }
@@ -240,6 +262,7 @@ loadCompetitions();
   transform: rotate(90deg);
 }
 .panel {
+  grid-column: 1 / -1;
   padding: 4px 16px 16px 40px;
 }
 .events {

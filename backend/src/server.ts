@@ -1,6 +1,5 @@
 import express from 'express';
 import { createServer } from 'http';
-import cors from 'cors';
 
 import apiRouter from './routes/api.js';
 import { setupFrontendMiddleware } from './middlewares/frontend.js';
@@ -11,6 +10,7 @@ import { createLogger } from './utils/logger.js';
 import { argValue, checkWorkDir } from './utils/workDir.js';
 import { closeAppWindow, openAppWindow } from './utils/appWindow.js';
 import { onShutdown, shutdown } from './utils/shutdown.js';
+import { jsonBody, restrictNetworkAccess } from './utils/networkAccess.js';
 import { writesDone } from './services/runService.js';
 import { isPort, readConfiguredHttpsPort, readConfiguredPort } from './services/hardware/deviceConfig.js';
 import { startHttpsServer } from './services/httpsService.js';
@@ -70,8 +70,9 @@ function chooseHttpsPort(): number | null {
 }
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+// The other computers only read the live and results pages
+app.use('/api', restrictNetworkAccess);
+app.use(jsonBody());
 app.use('/api', apiRouter);
 setupFrontendMiddleware(app);
 

@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { usePopover } from '../../composables/usePopover';
-import { adminLocked } from '../../adminLock';
+import { adminLocked, remoteViewer } from '../../adminLock';
 import {
   event,
   eventRoute,
@@ -110,7 +110,7 @@ function onEvent(name: string): void {
     </RouterLink>
 
     <div v-if="switcherOpen" class="panel hide-in-fullscreen" role="dialog" :aria-label="$t('switcher.panelLabel')">
-      <p v-if="competitionsLoaded && competitions.length === 0" class="muted">{{ $t('switcher.noCompetition') }}</p>
+      <p v-if="competitionsLoaded && competitions.length === 0" class="muted">{{ $t(remoteViewer ? 'choice.noneOpen' : 'switcher.noCompetition') }}</p>
       <template v-else>
         <p v-if="selectionLock" class="lock muted">{{ selectionLock }}</p>
         <div class="choices">

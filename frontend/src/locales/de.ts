@@ -302,6 +302,7 @@ const de: Messages = {
     title: 'Wähle den Wettkampf und die Disziplin zum Zeiten',
     titleLive: 'Wähle den Wettkampf und die Disziplin für die Live-Anzeige',
     titleResults: 'Wähle den Wettkampf und die Disziplin, deren Ergebnisse angezeigt werden',
+    noneOpen: 'Zurzeit ist kein Wettkampf geöffnet.',
     noCompetition:
       'Noch kein Wettkampf. Lege in {dir} einen Ordner pro Wettkampf an, darin einen Unterordner pro Disziplin, und lege die CSV-Dateien der Teilnehmer hinein:',
     noCompetitionThen: 'Lade dann die Seite neu.',
@@ -449,12 +450,22 @@ const de: Messages = {
     problems: '{n} Problem | {n} Probleme',
   },
 
+  competitionLock: {
+    lock: 'Wettkampf {competition} sperren',
+    unlock: 'Wettkampf {competition} entsperren',
+    locked: 'Gesperrt',
+    lockHint: 'Sofort kann in keiner seiner Disziplinen mehr ein Lauf gemessen oder ein Ergebnis geändert werden, unabhängig von deren Einstellungen, und die anderen Computer im Netzwerk sehen ihn nicht mehr.',
+    lockedHint: 'Der Wettkampf ist gesperrt: Keine seiner Disziplinen kann gemessen oder geändert werden, und die anderen Computer im Netzwerk sehen ihn nicht. Nach dem Entsperren gelten wieder die Einstellungen jeder Disziplin.',
+    error: 'Die Sperre kann nicht geändert werden: {error}',
+  },
+
   race: {
     participantTaken: '{bib} {name} ist bereits anderswo ausgewählt ({where}): wählen Sie einen anderen Teilnehmer.',
     // Nebensätze (Verb am Ende): ergänzen „geschlossen, weil …“ und „geöffnet, obwohl …“
     reason: {
       notStarted: 'ihr Zeitraum am {date} beginnt',
       ended: 'ihr Zeitraum am {date} endete',
+      competitionLocked: 'ihr Wettkampf gesperrt ist',
       locked: 'ihre Ergebnisse gesperrt sind',
     },
     runInProgress: 'Ein Lauf ist im Gange: Wettkampf und Disziplin können nicht gewechselt werden.',
@@ -954,6 +965,7 @@ const de: Messages = {
       portHint: 'Beim Start verwendet: die App nach einer Änderung neu starten. Leer für {port} (der Port der App + 1).',
       insecureHere: 'Diese Seite ist ohne HTTPS geöffnet: auf diesem Computer kann der Bildschirm während eines Laufs in den Ruhezustand gehen. Öffnen Sie die App unter einer der HTTPS-Adressen unten.',
       error: 'Der Zustand von HTTPS kann nicht gelesen werden: {error}',
+      limited: 'Die anderen Computer haben nur die Seiten Live und Ergebnisse: Der Rest der App öffnet sich nur auf diesem Computer.',
       off: 'HTTPS ist aus: die anderen Computer öffnen die App unter ihrer HTTP-Adresse.',
       open: 'Öffnen Sie die App auf den anderen Computern unter einer dieser Adressen (der des Netzwerks, das sie mit diesem Computer teilen):',
       install: 'Damit sie sie ohne Warnung öffnen, installieren Sie das Zertifikat dieses Computers einmal auf jedem von ihnen:',

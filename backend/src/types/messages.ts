@@ -218,7 +218,7 @@ export interface PortraitsUpdateMessage {
     event: string;
 }
 
-/** Sent to every frontend client when a competition or event is created from a page. */
+/** Sent to every frontend client when a competition or event is created from a page, or a competition locked or unlocked. */
 export interface CompetitionsUpdateMessage {
     type: 'COMPETITIONS_UPDATE';
 }

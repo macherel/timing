@@ -25,6 +25,7 @@ src/
 ├── websocket/wsServer.ts        # WebSocket server and broadcast to the UI
 ├── types/messages.ts            # Messages sent to the frontend
 ├── utils/logger.ts              # Scoped console logger
+├── utils/networkAccess.ts       # What the other computers of the network may use of the API
 ├── utils/workDir.ts             # Working directory (--work-dir / TIMING_WORK_DIR) holding config.yaml
 ├── utils/openBrowser.ts         # Opens the default browser
 ├── utils/appWindow.ts           # The app window (--open): Edge, Chrome or Chromium in app mode, closed with the app
@@ -39,6 +40,8 @@ openapi.yaml                     # OpenAPI 3.1 reference of the REST API
     ├── eventTypes.ts       # Event types: named settings to give an event (event-types.yaml)
     ├── runService.ts            # Timed run of each line (ready → running → result in <competition>-<event>-results.csv)
     ├── syncService.ts           # Finds the other instances on the network and syncs the competition folders with them
+    ├── openCompetitions.ts      # What the other computers of the network see: the open competitions
+    ├── syncAuth.ts              # Signs the messages between synced computers with the sync key
     ├── adminLock.ts             # Administration lock: checks the adminPassword of config.yaml, gives the unlock tokens
     ├── hardwareService.ts       # Polls devices, opens those the lines use, routes reports to the line gates, tracks status
     └── hardware/
@@ -261,9 +264,20 @@ devices:
 | `usbPort`               | no       | Binds the rule to a physical USB port (Linux, and Windows for the interfaces given to WinUSB). Needed when several identical devices are plugged in. |
 | `logReports`            | no       | `true` logs every changed raw report with the changed bits. For debugging only.                                                                      |
 
-**Administration lock**: with `adminPassword`, the pages no longer show the links to the diagnostics and configuration pages, nor the event settings, until someone types the password with the discreet lock button at the right of the navigation bar. The same button locks them again. Each browser is unlocked on its own; changing the password or restarting the app locks them all again. It keeps the operators away from the settings, it is not a security barrier: the API stays open, and the password is stored as plain text in `config.yaml`.
+**Administration lock**: with `adminPassword`, the pages no longer show the links to the diagnostics and configuration pages, nor the event settings, until someone types the password with the discreet lock button at the right of the navigation bar. The same button locks them again. Each browser is unlocked on its own; changing the password or restarting the app locks them all again. It keeps the operators away from the settings, it is not a security barrier: the API stays open on this computer (not to the others, see _Network access_), and the password is stored as plain text in `config.yaml`.
 
 Only the devices used by an enabled line are opened. A file without `lines` is valid but times nothing. Files of earlier versions (devices with `enabled` and `triggers`, no `lines`) still load, their devices included, but their triggers are ignored: add the lines on the configuration page.
+
+### Network access
+
+The API answers in full only on the computer the app runs on, without a key. This is always on, there is no setting for it:
+
+- **Other computers of the network**: only the live and results pages, and only to read. They have no menu nor list of the competitions: the address of the app leads to the live page of the last event shown in the browser, or of the first open one, and the title of the page changes the competition and event. The server gives them the few routes these pages read (`PUBLIC_READS` in `src/utils/networkAccess.ts`) and answers `403` (`code: localOnly`) to everything else: timing, results changes, `config.yaml`, files, shutdown. What their pages send over the WebSocket is ignored. A new route is closed to them until it is added to that list.
+- **Open competitions only**: Only the open competitions are shown to them: those with at least one open event (during its period, or with `access: open`; an event without a period is open). All the events of an open competition are shown, so the results of those already over stay readable until its last event closes. A competition locked as a whole (see _Competition lock_) is not open. The others do not exist for them (`404`), and what is timed in them is left out of the live page.
+- **Synced computers**: also the `/api/sync/…` routes, with each request signed with the sync key (see _Syncing Several Computers_).
+- **Other websites** open in a browser of this computer: refused as well, by their `Origin` header and the host name they ask for.
+
+A program or a person using this computer has the whole API. The live and results pages of the open competitions are open to anyone on the network, without a key.
 
 ### HTTPS
 
@@ -403,6 +417,10 @@ removed:
 ```
 
 An image missing from `images` is at the bottom. A `sponsors` folder is not a competition nor an event (no competition or event can be named so), and its subfolders and other files are ignored. An uploaded image must be what its extension says (checked on its first bytes); an SVG image is served without running anything.
+
+### Competition lock (`competition.yaml`)
+
+Unless the administration is locked, a whole competition can be locked at once, with the padlock on its row in the list of the competitions (_Competitions_ in the menu); while the administration is locked, the padlock only shows on the locked competitions. Whatever the period and the access of its events (`access: open` included), no run can be timed and no result changed in any of them, and the other computers of the network no longer see it. The settings of the events are kept: each one follows them again once the competition is unlocked. It is saved in the `competition.yaml` of the competition folder (`locked: true` or `false`), which is synced: the other timing computers lock it too.
 
 ### Event settings (`config.yaml`)
 
@@ -609,19 +627,19 @@ sync:
 ```
 
 - Without a `sync` section, or without a key, sync is off. The file is read again every few seconds, so sync can be turned on or off without restarting.
-- **Discovery**: every instance announces itself every 3 s by UDP broadcast on port 41234 (its name, HTTP port and a hash of its key, never the key itself). The firewall must let UDP 41234 and the HTTP port (3001 by default) through; Windows asks the first time.
+- **Discovery**: every instance announces itself every 3 s by UDP broadcast on port 41234 (its name, HTTP port and time, signed with its key, never the key itself). The firewall must let UDP 41234 and the HTTP port (3001 by default) through; Windows asks the first time.
 - **What is synced**: everything in the competition folders, the `sponsors` folders (of the working directory, the competitions and the events), and the `theme.yaml` of the working directory and of the competitions.
-  - Participant CSV files, event `config.yaml`, `results-reset.yaml` and `finals.yaml`, the backups of an event (`backup/<date>/`), the sponsor images with their `sponsors.yaml`, and the themes: the most recently modified copy wins, and keeps its modification time on the other computers.
+  - Participant CSV files, event `config.yaml`, the `competition.yaml` of a competition, `results-reset.yaml` and `finals.yaml`, the backups of an event (`backup/<date>/`), the sponsor images with their `sponsors.yaml`, and the themes: the most recently modified copy wins, and keeps its modification time on the other computers.
   - The portraits of the finalists (`portraits/` of an event) likewise, a portrait removed in the app being listed in its `portraits.yaml`.
   - The rules of an event (`rules.md`, `rules.pdf`) likewise, emptied rather than deleted when removed.
   - A sponsor image deleted or renamed in the app is listed in the `removed` of its `sponsors.yaml`, so the other computers delete it too, and do not send it back.
   - `<competition>-<event>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
   - Not synced: `<competition>-<event>-uda-results.csv` (each computer writes it from its `<competition>-<event>-results.csv`), the root `config.yaml` (devices, port and name differ per computer), and the run in progress (each computer times its own runs).
 - Changes are sent at once to the other computers, which also check every 3 s, so a computer that was off catches up when it comes back.
-- Every computer must run a version of the app with the same sync protocol (`timing-sync/8` since the finals): a peer with another protocol is ignored.
+- Every computer must run a version of the app with the same sync protocol (`timing-sync/9` since the signed messages): a peer with another protocol is ignored, so update every computer together.
 - The latest change wins, so the computers' clocks must roughly agree: the navigation bar warns when they differ by more than 2 s.
 - A deleted file (but a sponsor image deleted in the app) or result line comes back from a computer that still has it: delete it on every computer while they are not connected, or mark the run `INVALID` instead.
-- The key prevents mixing with another timing app on the same network; it is not a protection against someone on the network who wants to change the results.
+- The key keeps other timing apps apart, and protects the results: every announcement, request and response is signed with it (HMAC-SHA256, see `src/services/syncAuth.ts`), and a request is accepted once and for 30 s at most. Someone on the network without the key can neither read the sync routes nor pass for a synced computer. Choose a long key: a short one can be guessed from the signatures. The messages are signed, not encrypted: someone who listens to the network can read what the computers exchange.
 
 The navigation bar shows the sync state ("Synced with 1 computer"); its tooltip lists the computers found and any problem.
 
@@ -673,13 +691,15 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 - `RULES_UPDATE` `{ competition, event }`: the rules of an event changed from a page of this computer (by the sync: `SYNC_UPDATE`).
 - `THEME_UPDATE` `{ competition }`: the theme of a competition, or the general one (`competition` null), changed, from a page or by the sync.
 - `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
-- `COMPETITIONS_UPDATE`: a competition or event was created from a page.
+- `COMPETITIONS_UPDATE`: a competition or event was created from a page, or a competition was locked or unlocked.
 - `SHUTDOWN`: the app is closed from a page and stops right after; the pages try to close their window, else say the app is stopped.
 - `WORK_DIR_CHANGED` `{ workDir }`: another working directory was chosen from the config page; the pages reload.
 - `LIVE_UPDATE` `{ instances }`: the activity of this computer or of a synced one changed (see `GET /api/live`).
 - From the page: `VIEWING` `{ competition, event, line, participant }` tells which competition and event a race page shows, the line it times on and the participant selected (`null` for none).
 
 ### REST Endpoints
+
+The other computers of the network only get the routes of the live and results pages, see _Network access_.
 
 The full reference, with every request and response schema, is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1): open it in any OpenAPI viewer (e.g. the Swagger Editor, or an editor extension). `npm test` checks that it lists exactly the routes of `src/routes/api.ts`, so a new or removed route must be documented there too. To lint it with the rules of `redocly.yaml` (at the repository root), run `npx @redocly/cli lint` from the repository root. In short:
 
@@ -692,9 +712,10 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `GET /api/work-dir/browse?path=`: a directory (the working directory by default) with its `parent` (`null` at the root), its `directories` (hidden ones left out), whether it holds a `config.yaml` (`hasConfig`), and the `roots` (the drives on Windows, `/` elsewhere), to choose a working directory.
 - `POST /api/work-dir/directories` `{ parent, name }`: creates the folder `name` in `parent` (absolute) and returns its `path` (`201`), to choose it as the working directory. `400` for a parent that is not absolute or a name that is not valid (empty, `.`, `..`, or with `/ \ : * ? " < > |`), `404` when the parent does not exist, `409` when the folder already exists.
 - `POST /api/shutdown` `{ force }`: closes the app (_Quit the app_ in the menu of the pages, offered even while the administration is locked): the pages are told (`SHUTDOWN`), then the server stops once the results being written are written, as with Ctrl+C. `409` (`code: runActive`) while a participant is ready or running on a line, unless `force` is `true` (their run is lost).
-- `GET /api/admin/lock?token=`: whether `config.yaml` has an `adminPassword` (`protected`), and whether the token unlocks the administration (`unlocked`).
+- `GET /api/admin/lock?token=`: whether `config.yaml` has an `adminPassword` (`protected`), and whether the token unlocks the administration (`unlocked`), and whether the page is opened from another computer (`remote`).
 - `POST /api/admin/unlock` `{ password }`: the `token` for the right password, `401` otherwise.
-- `GET /api/competitions`: the working directory (`workDir`) and its `competitions`, each with its `events`.
+- `GET /api/competitions`: the working directory (`workDir`) and its `competitions`, each with its `events`, and `locked: true` when it is locked as a whole.
+- `PUT /api/competitions/:competition/lock` `{ locked }`: locks a whole competition, or unlocks it. `400` when `locked` is not a boolean, `404` for an unknown competition.
 - `GET /api/competitions/:competition/:event/participants`: the event's `participants` (`bib`, `name`, `category`: from the `Age Group` column, empty without it), sorted by bib, its `settings` (`attempts`, `null` when unlimited, `start`, `end`, `access`, `best`) and the `problems` of ignored settings and skipped rows. `404` for an unknown competition or event.
 - `GET /api/competitions/:competition/:event/settings`: the event's `settings` from its `config.yaml`, and the `problems` found in it.
 - `PUT /api/competitions/:competition/:event/settings` `{ settings: { attempts, start, end, access, best } }`: saves the event's `config.yaml` (`attempts`: a whole number from 1, or `null` for unlimited; `start`, `end`: ISO 8601 date-times, saved in UTC, or `null`; `access`: `auto`, `open` or `locked`; `best`: `shortest` or `longest`) and returns the `settings` read back with their `problems`. `422` for an invalid value.
@@ -712,7 +733,7 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `POST /api/simulate/crossing` `{ gate: "start" | "finish", line? }`, `POST /api/simulate/reset`: simulated gates, only when the server is started with `TIMING_SIMULATE_GATES=1` (the end-to-end tests do, and it can be used for training without hardware). A crossing acts as if the gate of the line (the first one by default) was crossed now; reset reads `config.yaml` again and forgets the runs in progress and the last results. Without lines in `config.yaml`, the server then has two simulated lines, `Line 1` and `Line 2`. The server logs a warning when they are on.
 - `GET /api/live`: the `instances` shown on the live page: this computer and the synced ones, each with its `name`, `viewing` (competition, event and line open on its race pages), `lines` (each with its `run` and `lastResult`) and `clockOffsetMs`.
 - `GET /api/sync`: whether sync is on, this computer's `name`, and the `peers` found (name, address, port, last sync, error, clock offset).
-- `GET /api/sync/manifest`, `GET /api/sync/file?path=`, `GET /api/sync/results?competition=&event=`, `POST /api/sync/notify`, `POST /api/sync/activity`: used between instances, only with the hash of the same key in the `x-timing-sync` header (`403` otherwise).
+- `GET /api/sync/manifest`, `GET /api/sync/file?path=`, `GET /api/sync/results?competition=&event=`, `POST /api/sync/notify`, `POST /api/sync/activity`: used between instances, only with requests signed with the same key (`403` otherwise).
 - `GET /api/hardware/status`: Device diagnostics, used by the frontend diagnostics page. Lists each device used by a line (`deviceName`) as `listening` (report count, last report, last 50 changed reports, the state of the line gates on it) or `failing` (error, hint, attempts), every HID interface found by the last scan with the rule using it (and `transport: usb` for the ones read with libusb), and explanations for the used devices that match nothing connected. `?monitor=0x046d:0xc548,…` also opens the interfaces of these models that no line uses, and returns their reports in `monitor`: they stay open while requests keep asking, and close 5 seconds after the last one.
 
 ---

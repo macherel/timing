@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import type { RouteLocationNamedRaw, RouteLocationNormalized, Router } from 'vue-router';
 import type { CompetitionSummary, CompetitionsResponse } from './types';
+import { remoteViewer } from './adminLock';
 import { t } from './i18n';
 
 /**
@@ -64,10 +65,10 @@ export type ListTarget = (typeof LIST_TARGETS)[number];
 
 /**
  * The page that a click in the list of the competitions opens: the live page with ?open=live, the results page with
- * ?open=results, else the race page.
+ * ?open=results, else the race page (the live page on another computer, which has no race page).
  */
 export const listTarget = (route: RouteLocationNormalized): ListTarget =>
-  route.query.open === 'live' || route.query.open === 'results' ? route.query.open : 'race';
+  route.query.open === 'live' || route.query.open === 'results' ? route.query.open : remoteViewer.value ? 'live' : 'race';
 
 function remembered(): { competition: string; event: string } | null {
   try {

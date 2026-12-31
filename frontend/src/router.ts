@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router';
 import { installSelection } from './selection';
-import { adminLocked, checkLock } from './adminLock';
+import { adminLocked, checkLock, remoteViewer } from './adminLock';
 import { locale, t } from './i18n';
 import { watch } from 'vue';
 
@@ -72,9 +72,13 @@ export const router = createRouter({
 
 installSelection(router);
 
-/** Where a page leads while the administration is locked: its event's race page, or the home page. Null: open. */
+/**
+ * Where a page leads while the administration is locked: its event's race page (its live page on another computer, which
+ * has no race page), or the home page. Null: open.
+ */
 function lockedOut(to: RouteLocationNormalized) {
   if (!adminLocked.value) return null;
+  if (remoteViewer.value && (to.meta.adminOnly || to.name === 'race')) return { name: 'live', params: to.params };
   if (to.meta.adminOnly) return { name: 'race', params: to.params };
   return to.meta.section === 'admin' ? { path: '/' } : null;
 }
