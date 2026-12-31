@@ -3,6 +3,7 @@ import net from 'net';
 import os from 'os';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { serverNames } from './certificates.js';
+import { isPublicRead } from './publicReads.js';
 
 /**
  * Who may use the API:
@@ -17,25 +18,15 @@ import { serverNames } from './certificates.js';
  * computer.
  */
 
-// What the other computers may read, below /api. All the rest is refused, so a new route is closed until added here
-const EVENT = '/competitions/[^/]+/[^/]+';
-const PUBLIC_READS = [
+// What the other computers may read, below /api, besides the data of the live and results pages (see publicReads.ts).
+// All the rest is refused, so a new route is closed until added here or there
+const OTHER_READS = [
     '/status',
     // The certificate to install on them, for HTTPS without a warning
-    '/https/ca\\.crt',
+    '/https/ca.crt',
     // Tells the pages that they are opened from another computer
     '/admin/lock',
-    '/live',
-    '/competitions',
-    '/theme',
-    '/competitions/[^/]+/theme',
-    `${EVENT}/(settings|participants|results|standings|finals|sponsors|portraits)`,
-    `${EVENT}/portraits/[^/]+`,
-    // The sponsor images, not the lists of their folders
-    '/sponsors/all/[^/]+',
-    '/sponsors/competition/[^/]+/[^/]+',
-    '/sponsors/event/[^/]+/[^/]+/[^/]+',
-].map((pattern) => new RegExp(`^${pattern}$`));
+];
 
 /** An address as Node gives it, without the IPv6 form of an IPv4 address nor the network interface. */
 const plainAddress = (address: string) => address.trim().replace(/^::ffff:/i, '').replace(/%.*$/, '').toLowerCase();
@@ -80,7 +71,7 @@ export function isLocalRequest(req: IncomingMessage): boolean {
 export function restrictNetworkAccess(req: Request, res: Response, next: NextFunction): void {
     // The sync routes check the signature of their requests themselves; the sync state is for this computer
     const signed = req.path.startsWith('/sync/');
-    const publicRead = (req.method === 'GET' || req.method === 'HEAD') && PUBLIC_READS.some((pattern) => pattern.test(req.path));
+    const publicRead = (req.method === 'GET' || req.method === 'HEAD') && (OTHER_READS.includes(req.path) || isPublicRead(req.path));
     if (signed || publicRead || isLocalRequest(req)) next();
     else res.status(403).json({ problems: ['Only available on the computer the app runs on.'], code: 'localOnly' });
 }

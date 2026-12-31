@@ -19,6 +19,7 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 - **Event Types**: The _Event types_ page of the administration (`/event-types`) keeps named settings ready, e.g. _Long jump_ or _Slow race_: every setting of an event (its basic, advanced and UDA export ones) but the period and access, which belong to each competition. A new type starts from the defaults or from the settings of an event. An event takes the settings of a type when it is created on the home page (a menu beside its name), or from the top of its basic settings (to save, or change first). It gets a copy: a type changed or removed later does not change it. The types are kept in `event-types.yaml` at the root of the working directory, which is not synced.
 - **Themes**: The colours (a main and a second one, ready-made or chosen), the mode (light, dark, or that of the system), the background, the text, the title bar and its text, for the light and the dark pages, and the colour of the highlights (the winner of a duel in the bracket) of the pages: a general theme, on the _Theme_ tab of the Configuration page, and, for the pages of the events of a competition, the announcements of its finals and the PDF of their bracket, its own theme, on the _Theme_ tab of the settings of its events. Saved at once in a `theme.yaml` (of the working directory, of the competition), synced; a colour too light or too dark for text is adjusted to stay readable (see _Themes_ in `backend/README.md`).
 - **Network Access**: The whole app works on the computer it runs on only. The other computers of the network can open the live and results pages of the open competitions, read-only; the synced ones exchange messages signed with the sync key (see `backend/README.md`).
+- **Public Mirror**: The same app, started with `--mirror` on a server on the internet, shows the live and results pages to people who are not on the network. It only has what a computer of the competition publishes to it (see _Public mirror_ in `backend/README.md`; the publishing side is being written).
 - **Several Computers**: Instances on the same network with the same sync key in `config.yaml` find each other and keep their competitions, participants and results in sync (see `backend/README.md`).
 - **Live Display**: The *Live* page shows the public what every synced computer is timing in an event (participant up next, running clocks, last times) and the ranking by best time (for the same time, the one reached at the earliest attempt first).
 - **Real-Time UI Synchronization**: Low-latency WebSocket event distribution to connected Vue.js clients.
@@ -39,7 +40,8 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 │   │   ├── types/            # WebSocket message types
 │   │   ├── utils/            # Logger, working directory, browser opening
 │   │   ├── websocket/        # Real-time WebSocket broadcasting server
-│   │   └── server.ts         # Entry point
+│   │   ├── mirror/           # Public mirror of the live and results pages (--mirror)
+│   │   └── server.ts         # Entry point: the timing app, or the mirror
 │   ├── test/                 # Unit and API tests (Vitest)
 │   ├── openapi.yaml          # OpenAPI 3.1 reference of the REST API
 │   └── package.json

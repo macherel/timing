@@ -31,11 +31,14 @@ export interface SignedRequest {
     body: Buffer | string;
 }
 
+/** A secret made from a key, for one use (`salt`). Slow on purpose (scrypt), against guessing the key from a signature. */
+export const deriveSecret = (key: string, salt: string): Buffer => crypto.scryptSync(key, salt, 32);
+
 let derived: { key: string; secret: Buffer } | null = null;
 
-/** The secret the messages are signed with. Slow on purpose (scrypt), against guessing the key from a signature. */
+/** The secret the messages of the sync are signed with. */
 export function secretOf(key: string): Buffer {
-    if (derived?.key !== key) derived = { key, secret: crypto.scryptSync(key, 'timing-sync', 32) };
+    if (derived?.key !== key) derived = { key, secret: deriveSecret(key, 'timing-sync') };
     return derived.secret;
 }
 

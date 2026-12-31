@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
 import { createLogger, errorMessage } from '../../utils/logger.js';
+import { isPort } from '../../utils/port.js';
 import { workDirPath } from '../../utils/workDir.js';
 import { isManualLine } from '../lines.js';
 
@@ -280,7 +281,6 @@ export function unwatchDevicesConfig(): void {
 // ---------------------------------------------------------------------------
 
 const isInteger = (v: unknown): v is number => Number.isInteger(v);
-export const isPort = (v: unknown): v is number => isInteger(v) && v >= 1 && v <= 65535;
 
 /**
  * The port set in config.yaml, read synchronously at startup. Undefined when the file, or its port, is missing or

@@ -19,13 +19,20 @@ The backend reads USB HID devices (e.g. buttons or timing gates seen by the comp
 
 ```
 src/
-├── server.ts                    # Entry point: HTTP + WebSocket server, startup and shutdown
+├── server.ts                    # Entry point: starts the timing app, or the public mirror with --mirror
+├── timingServer.ts              # The timing app: HTTP + WebSocket server, startup and shutdown
+├── mirror/                      # The public mirror (see Public mirror)
+│   ├── server.ts                # Its pages, its visitors and the computer that publishes
+│   ├── store.ts                 # The published data, in memory and on the disk
+│   └── protocol.ts              # The messages between the publisher and the mirror, and their signature
 ├── routes/api.ts                # REST endpoints
 ├── middlewares/frontend.ts      # Serves the built frontend in production
 ├── websocket/wsServer.ts        # WebSocket server and broadcast to the UI
 ├── types/messages.ts            # Messages sent to the frontend
 ├── utils/logger.ts              # Scoped console logger
 ├── utils/networkAccess.ts       # What the other computers of the network may use of the API
+├── utils/publicReads.ts         # The data of the live and results pages, for them and for the mirror
+├── utils/port.ts                # The HTTP port asked for at the start
 ├── utils/workDir.ts             # Working directory (--work-dir / TIMING_WORK_DIR) holding config.yaml
 ├── utils/openBrowser.ts         # Opens the default browser
 ├── utils/appWindow.ts           # The app window (--open): Edge, Chrome or Chromium in app mode, closed with the app
@@ -272,12 +279,22 @@ Only the devices used by an enabled line are opened. A file without `lines` is v
 
 The API answers in full only on the computer the app runs on, without a key. This is always on, there is no setting for it:
 
-- **Other computers of the network**: only the live and results pages, and only to read. They have no menu nor list of the competitions: the address of the app leads to the live page of the last event shown in the browser, or of the first open one, and the title of the page changes the competition and event. The server gives them the few routes these pages read (`PUBLIC_READS` in `src/utils/networkAccess.ts`) and answers `403` (`code: localOnly`) to everything else: timing, results changes, `config.yaml`, files, shutdown. What their pages send over the WebSocket is ignored. A new route is closed to them until it is added to that list. Of the columns of the participant files, they only get those shown by the columns of the rankings (`col("…")` in `liveColumns` and `resultsColumns`), besides the bib, name and category: the other cells, such as a birth date or an e-mail, are never sent to them.
+- **Other computers of the network**: only the live and results pages, and only to read. They have no menu nor list of the competitions: the address of the app leads to the live page of the last event shown in the browser, or of the first open one, and the title of the page changes the competition and event. The server gives them the few routes these pages read (`src/utils/publicReads.ts`, and `OTHER_READS` in `src/utils/networkAccess.ts`) and answers `403` (`code: localOnly`) to everything else: timing, results changes, `config.yaml`, files, shutdown. What their pages send over the WebSocket is ignored. A new route is closed to them until it is added there. Of the columns of the participant files, they only get those shown by the columns of the rankings (`col("…")` in `liveColumns` and `resultsColumns`), besides the bib, name and category: the other cells, such as a birth date or an e-mail, are never sent to them.
 - **Open competitions only**: Only the open competitions are shown to them: those with at least one open event (during its period, or with `access: open`; an event without a period is open). All the events of an open competition are shown, so the results of those already over stay readable until its last event closes. A competition locked as a whole (see _Competition lock_) is not open. The others do not exist for them (`404`), and what is timed in them is left out of the live page.
 - **Synced computers**: also the `/api/sync/…` routes, with each request signed with the sync key (see _Syncing Several Computers_).
 - **Other websites** open in a browser of this computer: refused as well, by their `Origin` header and the host name they ask for.
 
 A program or a person using this computer has the whole API. The live and results pages of the open competitions are open to anyone on the network, without a key.
+
+### Public mirror
+
+`node dist/server.js --mirror` starts the app as a public mirror, on a server on the internet: the live and results pages, read-only, for people who are not on the network of the competition. The mode is chosen when the app starts, and nothing of the timing app is loaded in it: no devices, administration, sync nor competition folders.
+
+- **Published data**: one computer of the competition, the publisher, opens a connection to the mirror and sends what these pages read (the same answers another computer of its network gets), each time it changes, with the messages that refresh the pages. The mirror gives it as it is. When the publisher is away, the pages show what it sent last. The publishing side is not written yet.
+- **Mirror key**: both have the same key, never sent. The mirror makes one at its first start, in the file `.mirror/key` of its working directory; `TIMING_MIRROR_KEY` gives another one, of at least 16 characters. The connection and each message are signed with it, so nobody else can publish. One computer publishes at a time.
+- **Not encrypted by the app**: the mirror listens over HTTP only (`--port`, `PORT`, 3001 by default). Put it behind a web server that gives it HTTPS.
+- **Storage**: the folder `.mirror` of its working directory (`--work-dir`, `TIMING_WORK_DIR`). What is withdrawn is deleted from it at once.
+- **State**: `GET /api/status` also gives `mirror`: whether a computer publishes now (`connected`) and when the data last changed (`updatedAt`).
 
 ### HTTPS
 

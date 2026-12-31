@@ -8,7 +8,7 @@ import LockButton from './components/nav/LockButton.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import LanguageSwitch from './components/nav/LanguageSwitch.vue';
 import SponsorStrip from './components/SponsorStrip.vue';
-import { remoteViewer } from './adminLock';
+import { lockChecked, remoteViewer } from './adminLock';
 import { competitionName, currentCompetition, event, eventExists, loadCompetitions, switchesPage, usesSelection } from './selection';
 import { applyTheme, currentTheme, customTheme, fetchTheme } from './theme';
 import { useSmallScreen } from './composables/useSmallScreen';
@@ -137,7 +137,7 @@ useRaceSocket({
   <nav ref="nav" class="nav" :class="{ 'hide-in-fullscreen': !usesSelection(route), themed: customTheme, 'colored-bar': currentTheme.titleBar || currentTheme.titleBarText }">
     <div class="nav-start">
       <!-- Another computer has a single thing to choose, the event, with the title -->
-      <NavMenu v-if="!remoteViewer" class="hide-in-fullscreen" />
+      <NavMenu v-if="lockChecked && !remoteViewer" class="hide-in-fullscreen" />
       <SponsorStrip v-if="topLeft.length > 0" class="top-sponsors" :style="sizeOf('top-left')" v-bind="scrollOf('top-left')" :sponsors="topLeft" direction="row" data-testid="sponsors-top-left" />
     </div>
     <EventSwitcher v-if="usesSelection(route)" class="competition-title" :display-name="displayName" />

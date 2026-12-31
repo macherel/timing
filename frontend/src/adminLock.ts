@@ -17,6 +17,9 @@ const STORAGE_KEY = 'timing.adminToken';
 const isProtected = ref(false);
 const unlocked = ref(true);
 const remote = ref(false);
+// Whether the server was asked, so the menu does not show for an instant on another computer
+const checked = ref(false);
+export const lockChecked = computed(() => checked.value);
 
 /** Whether the page is opened from another computer than the one the app runs on. */
 export const remoteViewer = computed(() => remote.value);
@@ -55,6 +58,8 @@ export async function checkLock(): Promise<void> {
     remote.value = state.remote;
   } catch {
     // Server unreachable: keep the current state
+  } finally {
+    checked.value = true;
   }
 }
 

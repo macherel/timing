@@ -7,7 +7,7 @@ type Handler = () => void | Promise<void>;
 let handler: Handler | null = null;
 let stopping = false;
 
-/** Sets what stops the app (the server, see server.ts). Without it, as in the tests, nothing stops. */
+/** Sets what stops the app (the server, see timingServer.ts, or the mirror). Without it, as in the tests, nothing stops. */
 export function onShutdown(stop: Handler): void {
     handler = stop;
 }
