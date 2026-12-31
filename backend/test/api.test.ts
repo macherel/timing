@@ -151,6 +151,20 @@ describe('competition lock', () => {
         expect((await ready()).status).toBe(200);
     });
 
+    it('publishes a competition or withdraws it, without changing its lock', async () => {
+        await call('PUT', '/competitions/CFM26/lock', { locked: true });
+        expect(await call('PUT', '/competitions/CFM26/published', { published: true })).toEqual({ status: 200, body: { published: true } });
+        expect((await call('GET', '/competitions')).body.competitions).toEqual([{ name: 'CFM26', events: ['100m'], locked: true, published: true }]);
+        await call('PUT', '/competitions/CFM26/lock', { locked: false });
+        expect((await call('GET', '/competitions')).body.competitions).toEqual([{ name: 'CFM26', events: ['100m'], published: true }]);
+        await call('PUT', '/competitions/CFM26/published', { published: false });
+        expect((await call('GET', '/competitions')).body.competitions).toEqual([{ name: 'CFM26', events: ['100m'] }]);
+
+        expect((await call('PUT', '/competitions/CFM26/published', { published: 1 })).status).toBe(400);
+        expect((await call('PUT', '/competitions/Nope/published', { published: true })).status).toBe(404);
+        expect((await call('GET', '/mirror')).body).toMatchObject({ enabled: false, connected: false });
+    });
+
     it('refuses changes of the results of a locked competition', async () => {
         await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '7' });
         await cross('start');
@@ -1242,10 +1256,10 @@ describe('sponsors', () => {
         const { status, body } = await call('GET', '/competitions/CFM26/100m/sponsors');
         expect(status).toBe(200);
         expect(body.sponsors).toEqual([
-            { name: 'a-shop', placement: 'bottom', url: '/api/sponsors/all/a-shop.svg' },
-            { name: 'a-town', placement: 'bottom', url: '/api/sponsors/event/CFM26/100m/a-town.webp' },
-            { name: 'b-bank', placement: 'right', url: '/api/sponsors/all/b-bank.png' },
-            { name: 'b-club', placement: 'bottom', url: '/api/sponsors/competition/CFM26/b-club.jpg' },
+            { name: 'a-shop', placement: 'bottom', url: expect.stringMatching(/^\/api\/sponsors\/all\/a-shop\.svg\?v=\d+$/) },
+            { name: 'a-town', placement: 'bottom', url: expect.stringMatching(/^\/api\/sponsors\/event\/CFM26\/100m\/a-town\.webp\?v=\d+$/) },
+            { name: 'b-bank', placement: 'right', url: expect.stringMatching(/^\/api\/sponsors\/all\/b-bank\.png\?v=\d+$/) },
+            { name: 'b-club', placement: 'bottom', url: expect.stringMatching(/^\/api\/sponsors\/competition\/CFM26\/b-club\.jpg\?v=\d+$/) },
         ]);
         expect((await call('GET', '/competitions/CFM26/nope/sponsors')).status).toBe(404);
 

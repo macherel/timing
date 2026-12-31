@@ -23,7 +23,7 @@ import {
     listUdaFormats,
     loadEventSettings,
     normalizeEventSettings,
-    saveCompetitionLock,
+    saveCompetitionState,
     saveEventSettings,
     validateEventSettings,
 } from '../services/competitionService.js';
@@ -64,13 +64,14 @@ import {
     eventStandings,
 } from '../services/runService.js';
 import { finalsSettingsProblem, loadEventParticipants, loadFinals } from '../services/finals.js';
+import { eventPortraits, eventSponsors, portraitUrl, sponsorImageUrl } from '../services/publicData.js';
+import { getPublishStatus } from '../services/publishService.js';
 import { getWorkDir } from '../utils/workDir.js';
 import {
     deleteSponsorImage,
     existingSponsorFolder,
     isPlacement,
     listSponsorImages,
-    listSponsors,
     MAX_SPONSOR_BYTES,
     PLACEMENTS,
     placeSponsorImage,
@@ -78,7 +79,6 @@ import {
     ownZoneSettings,
     saveSponsorImage,
     setZoneSettings,
-    SPONSOR_SCOPES,
     SponsorError,
     sponsorFolder,
     sponsorImagePath,
@@ -409,11 +409,6 @@ router.get('/competitions/:competition/:event/finals', async (req: Request, res:
     res.json({ finals });
 });
 
-// The portraits of the participants of an event (shown by the live page of finals), by bib: the URL of each one changes
-// with the image
-const portraitUrl = (competition: string, event: string, bib: string, mtimeMs: number) =>
-    `/api/competitions/${encodeURIComponent(competition)}/${encodeURIComponent(event)}/portraits/${encodeURIComponent(bib)}?v=${mtimeMs}`;
-
 /** The folder of the event of a request, or null after answering 404. */
 async function requestedEventDir(req: Request, res: Response): Promise<string | null> {
     const dir = await eventDir(String(req.params.competition), String(req.params.event));
@@ -531,7 +526,7 @@ router.get('/competitions/:competition/:event/portraits', async (req: Request, r
     const dir = await requestedEventDir(req, res);
     if (!dir) return;
     const { competition, event } = req.params as Record<string, string>;
-    res.json({ portraits: (await listPortraits(dir)).map(({ bib, mtimeMs }) => ({ bib, url: portraitUrl(competition, event, bib, mtimeMs) })) });
+    res.json((await eventPortraits(dir, competition, event)).data);
 });
 
 router.get('/competitions/:competition/:event/portraits/:bib', async (req: Request, res: Response) => {
@@ -738,12 +733,7 @@ router.get('/competitions/:competition/:event/sponsors', async (req: Request, re
         res.status(404).json({ problems: ['Unknown competition or event.'] });
         return;
     }
-    const sponsors = (await listSponsors(competition, event)).map(({ scope, file, placement }) => ({
-        name: path.parse(file).name,
-        placement,
-        url: sponsorImageUrl(sponsorFolder(scope, competition, event), file),
-    }));
-    res.json({ sponsors, zones: await zoneSettingsOf(SPONSOR_SCOPES, competition, event) });
+    res.json((await eventSponsors(competition, event)).data);
 });
 
 // The general theme (of every page, but those of the events of a competition with its own), and what is wrong in the
@@ -782,10 +772,31 @@ router.put('/competitions/:competition/lock', async (req: Request, res: Response
     }
     const dir = await requestedCompetitionDir(req, res);
     if (!dir) return;
-    await saveCompetitionLock(dir, locked);
+    await saveCompetitionState(dir, { locked });
     broadcastToUI({ type: 'COMPETITIONS_UPDATE' });
     notifyLocalChange(String(req.params.competition), '');
     res.json({ locked });
+});
+
+// Home page (administration): publishes a competition on the public mirror ({ published }), or withdraws it. The other
+// computers get it: whichever publishes knows it
+router.put('/competitions/:competition/published', async (req: Request, res: Response) => {
+    const published = req.body?.published;
+    if (typeof published !== 'boolean') {
+        res.status(400).json({ problems: ['published must be true or false.'] });
+        return;
+    }
+    const dir = await requestedCompetitionDir(req, res);
+    if (!dir) return;
+    await saveCompetitionState(dir, { published });
+    broadcastToUI({ type: 'COMPETITIONS_UPDATE' });
+    notifyLocalChange(String(req.params.competition), '');
+    res.json({ published });
+});
+
+// Whether this computer publishes on the public mirror of config.yaml, and why not
+router.get('/mirror', (_req: Request, res: Response) => {
+    res.json(getPublishStatus());
 });
 
 // The theme of a competition (on the pages of its events): its own over the general one, whether it has its own, the
@@ -826,13 +837,6 @@ const SPONSOR_FOLDER_PATHS = [
     { scope: 'competition', folderPath: '/sponsors/competition/:competition' },
     { scope: 'event', folderPath: '/sponsors/event/:competition/:event' },
 ] as const;
-
-function sponsorFolderPath({ scope, competition, event }: SponsorFolder): string {
-    return ['/api/sponsors', scope, ...(scope === 'all' ? [] : [competition]), ...(scope === 'event' ? [event] : [])]
-        .map((part, index) => (index === 0 ? part : encodeURIComponent(part)))
-        .join('/');
-}
-const sponsorImageUrl = (folder: SponsorFolder, file: string) => `${sponsorFolderPath(folder)}/${encodeURIComponent(file)}`;
 
 /** The sponsors folder of a request, or null after answering 404 (unknown competition or event). */
 async function requestedSponsorFolder(scope: string, req: Request, res: Response): Promise<SponsorFolder | null> {

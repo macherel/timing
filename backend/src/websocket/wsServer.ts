@@ -82,10 +82,17 @@ export function setupWebSocketServer(): { attach: (httpServer: HTTPServer) => vo
     };
 }
 
+// Hears every message to the pages (the publication on the public mirror, see publishService.ts)
+let broadcastListener: ((message: ServerMessage) => void) | null = null;
+export function onBroadcast(listener: ((message: ServerMessage) => void) | null): void {
+    broadcastListener = listener;
+}
+
 /**
  * Sends a message to all connected frontend clients.
  */
 export function broadcastToUI(message: ServerMessage): void {
+    broadcastListener?.(message);
     if (!wss) {
         log.warn('Attempted to broadcast before server initialization.');
         return;

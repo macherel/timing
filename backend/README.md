@@ -24,6 +24,7 @@ src/
 ├── mirror/                      # The public mirror (see Public mirror)
 │   ├── server.ts                # Its pages, its visitors and the computer that publishes
 │   ├── store.ts                 # The published data, in memory and on the disk
+│   ├── connection.ts            # The connection of the publisher to the mirror
 │   ├── jsonDelta.ts             # What changed between two versions of the data, shared with the frontend
 │   └── protocol.ts              # The messages between the publisher and the mirror, and their signature
 ├── routes/api.ts                # REST endpoints
@@ -49,6 +50,8 @@ openapi.yaml                     # OpenAPI 3.1 reference of the REST API
     ├── runService.ts            # Timed run of each line (ready → running → result in <competition>-<event>-results.csv)
     ├── syncService.ts           # Finds the other instances on the network and syncs the competition folders with them
     ├── openCompetitions.ts      # What the other computers of the network see: the open competitions
+    ├── publicData.ts            # What the pages read about the published competitions
+    ├── publishService.ts        # Publishes them on the public mirror: sends what changes
     ├── syncAuth.ts              # Signs the messages between synced computers with the sync key
     ├── adminLock.ts             # Administration lock: checks the adminPassword of config.yaml, gives the unlock tokens
     ├── hardwareService.ts       # Polls devices, opens those the lines use, routes reports to the line gates, tracks status
@@ -197,6 +200,9 @@ port: 3001           # Optional port of the app, read at startup (default 3001)
 httpsPort: 3002      # Optional HTTPS port, for the other computers (default: port + 1; false: no HTTPS), see "HTTPS"
 sync:                # Optional: sync with other computers, see "Syncing Several Computers"
   key: amber-otter-glide
+mirror:              # Optional, on one computer only: publish on the public mirror, see "Public mirror"
+  url: https://results.example.org
+  key: the-key-of-the-mirror
 adminPassword: "1234" # Optional: hides the administration pages and the event settings until it is typed
 discoveryFilter:     # Optional default interface for all devices (1/2 = mouse)
   usagePage: 1
@@ -291,8 +297,11 @@ A program or a person using this computer has the whole API. The live and result
 
 `node dist/server.js --mirror` starts the app as a public mirror, on a server on the internet: the live and results pages, read-only, for people who are not on the network of the competition. The mode is chosen when the app starts, and nothing of the timing app is loaded in it: no devices, administration, sync nor competition folders.
 
-- **Published data**: one computer of the competition, the publisher, opens a connection to the mirror and sends what these pages read (the same answers another computer of its network gets), each time it changes, with the messages that refresh the pages. The mirror gives it as it is. When the publisher is away, the pages show what it sent last. The publishing side is not written yet.
-- **Only what changed**: a page reads the results and the ranking again after each run. It tells the mirror which version it has (`?since=` with its `ETag`), and only gets the lines and values changed since (`X-Timing-Delta`), or everything when its version is more than 20 changes old. The publisher can send its data the same way.
+- **Published data**: one computer of the competition, the publisher, opens a connection to the mirror and sends what these pages read (the same answers another computer of its network gets), each time it changes, with the messages that refresh the pages. The mirror gives it as it is. When the publisher is away, the pages show what it sent last.
+- **Only what changed**: a page reads the results and the ranking again after each run. It tells the mirror which version it has (`?since=` with its `ETag`), and only gets the lines and values changed since (`X-Timing-Delta`), or everything when its version is more than 20 changes old. The publisher sends its data the same way.
+- **Publishing**: the publisher has the address and the key of the mirror in the `mirror` section of its `config.yaml` (read again every few seconds). It sends the competitions with `published: true` in their `competition.yaml` (`PUT /api/competitions/:competition/published`), with all their events, whether they are open or not, until they are withdrawn. The results of an event are sent as soon as they change. Everything else (sponsors, portraits, themes, settings, files changed by hand) is compared with what the mirror has, at once after a change made on a page and every 30 s, and the differences are sent.
+- **Without the internet**: the timing does not wait for the mirror. Once the connection is back, what is missing is sent, and what was withdrawn meanwhile is deleted. When the working directory cannot be read, the mirror is left as it is; with another working directory, it shows the competitions published there.
+- **State of the publication**: `GET /api/mirror`.
 - **Mirror key**: both have the same key, never sent. The mirror makes one at its first start, in the file `.mirror/key` of its working directory; `TIMING_MIRROR_KEY` gives another one, of at least 16 characters. The connection and each message are signed with it, so nobody else can publish. One computer publishes at a time.
 - **Not encrypted by the app**: the mirror listens over HTTP only (`--port`, `PORT`, 3001 by default). Put it behind a web server that gives it HTTPS.
 - **Storage**: the folder `.mirror` of its working directory (`--work-dir`, `TIMING_WORK_DIR`). What is withdrawn is deleted from it at once.
@@ -712,7 +721,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 - `RULES_UPDATE` `{ competition, event }`: the rules of an event changed from a page of this computer (by the sync: `SYNC_UPDATE`).
 - `THEME_UPDATE` `{ competition }`: the theme of a competition, or the general one (`competition` null), changed, from a page or by the sync.
 - `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
-- `COMPETITIONS_UPDATE`: a competition or event was created from a page, or a competition was locked or unlocked.
+- `COMPETITIONS_UPDATE`: a competition or event was created from a page, or a competition was locked, unlocked, published or withdrawn.
 - `SHUTDOWN`: the app is closed from a page and stops right after; the pages try to close their window, else say the app is stopped.
 - `WORK_DIR_CHANGED` `{ workDir }`: another working directory was chosen from the config page; the pages reload.
 - `LIVE_UPDATE` `{ instances }`: the activity of this computer or of a synced one changed (see `GET /api/live`).
@@ -753,6 +762,8 @@ The full reference, with every request and response schema, is [`openapi.yaml`](
 - `POST /api/lines/:line/cancel`: abandons the run of the line, nothing is saved.
 - `POST /api/simulate/crossing` `{ gate: "start" | "finish", line? }`, `POST /api/simulate/reset`: simulated gates, only when the server is started with `TIMING_SIMULATE_GATES=1` (the end-to-end tests do, and it can be used for training without hardware). A crossing acts as if the gate of the line (the first one by default) was crossed now; reset reads `config.yaml` again and forgets the runs in progress and the last results. Without lines in `config.yaml`, the server then has two simulated lines, `Line 1` and `Line 2`. The server logs a warning when they are on.
 - `GET /api/live`: the `instances` shown on the live page: this computer and the synced ones, each with its `name`, `viewing` (competition, event and line open on its race pages), `lines` (each with its `run` and `lastResult`) and `clockOffsetMs`.
+- `PUT /api/competitions/:competition/published` `{ published }`: publishes a competition on the public mirror, or withdraws it. `400` when `published` is not a boolean, `404` for an unknown competition.
+- `GET /api/mirror`: whether this computer publishes on the public mirror (`enabled`, `url`, `connected`), why not (`problem`, `detail`), and whether the mirror has everything (`upToDate`, `publishedAt`).
 - `GET /api/sync`: whether sync is on, this computer's `name`, and the `peers` found (name, address, port, last sync, error, clock offset).
 - `GET /api/sync/manifest`, `GET /api/sync/file?path=`, `GET /api/sync/results?competition=&event=`, `POST /api/sync/notify`, `POST /api/sync/activity`: used between instances, only with requests signed with the same key (`403` otherwise).
 - `GET /api/hardware/status`: Device diagnostics, used by the frontend diagnostics page. Lists each device used by a line (`deviceName`) as `listening` (report count, last report, last 50 changed reports, the state of the line gates on it) or `failing` (error, hint, attempts), every HID interface found by the last scan with the rule using it (and `transport: usb` for the ones read with libusb), and explanations for the used devices that match nothing connected. `?monitor=0x046d:0xc548,…` also opens the interfaces of these models that no line uses, and returns their reports in `monitor`: they stay open while requests keep asking, and close 5 seconds after the last one.

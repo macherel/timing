@@ -11,7 +11,7 @@ import { closedReason, eventDir, listCompetitions, loadEventSettings, type Compe
 /** A competition as the other computers get it, with its first open event: the one their pages open at first. */
 export type OpenCompetition = CompetitionSummary & { openEvent: string };
 
-async function firstOpenEvent({ name, events, locked }: CompetitionSummary): Promise<string | null> {
+export async function firstOpenEvent({ name, events, locked }: CompetitionSummary): Promise<string | null> {
     if (locked) return null;
     for (const event of events) {
         const dir = await eventDir(name, event);
@@ -45,7 +45,7 @@ const shownLines = (lines: LineRun[], shown: Shown): LineRun[] =>
         lastResult: line.lastResult && shown(line.lastResult.competition) ? line.lastResult : null,
     }));
 
-const shownInstances = (instances: LiveInstance[], shown: Shown): LiveInstance[] =>
+export const shownInstances = (instances: LiveInstance[], shown: Shown): LiveInstance[] =>
     instances.map((instance) => ({
         ...instance,
         viewing: instance.viewing.filter((view) => shown(view.competition)),

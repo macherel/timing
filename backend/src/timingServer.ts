@@ -6,6 +6,7 @@ import { setupFrontendMiddleware } from './middlewares/frontend.js';
 import { setupWebSocketServer } from './websocket/wsServer.js';
 import { initHardwareService, stopHardwareService } from './services/hardwareService.js';
 import { initSyncService, stopSyncService } from './services/syncService.js';
+import { initPublishService, stopPublishService } from './services/publishService.js';
 import { createLogger } from './utils/logger.js';
 import { argValue, checkWorkDir } from './utils/workDir.js';
 import { DEFAULT_PORT, isPort, requestedPort } from './utils/port.js';
@@ -78,6 +79,7 @@ server.listen(PORT, () => {
     log.info(`🚀 Backend listening on http://localhost:${PORT}`);
     initHardwareService();
     initSyncService(PORT);
+    initPublishService();
     if (OPEN_BROWSER) openAppWindow(`http://localhost:${PORT}`);
     if (HTTPS_PORT !== null) secureServer = startHttpsServer(app, HTTPS_PORT, (listening) => ws.attach(listening));
 });
@@ -93,6 +95,7 @@ onShutdown(async () => {
     };
     stopHardwareService();
     stopSyncService();
+    stopPublishService();
     await writesDone();
     secureServer?.close();
     server.close(exit);

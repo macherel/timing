@@ -4,6 +4,7 @@ import yaml from 'yaml';
 import { createLogger, errorMessage } from '../../utils/logger.js';
 import { isPort } from '../../utils/port.js';
 import { workDirPath } from '../../utils/workDir.js';
+import { MIN_KEY_LENGTH } from '../../mirror/protocol.js';
 import { isManualLine } from '../lines.js';
 
 const log = createLogger('Config');
@@ -57,6 +58,11 @@ export interface SyncSettings {
     name?: string;          // Shown to the other instances (the computer name by default)
 }
 
+export interface MirrorSettings {
+    url: string;            // The address of the public mirror, http or https
+    key: string;            // Its key (see mirror/server.ts)
+}
+
 export interface DevicesConfig {
     // Optional HTTP port of the app, read at startup (--port and the PORT environment variable take precedence)
     port?: number;
@@ -65,6 +71,8 @@ export interface DevicesConfig {
     httpsPort?: number | false;
     // Optional: sync with the instances on the local network that have the same key
     sync?: SyncSettings;
+    // Optional: the public mirror this computer publishes on (see publishService.ts). On one computer only
+    mirror?: MirrorSettings;
     // Optional: hides the administration pages and the event settings until it is typed (see adminLock.ts)
     adminPassword?: string;
     // Optional default HID interface for all rules (usagePage 1 / usage 2 = mouse)
@@ -167,6 +175,16 @@ export function stringifyDevicesConfig(config: DevicesConfig): string {
         lines.push('# Sync with the computers on the local network that have the same key', 'sync:', `  key: ${text(String(config.sync.key))}`);
         if (config.sync.name !== undefined) lines.push(`  name: ${text(config.sync.name)}`);
         lines.push('');
+    }
+
+    if (config.mirror) {
+        lines.push(
+            '# The public mirror this computer publishes the live and results pages on: its address, and its key',
+            'mirror:',
+            `  url: ${text(config.mirror.url)}`,
+            `  key: ${text(config.mirror.key)}`,
+            ''
+        );
     }
 
     if (config.adminPassword !== undefined) {
@@ -338,6 +356,7 @@ export function validateDevicesConfig(config: any): string[] {
         }
         if (name !== undefined && typeof name !== 'string') problems.push('sync.name must be a text');
     }
+    if (config.mirror !== undefined) problems.push(...mirrorProblems(config.mirror));
     if (config.adminPassword !== undefined && !(typeof config.adminPassword === 'string' && config.adminPassword !== '')) {
         problems.push('adminPassword must be a non-empty text');
     }
@@ -379,6 +398,33 @@ export function validateDevicesConfig(config: any): string[] {
         }
     });
     return problems;
+}
+
+function mirrorProblems(mirror: any): string[] {
+    const problems: string[] = [];
+    const url = typeof mirror?.url === 'string' ? URL.parse(mirror.url) : null;
+    if (!url || !['http:', 'https:'].includes(url.protocol)) problems.push('mirror.url must be an address that starts with https:// or http://');
+    if (typeof mirror?.key !== 'string' || mirror.key.trim().length < MIN_KEY_LENGTH) {
+        problems.push(`mirror.key must be the key of the mirror, a text of at least ${MIN_KEY_LENGTH} characters`);
+    }
+    return problems;
+}
+
+// The last problem of the mirror section, so it is logged once rather than every few seconds
+let lastMirrorProblem = '';
+
+/** The mirror section of config.yaml: null without one, or a wrong one; undefined when the file cannot be read now. */
+export async function readMirrorSettings(): Promise<MirrorSettings | null | undefined> {
+    let mirror: any;
+    try {
+        mirror = yaml.parse(await fs.promises.readFile(configPath(), 'utf8'))?.mirror;
+    } catch (error: any) {
+        return error.code === 'ENOENT' ? null : undefined;
+    }
+    const problem = mirror === undefined || mirror === null ? '' : mirrorProblems(mirror).join('; ');
+    if (problem && problem !== lastMirrorProblem) log.error(`config.yaml: ${problem}. Nothing is published.`);
+    lastMirrorProblem = problem;
+    return mirror && !problem ? { url: mirror.url, key: mirror.key.trim() } : null;
 }
 
 function validateLine(line: any, where: string, deviceNames: Set<string>): string[] {

@@ -1,0 +1,81 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { resetWorkDir } from './helpers';
+
+/**
+ * A computer that publishes on a public mirror: two more servers started by this test, with their own working
+ * directories. The pages are opened on the mirror.
+ */
+const KEY = 'e2e-key-of-the-public-mirror';
+const app = { port: 3984, dir: path.join(os.tmpdir(), 'timing-e2e-publisher') };
+const mirror = { port: 3986, dir: path.join(os.tmpdir(), 'timing-e2e-mirror') };
+const url = (server: { port: number }, urlPath: string) => `http://127.0.0.1:${server.port}${urlPath}`;
+const processes = new Set<ChildProcess>();
+
+function start(server: { port: number; dir: string }, ...args: string[]): ChildProcess {
+  const child = spawn(process.execPath, ['backend/dist/server.js', '--work-dir', server.dir, '--port', String(server.port), ...args], {
+    env: { ...process.env, TIMING_SIMULATE_GATES: '1', HTTPS_PORT: 'off', TIMING_MIRROR_KEY: KEY },
+    stdio: 'ignore',
+  });
+  processes.add(child);
+  return child;
+}
+
+const stop = (child: ChildProcess) =>
+  new Promise((resolve) => {
+    child.once('exit', resolve);
+    child.kill();
+    processes.delete(child);
+  });
+
+test.afterEach(() => {
+  for (const child of processes) child.kill();
+  processes.clear();
+  for (const { dir } of [app, mirror]) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('shows a run live on the public mirror, through a restart of the mirror, until the competition is withdrawn', async ({ page, request }) => {
+  resetWorkDir({}, mirror.dir);
+  resetWorkDir({ 'CFM26/100m/men.csv': 'bib;name\n7;Hugo Guérin\n12;Léa Martin\n', 'CFM26/competition.yaml': 'published: true\n' }, app.dir);
+  let mirrorProcess = start(mirror, '--mirror');
+  start(app);
+  const post = async (urlPath: string, data?: unknown) => expect((await request.post(url(app, urlPath), { data })).ok(), urlPath).toBe(true);
+  const state = async () => (await request.get(url(app, '/api/mirror')).catch(() => null))?.json();
+  await expect.poll(state, { timeout: 20_000 }).toMatchObject({ enabled: false });
+  const time = async (bib: string) => {
+    await post('/api/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib });
+    await post('/api/simulate/crossing', { gate: 'start' });
+  };
+
+  await page.goto(url(mirror, '/'));
+  await expect(page.getByText('No competition is open at the moment.')).toBeVisible();
+  // The mirror is added while the app runs
+  fs.writeFileSync(path.join(app.dir, 'config.yaml'), `mirror:\n  url: ${url(mirror, '')}\n  key: ${KEY}\ndevices: []\n`);
+  await expect.poll(state, { timeout: 20_000 }).toMatchObject({ connected: true, upToDate: true });
+
+  await page.goto(url(mirror, '/'));
+  await expect(page).toHaveURL(/\/CFM26\/100m\/live$/);
+  await time('7');
+  const lane = page.locator('.lane');
+  await expect(lane).toContainText('Hugo Guérin');
+  await expect(lane.getByRole('timer')).toHaveText(/^\d\.\d$/);
+  await post('/api/simulate/crossing', { gate: 'finish' });
+  await expect(page.locator('.ranking tbody tr')).toHaveCount(1);
+  await expect(page.locator('.ranking')).toContainText('Hugo Guérin');
+
+  // Without the mirror, the timing goes on; the page finds everything once it is back
+  await stop(mirrorProcess);
+  await expect.poll(state).toMatchObject({ connected: false });
+  await time('12');
+  await post('/api/simulate/crossing', { gate: 'finish' });
+  mirrorProcess = start(mirror, '--mirror');
+  await expect(page.locator('.ranking tbody tr')).toHaveCount(2, { timeout: 40_000 });
+
+  expect((await request.put(url(app, '/api/competitions/CFM26/published'), { data: { published: false } })).ok()).toBe(true);
+  await expect(page.locator('.ranking tbody tr')).toHaveCount(0);
+  await page.goto(url(mirror, '/'));
+  await expect(page.getByText('No competition is open at the moment.')).toBeVisible();
+});

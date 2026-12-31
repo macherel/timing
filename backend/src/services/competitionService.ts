@@ -446,24 +446,53 @@ export function closedReason(settings: EventSettings): string | null {
     return null;
 }
 
-// In the folder of a competition: whether it is locked. Synced, so unlocking writes it too rather than deleting it
+// In the folder of a competition: whether it is locked, and whether it is published on the public mirror. Synced, so
+// unlocking writes it too rather than deleting it
 export const COMPETITION_FILE = 'competition.yaml';
+
+interface CompetitionState {
+    locked: boolean;
+    published: boolean;
+}
+
+async function readCompetitionState(dir: string): Promise<CompetitionState> {
+    try {
+        const parsed = yaml.parse(await fs.promises.readFile(path.join(dir, COMPETITION_FILE), 'utf8'));
+        return { locked: parsed?.locked === true, published: parsed?.published === true };
+    } catch (error: any) {
+        if (error.code === 'ENOENT') return { locked: false, published: false };
+        throw error;
+    }
+}
 
 /** Whether a whole competition is locked, given its folder: none of its events can be changed, whatever their settings. */
 export async function isCompetitionLocked(dir: string): Promise<boolean> {
     try {
-        return yaml.parse(await fs.promises.readFile(path.join(dir, COMPETITION_FILE), 'utf8'))?.locked === true;
-    } catch (error: any) {
-        if (error.code !== 'ENOENT') log.warn(`${path.join(dir, COMPETITION_FILE)} cannot be read, the competition is not locked: ${errorMessage(error)}`);
+        return (await readCompetitionState(dir)).locked;
+    } catch (error) {
+        log.warn(`${path.join(dir, COMPETITION_FILE)} cannot be read, the competition is not locked: ${errorMessage(error)}`);
         return false;
     }
 }
 
-/** Locks or unlocks a whole competition, given its folder. The settings of its events are kept as they are. */
-export async function saveCompetitionLock(dir: string, locked: boolean): Promise<void> {
+/** Whether a competition is published on the public mirror, given its folder. Fails when its file cannot be read. */
+export const isCompetitionPublished = async (dir: string): Promise<boolean> => (await readCompetitionState(dir)).published;
+
+/**
+ * Locks or unlocks a whole competition, publishes it on the public mirror or withdraws it, given its folder. The settings
+ * of its events are kept as they are.
+ */
+export async function saveCompetitionState(dir: string, changes: Partial<CompetitionState>): Promise<void> {
     const file = path.join(dir, COMPETITION_FILE);
     const temporary = `${file}.${process.pid}.tmp`;
-    await fs.promises.writeFile(temporary, `# Written by the app. locked: whether every event of the competition is locked, whatever its own settings\nlocked: ${locked}\n`);
+    const { locked, published } = { ...(await readCompetitionState(dir).catch(() => ({ locked: false, published: false }))), ...changes };
+    const content = [
+        '# Written by the app. locked: whether every event of the competition is locked, whatever its own settings;',
+        '# published: whether its live and results pages are shown on the public mirror',
+        `locked: ${locked}`,
+        `published: ${published}`,
+    ];
+    await fs.promises.writeFile(temporary, `${content.join('\n')}\n`);
     await fs.promises.rename(temporary, file);
 }
 
@@ -479,6 +508,8 @@ export interface CompetitionSummary {
     events: string[];
     // Only when the whole competition is locked
     locked?: true;
+    // Only when it is published on the public mirror
+    published?: true;
 }
 
 export interface Participant {
@@ -519,7 +550,13 @@ export async function listCompetitions(): Promise<CompetitionSummary[]> {
     return Promise.all(
         competitions.map(async (name) => {
             const dir = path.join(getWorkDir(), name);
-            return { name, events: await subdirectories(dir), ...((await isCompetitionLocked(dir)) ? { locked: true as const } : {}) };
+            const published = await isCompetitionPublished(dir).catch(() => false);
+            return {
+                name,
+                events: await subdirectories(dir),
+                ...((await isCompetitionLocked(dir)) ? { locked: true as const } : {}),
+                ...(published ? { published: true as const } : {}),
+            };
         })
     );
 }

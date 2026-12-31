@@ -503,6 +503,8 @@ export interface DevicesConfig {
   httpsPort?: number | false;
   // Sync with the computers on the local network that have the same key
   sync?: { key: string | number; name?: string };
+  // The public mirror this computer publishes on
+  mirror?: { url: string; key: string };
   // Hides the administration pages and the event settings until it is typed
   adminPassword?: string;
   discoveryFilter?: { usagePage: number; usage: number };
@@ -549,6 +551,8 @@ export interface CompetitionSummary {
   events: string[];
   // Only when the whole competition is locked: none of its events can be changed, whatever their settings
   locked?: true;
+  // Only when it is published on the public mirror
+  published?: true;
   // Only on another computer than the one of the app: its first open event
   openEvent?: string;
 }

@@ -13,6 +13,7 @@ const FULL: DevicesConfig = {
     port: 8080,
     httpsPort: 8443,
     sync: { key: 'amber-otter-glide', name: 'Finish line' },
+    mirror: { url: 'https://results.example.org', key: 'a mirror key long enough' },
     discoveryFilter: { usagePage: 1, usage: 2 },
     lines: [
         {
@@ -81,6 +82,7 @@ describe('config.yaml', () => {
         const problems = validateDevicesConfig({
             port: 70000,
             sync: { key: ' ' },
+            mirror: { url: 'results.example.org', key: 'short' },
             lines: [
                 { name: 'L', enabled: true, start: gate('A', { mask: 0x01, value: 0x02 }), finish: gate('Nope') },
                 { name: 'L', enabled: 'yes', start: gate('A', { edge: 'down' }) },
@@ -93,6 +95,8 @@ describe('config.yaml', () => {
         expect(problems).toEqual([
             'port must be a whole number from 1 to 65535',
             'sync.key must be a non-empty text',
+            'mirror.url must be an address that starts with https:// or http://',
+            'mirror.key must be the key of the mirror, a text of at least 16 characters',
             'devices[1].vendorId and productId must be integers',
             'devices[1].usagePage and usage must be set together',
             'devices[1].name "A" is used twice (the lines refer to devices by name, so it must be unique)',

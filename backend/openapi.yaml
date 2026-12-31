@@ -61,6 +61,8 @@ tags:
       until the password is typed. Only the pages are locked, not the API of this computer.
   - name: Simulated gates
     description: Gate crossings over HTTP, only when the server is started with `TIMING_SIMULATE_GATES=1`
+  - name: Mirror
+    description: The public mirror this computer publishes the live and results pages on
   - name: Sync
     description: |
       Between instances with the same sync key. Except `GET /sync`, these routes need requests signed with the
@@ -323,6 +325,48 @@ paths:
                   locked: { type: boolean }
         '400':
           description: locked is not a boolean
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '404':
+          description: Unknown competition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+
+  /competitions/{competition}/published:
+    parameters:
+      - $ref: '#/components/parameters/Competition'
+    put:
+      tags: [Competitions]
+      summary: Publishes a competition on the public mirror, or withdraws it
+      description: |
+        While it is published, the computer that has the mirror in its config.yaml sends what the live and results pages
+        of all its events read, whether they are open or not. Withdrawn, it is deleted from the mirror, at the next
+        connection when there is none now. Saved in the competition.yaml of its folder (synced). Pages get a
+        `COMPETITIONS_UPDATE` message.
+      operationId: publishCompetition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [published]
+              properties:
+                published: { type: boolean }
+      responses:
+        '200':
+          description: The choice saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [published]
+                properties:
+                  published: { type: boolean }
+        '400':
+          description: published is not a boolean
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -2574,6 +2618,33 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
 
+  /mirror:
+    get:
+      tags: [Mirror]
+      summary: Whether this computer publishes on the public mirror
+      operationId: getPublishStatus
+      responses:
+        '200':
+          description: The state of the connection to the mirror of config.yaml
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, url, connected, problem, detail, upToDate, publishedAt]
+                properties:
+                  enabled: { type: boolean, description: Whether config.yaml has a mirror }
+                  url: { type: [string, 'null'] }
+                  connected: { type: boolean }
+                  problem:
+                    enum: [unreachable, notMirror, key, busy, version, refused, files, null]
+                    description: |
+                      Why it is not connected: the mirror does not answer, what answers is not a mirror, its key is
+                      another one, another computer publishes on it, or it has another version of the app. Connected:
+                      it refused something, or files of the competitions cannot be read here.
+                  detail: { type: [string, 'null'] }
+                  upToDate: { type: boolean, description: The mirror has everything as it is here }
+                  publishedAt: { type: [string, 'null'], format: date-time, description: When it last was so }
+
   /sync:
     get:
       tags: [Sync]
@@ -3899,6 +3970,13 @@ components:
           properties:
             key: { type: [string, number], examples: [amber-otter-glide] }
             name: { type: string, description: Shown to the other computers (the host name by default) }
+        mirror:
+          type: object
+          required: [url, key]
+          description: The public mirror this computer publishes on
+          properties:
+            url: { type: string, examples: ['https://results.example.org'] }
+            key: { type: string, minLength: 16, description: The key of the mirror }
         adminPassword:
           type: string
           minLength: 1

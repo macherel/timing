@@ -17,6 +17,7 @@ import type { DeviceStatus, DevicesConfig, HardwareStatus, HidInterface, RecentR
 const CONFIG: DevicesConfig = {
   port: 8080,
   sync: { key: 'amber-otter-glide', name: 'Finish line' },
+  mirror: { url: 'https://results.example.org', key: 'a mirror key long enough' },
   discoveryFilter: { usagePage: 1, usage: 2 },
   lines: [
     {

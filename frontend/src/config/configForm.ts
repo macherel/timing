@@ -51,6 +51,8 @@ export interface ConfigForm {
   syncKey: string;
   // Empty for the computer name
   syncName: string;
+  // The public mirror, kept as it is
+  mirror: DevicesConfig['mirror'];
   // Empty for no administration lock
   adminPassword: string;
   useDiscoveryFilter: boolean;
@@ -99,6 +101,7 @@ export function emptyForm(): ConfigForm {
     useSync: false,
     syncKey: '',
     syncName: '',
+    mirror: undefined,
     adminPassword: '',
     useDiscoveryFilter: false,
     discoveryUsagePage: '1',
@@ -137,6 +140,7 @@ export function toForm(config: DevicesConfig): ConfigForm {
     useSync: config.sync !== undefined,
     syncKey: config.sync === undefined ? '' : String(config.sync.key),
     syncName: config.sync?.name ?? '',
+    mirror: config.mirror,
     adminPassword: config.adminPassword ?? '',
     useDiscoveryFilter: config.discoveryFilter !== undefined,
     discoveryUsagePage: text(config.discoveryFilter?.usagePage ?? 1),
@@ -164,6 +168,7 @@ export function toConfig(form: ConfigForm): DevicesConfig {
     devices: form.devices.map(toRule),
   };
   if (form.useSync) config.sync = { key: form.syncKey.trim(), name: optionalText(form.syncName) };
+  if (form.mirror) config.mirror = form.mirror;
   // Kept as typed: spaces are part of the password
   if (form.adminPassword !== '') config.adminPassword = form.adminPassword;
   if (form.useDiscoveryFilter) {
