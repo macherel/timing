@@ -354,6 +354,13 @@ export interface CompetitionsUpdateMessage {
   type: 'COMPETITIONS_UPDATE';
 }
 
+/** From the public mirror only: whether the computer of the competition publishes, and until when its data is up to date */
+export interface MirrorUpdateMessage {
+  type: 'MIRROR_UPDATE';
+  connected: boolean;
+  seenAt: string | null;
+}
+
 /** The app was closed from a page: it stops right after */
 export interface ShutdownMessage {
   type: 'SHUTDOWN';
@@ -384,6 +391,7 @@ export type ServerMessage =
   | LiveUpdateMessage
   | SyncUpdateMessage
   | CompetitionsUpdateMessage
+  | MirrorUpdateMessage
   | SponsorsUpdateMessage
   | PortraitsUpdateMessage
   | RulesUpdateMessage

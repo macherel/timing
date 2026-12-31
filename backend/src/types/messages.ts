@@ -223,6 +223,16 @@ export interface CompetitionsUpdateMessage {
     type: 'COMPETITIONS_UPDATE';
 }
 
+/**
+ * Sent by the public mirror only (see mirror/server.ts), to each page when it connects and when it changes: whether the
+ * computer of the competition publishes, and until when what the mirror has is up to date (null before any publication).
+ */
+export interface MirrorUpdateMessage {
+    type: 'MIRROR_UPDATE';
+    connected: boolean;
+    seenAt: string | null;
+}
+
 /** Sent to every frontend client when the app is closed from a page: it stops right after. */
 export interface ShutdownMessage {
     type: 'SHUTDOWN';
@@ -283,6 +293,7 @@ export type ServerMessage =
     | LiveUpdateMessage
     | SyncUpdateMessage
     | CompetitionsUpdateMessage
+    | MirrorUpdateMessage
     | SponsorsUpdateMessage
     | PortraitsUpdateMessage
     | RulesUpdateMessage

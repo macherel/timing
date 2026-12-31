@@ -450,6 +450,12 @@ const de: Messages = {
     problems: '{n} Problem | {n} Probleme',
   },
 
+  mirrorBanner: {
+    interrupted: 'Verbindung unterbrochen, zuletzt aktualisiert um {time}',
+    last: 'Zuletzt aktualisiert am {day} um {time}',
+    live: 'Die Live-Ansicht geht weiter, sobald die Verbindung zum Wettkampf wieder besteht.',
+  },
+
   competitionGlobe: {
     publish: 'Wettkampf {competition} im Internet veröffentlichen',
     withdraw: 'Wettkampf {competition} aus dem Internet zurückziehen',

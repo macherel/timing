@@ -305,7 +305,7 @@ A program or a person using this computer has the whole API. The live and result
 - **Mirror key**: both have the same key, never sent. The mirror makes one at its first start, in the file `.mirror/key` of its working directory; `TIMING_MIRROR_KEY` gives another one, of at least 16 characters. The connection and each message are signed with it, so nobody else can publish. One computer publishes at a time.
 - **Not encrypted by the app**: the mirror listens over HTTP only (`--port`, `PORT`, 3001 by default). Put it behind a web server that gives it HTTPS.
 - **Storage**: the folder `.mirror` of its working directory (`--work-dir`, `TIMING_WORK_DIR`). What is withdrawn is deleted from it at once.
-- **State**: `GET /api/status` also gives `mirror`: whether a computer publishes now (`connected`) and when the data last changed (`updatedAt`).
+- **State**: `GET /api/status` also gives `mirror`: whether a computer publishes now (`connected`) and when the data last changed (`updatedAt`). The pages get it as `MIRROR_UPDATE`, 10 s after the publisher is gone: they then say until when they are up to date (after half a day, only the date), and the live page no longer shows the running clocks. They do the same when they lose the mirror.
 
 ### HTTPS
 
@@ -722,6 +722,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 - `THEME_UPDATE` `{ competition }`: the theme of a competition, or the general one (`competition` null), changed, from a page or by the sync.
 - `SYNC_UPDATE` `{ competition, event }`: files of an event were changed by the sync with another computer.
 - `COMPETITIONS_UPDATE`: a competition or event was created from a page, or a competition was locked, unlocked, published or withdrawn.
+- `MIRROR_UPDATE`: from the public mirror only, when a page connects and when it changes: whether the computer of the competition publishes (`connected`), and until when the data is up to date (`seenAt`).
 - `SHUTDOWN`: the app is closed from a page and stops right after; the pages try to close their window, else say the app is stopped.
 - `WORK_DIR_CHANGED` `{ workDir }`: another working directory was chosen from the config page; the pages reload.
 - `LIVE_UPDATE` `{ instances }`: the activity of this computer or of a synced one changed (see `GET /api/live`).

@@ -26,7 +26,7 @@ const sockets: WebSocket[] = [];
 const dir = () => path.join(workDir(), '.mirror');
 
 async function start(): Promise<void> {
-    mirror = await createMirror({ dir: dir(), key: KEY, pingIntervalMs: 20 });
+    mirror = await createMirror({ dir: dir(), key: KEY, pingIntervalMs: 20, awayGraceMs: 150 });
     await new Promise<void>((resolve) => void mirror.server.listen(0, '127.0.0.1', resolve));
     origin = `127.0.0.1:${(mirror.server.address() as AddressInfo).port}`;
 }
@@ -215,7 +215,7 @@ describe('public mirror', () => {
             messages: [{ type: 'SHUTDOWN' }, { type: 'WORK_DIR_CHANGED', workDir: '/home/me' }, sync],
         });
         await vi.waitFor(() => expect(seen).toEqual([200]));
-        expect(page.messages.filter(({ type }) => type !== 'LIVE_UPDATE')).toEqual([sync]);
+        expect(page.messages.filter(({ type }) => type !== 'LIVE_UPDATE' && type !== 'MIRROR_UPDATE')).toEqual([sync]);
 
         // What a page sends goes nowhere, and does not stop the mirror
         page.socket.send(JSON.stringify({ type: 'VIEWING', competition: 'CFM26', event: '100m' }));
@@ -234,6 +234,41 @@ describe('public mirror', () => {
             expect(Math.abs(shown.clockOffsetMs - 3_600_500)).toBeLessThan(200);
         });
         await vi.waitFor(() => expect(Math.abs(page.messages.at(-1).instances[0].clockOffsetMs - 3_600_500)).toBeLessThan(200));
+    });
+
+    it('tells the pages once the publisher is gone for good, and until when they are up to date', async () => {
+        const states = (page: { messages: any[] }) => page.messages.filter(({ type }) => type === 'MIRROR_UPDATE');
+        const publisher = await publish();
+        await publisher.update({ put: [resource(RESULTS, { results: [] })] });
+        const page = await visit();
+        await vi.waitFor(() => expect(states(page)).toEqual([{ type: 'MIRROR_UPDATE', connected: true, seenAt: expect.any(String) }]));
+
+        // Back at once: nothing to tell
+        publisher.socket.terminate();
+        const again = await publish();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(states(page)).toHaveLength(1);
+
+        const goneAt = Date.now();
+        again.socket.terminate();
+        await vi.waitFor(() => expect(states(page)).toHaveLength(2));
+        const { connected, seenAt } = states(page)[1];
+        expect(connected).toBe(false);
+        // When it was last heard (a ping every 20 ms), not when the pages are told, nor when the data last changed
+        expect(Math.abs(Date.parse(seenAt) - goneAt)).toBeLessThan(120);
+        // The same for a page opened now
+        const late = await visit();
+        await vi.waitFor(() => expect(states(late)).toEqual([{ type: 'MIRROR_UPDATE', connected: false, seenAt }]));
+
+        await publish();
+        await vi.waitFor(() => expect(states(page).at(-1)).toMatchObject({ connected: true }));
+
+        // After a restart, when the data last changed
+        await mirror.close();
+        await start();
+        const { updatedAt } = (await json('/status')).mirror;
+        const restarted = await visit();
+        await vi.waitFor(() => expect(states(restarted).at(-1)).toEqual({ type: 'MIRROR_UPDATE', connected: false, seenAt: updatedAt }));
     });
 
     it('keeps the data after a restart, and tells the publisher what it has', async () => {

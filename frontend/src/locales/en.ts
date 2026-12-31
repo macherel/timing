@@ -454,6 +454,12 @@ export default {
     problems: '{n} problem | {n} problems',
   },
 
+  mirrorBanner: {
+    interrupted: 'Connection lost, last updated at {time}',
+    last: 'Last updated on {day} at {time}',
+    live: 'The live view will resume once the connection to the competition is back.',
+  },
+
   competitionGlobe: {
     publish: 'Publish the competition {competition} on the internet',
     withdraw: 'Withdraw the competition {competition} from the internet',

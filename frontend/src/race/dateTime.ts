@@ -25,3 +25,12 @@ export function showDateTime(iso: string): string {
   const pad = (value: number) => String(Math.floor(Math.abs(value))).padStart(2, '0');
   return `${toLocalInput(iso).replace('T', ' ')} ${offset >= 0 ? '+' : '-'}${pad(offset / 60)}:${pad(offset % 60)}`;
 }
+
+/** The time of day in the browser's local time, e.g. "2:32 PM", "14 h 32" in French. */
+export function showTime(date: Date, locale: string): string {
+  const time = date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  return locale === 'fr' ? time.replace(':', ' h ') : time;
+}
+
+/** The day in the browser's local time, e.g. "July 12". */
+export const showDay = (date: Date, locale: string): string => date.toLocaleDateString(locale, { day: 'numeric', month: 'long' });

@@ -449,6 +449,12 @@ const fr: Messages = {
     problems: '{n} problème | {n} problèmes',
   },
 
+  mirrorBanner: {
+    interrupted: 'Connexion interrompue, dernière mise à jour à {time}',
+    last: 'Dernière mise à jour le {day} à {time}',
+    live: 'Le direct reprendra dès que la connexion avec la compétition sera rétablie.',
+  },
+
   competitionGlobe: {
     publish: 'Publier la compétition {competition} sur Internet',
     withdraw: 'Retirer la compétition {competition} d’Internet',

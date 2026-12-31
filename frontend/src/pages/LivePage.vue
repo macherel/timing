@@ -19,6 +19,7 @@ import type {
 } from '../types';
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
+import { interruptedSince } from '../mirrorLink';
 import { readPageData } from '../pageData';
 import { serverNow, syncServerClock } from '../serverClock';
 import { formatDuration, formatValue, parseInstant } from '../format';
@@ -109,8 +110,9 @@ interface Lane {
 }
 
 // The lines that a race page shows with this event, or that are timing a run in it: this computer first
+// On the public mirror cut from the competition, nobody: a run may have ended since, and its clock would go on for ever
 const onTrack = computed(() =>
-  [...instances.value]
+  (interruptedSince.value ? [] : [...instances.value])
     .sort((a, b) => Number(b.self) - Number(a.self) || a.name.localeCompare(b.name))
     .flatMap((instance) =>
       instance.lines
@@ -618,7 +620,8 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
     <template v-else-if="eventExists">
       <section v-if="!showPodium" class="track" :aria-label="$t('live.onTrack')">
-        <p v-if="onTrack.length === 0" class="muted empty">{{ $t('live.nobody', { competition: competitionName, event }) }}</p>
+        <p v-if="interruptedSince" class="muted empty">{{ $t('mirrorBanner.live') }}</p>
+        <p v-else-if="onTrack.length === 0" class="muted empty">{{ $t('live.nobody', { competition: competitionName, event }) }}</p>
         <article v-for="lane in onTrack" :key="lane.key" class="lane" :class="[cardState(lane).kind, { portrait: lanePortrait(lane) }]">
           <div class="lane-name">{{ lane.instance.name }} · {{ lane.line.line }}</div>
           <div class="lane-row">

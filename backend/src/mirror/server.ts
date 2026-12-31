@@ -31,6 +31,8 @@ const log = createLogger('Mirror');
 const PING_INTERVAL_MS = 5000;
 // Without an answer for this long, the publisher is gone (e.g. its 4G connection dropped without a word)
 const PUBLISHER_TIMEOUT_MS = 20_000;
+// The pages are only told that the publisher is gone when it does not come back within this time
+const AWAY_GRACE_MS = 10_000;
 const CLOCK_SAMPLES = 8;
 // A smaller change of the difference between the clocks is not worth telling the pages
 const CLOCK_CHANGE_MS = 50;
@@ -64,6 +66,7 @@ export interface MirrorOptions {
     dir: string;
     key: string;
     pingIntervalMs?: number;
+    awayGraceMs?: number;
 }
 
 export interface Mirror {
@@ -71,7 +74,7 @@ export interface Mirror {
     close: () => Promise<void>;
 }
 
-export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS }: MirrorOptions): Promise<Mirror> {
+export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS, awayGraceMs = AWAY_GRACE_MS }: MirrorOptions): Promise<Mirror> {
     const secret = mirrorSecret(key);
     const store = new MirrorStore(dir);
     await store.load();
@@ -80,6 +83,12 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
     // What the publisher and the computers synced with it are doing, on the clock of the publisher. Not kept after a
     // restart: the publisher sends it when it connects
     let instances: LiveInstance[] = [];
+    // When the publisher was last heard: what the pages show was up to date then. After a restart, when the data last
+    // changed
+    let seenAt = store.updatedAt;
+    // Whether the pages are told that the publisher is away. After a restart, it has the same time to come back
+    let away = false;
+    let awayTimer: ReturnType<typeof setTimeout> | undefined;
     // How far the clock of the publisher is ahead of this one
     let clockOffsetMs = 0;
     /** The same on the clock of the mirror, on which the pages count. */
@@ -161,6 +170,7 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
     const alive = new WeakSet<WebSocket>();
     visitors.on('connection', (ws) => {
         alive.add(ws);
+        ws.send(JSON.stringify(mirrorUpdate()));
         ws.on('pong', () => alive.add(ws));
         // What they send is not read
         ws.on('error', () => ws.terminate());
@@ -180,6 +190,18 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
             else ws.send(text);
         }
     }
+    const mirrorUpdate = (): ServerMessage => ({ type: 'MIRROR_UPDATE', connected: !away, seenAt });
+    function setAway(value: boolean): void {
+        clearTimeout(awayTimer);
+        if (away === value) return;
+        away = value;
+        relay(mirrorUpdate());
+    }
+    const awaitPublisher = () => {
+        clearTimeout(awayTimer);
+        awayTimer = setTimeout(() => setAway(true), awayGraceMs);
+    };
+    awaitPublisher();
     const relayLive = () => relay({ type: 'LIVE_UPDATE', instances: liveInstances() });
 
     // -----------------------------------------------------------------------
@@ -213,6 +235,8 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
         publisher?.socket.terminate();
         const own: Publisher = { id, name, socket };
         publisher = own;
+        seenAt = new Date().toISOString();
+        setAway(false);
         log.info(`"${name}" publishes.`);
 
         const nonce = crypto.randomUUID();
@@ -284,6 +308,7 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
                 return;
             }
             lastSeen = Date.now();
+            if (publisher === own) seenAt = new Date(lastSeen).toISOString();
             if (message.type === 'pong') onPong(message.id, message.time);
             else if (message.type === 'update') {
                 const update = message;
@@ -295,6 +320,7 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
             clearInterval(pingTimer);
             if (publisher !== own) return;
             publisher = null;
+            awaitPublisher();
             log.info(`"${name}" no longer publishes: the pages show what it sent last.`);
         });
     }
@@ -328,6 +354,7 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
             await store.settled();
             server.closeAllConnections();
             await new Promise((resolve) => server.close(resolve));
+            clearTimeout(awayTimer);
         },
     };
 }

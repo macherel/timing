@@ -5,6 +5,7 @@ import NavMenu from './components/nav/NavMenu.vue';
 import EventSwitcher from './components/nav/EventSwitcher.vue';
 import FullscreenButton from './components/nav/FullscreenButton.vue';
 import LockButton from './components/nav/LockButton.vue';
+import MirrorBanner from './components/nav/MirrorBanner.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import LanguageSwitch from './components/nav/LanguageSwitch.vue';
 import SponsorStrip from './components/SponsorStrip.vue';
@@ -15,6 +16,7 @@ import { useSmallScreen } from './composables/useSmallScreen';
 import { useRaceSocket } from './composables/useRaceSocket';
 import { DEFAULT_ZONES, type EventSettings, type Placement, type ServerMessage, type Sponsor, type ZonesSettings } from './types';
 import { appStopped } from './shutdown';
+import { onMirrorUpdate, onPageConnection } from './mirrorLink';
 import { observeStickyHeight } from './stickyHeight';
 
 const route = useRoute();
@@ -109,7 +111,7 @@ onUnmounted(() => clearInterval(competitionsTimer));
 
 // Every page hears that the app is closed (SHUTDOWN) or uses another working directory, even without a socket of its
 // own; and the settings of the event changed (its display name)
-useRaceSocket({
+const { connected } = useRaceSocket({
   onMessage: (message: ServerMessage) => {
     if (message.type === 'SETTINGS_UPDATE' && message.competition === competitionName.value && message.event === event.value) {
       displayName.value = message.settings.displayName ?? '';
@@ -119,6 +121,8 @@ useRaceSocket({
       loadTheme();
     } else if (message.type === 'COMPETITIONS_UPDATE') {
       loadCompetitions();
+    } else if (message.type === 'MIRROR_UPDATE') {
+      onMirrorUpdate(message);
     }
   },
   onConnect: () => {
@@ -128,6 +132,7 @@ useRaceSocket({
     loadTheme();
   },
 });
+watch(connected, onPageConnection);
 </script>
 
 <template>
@@ -150,6 +155,7 @@ useRaceSocket({
         <LockButton />
       </div>
     </div>
+    <MirrorBanner />
   </nav>
   <div class="layout" :class="{ 'with-bottom-sponsors': bottom.length > 0 }" :style="layoutStyle">
     <SponsorStrip v-if="left.length > 0" class="side-sponsors left" :style="sizeOf('left')" v-bind="scrollOf('left')" :sponsors="left" direction="column" data-testid="sponsors-left" />
@@ -329,6 +335,7 @@ useRaceSocket({
   .tools > .page-tool {
     order: 3;
     flex: 1 0 100%;
+    box-sizing: border-box;
   }
 }
 </style>
