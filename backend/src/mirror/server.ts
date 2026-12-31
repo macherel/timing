@@ -13,7 +13,7 @@ import { createLogger, errorMessage } from '../utils/logger.js';
 import { DEFAULT_PORT, requestedPort } from '../utils/port.js';
 import { isPublicImage } from '../utils/publicReads.js';
 import { onShutdown, shutdown } from '../utils/shutdown.js';
-import { getWorkDir } from '../utils/workDir.js';
+import { argValue, getWorkDir } from '../utils/workDir.js';
 import { Channel, MAX_MESSAGE_BYTES, MIN_KEY_LENGTH, MIRROR_ID, MIRROR_PROTOCOL, mirrorSecret, PUBLISH_PATH, type MirrorMessage, type PublisherMessage } from './protocol.js';
 import { changesSince, MirrorStore, UpdateError } from './store.js';
 
@@ -381,6 +381,8 @@ export function readMirrorKey(dir: string): string {
 export async function startMirror(): Promise<void> {
     const dir = path.join(getWorkDir(), '.mirror');
     const port = requestedPort() ?? DEFAULT_PORT;
+    // Every address of the server, or only the one given, e.g. 127.0.0.1 behind a web server on the same computer
+    const host = argValue('--host');
     let mirror: Mirror;
     try {
         mirror = await createMirror({ dir, key: readMirrorKey(dir) });
@@ -389,10 +391,10 @@ export async function startMirror(): Promise<void> {
         process.exit(1);
     }
     mirror.server.on('error', (error) => {
-        log.error(`Cannot listen on port ${port}: ${error.message}`);
+        log.error(`Cannot listen on ${host ?? ''}:${port}: ${error.message}`);
         process.exit(1);
     });
-    mirror.server.listen(port, () => log.info(`🌍 Public mirror listening on http://localhost:${port}, its data in ${dir}`));
+    mirror.server.listen({ port, host }, () => log.info(`🌍 Public mirror listening on http://localhost:${port}, its data in ${dir}`));
     onShutdown(async () => {
         await mirror.close();
         process.exit(0);

@@ -303,9 +303,34 @@ A program or a person using this computer has the whole API. The live and result
 - **Without the internet**: the timing does not wait for the mirror. Once the connection is back, what is missing is sent, and what was withdrawn meanwhile is deleted. When the working directory cannot be read, the mirror is left as it is; with another working directory, it shows the competitions published there.
 - **State of the publication**: `GET /api/mirror`.
 - **Mirror key**: both have the same key, never sent. The mirror makes one at its first start, in the file `.mirror/key` of its working directory; `TIMING_MIRROR_KEY` gives another one, of at least 16 characters. The connection and each message are signed with it, so nobody else can publish. One computer publishes at a time.
-- **Not encrypted by the app**: the mirror listens over HTTP only (`--port`, `PORT`, 3001 by default). Put it behind a web server that gives it HTTPS.
+- **Not encrypted by the app**: the mirror listens over HTTP only (`--port`, `PORT`, 3001 by default; on every address, or that of `--host`). Put it behind a web server that gives it HTTPS.
 - **Storage**: the folder `.mirror` of its working directory (`--work-dir`, `TIMING_WORK_DIR`). What is withdrawn is deleted from it at once.
 - **State**: `GET /api/status` also gives `mirror`: whether a computer publishes now (`connected`) and when the data last changed (`updatedAt`). The pages get it as `MIRROR_UPDATE`, 10 s after the publisher is gone: they then say until when they are up to date (after half a day, only the date), and the live page no longer shows the running clocks. They do the same when they lose the mirror.
+
+#### Starting the mirror from the sources
+
+On a server with Node.js 26 (`.nvmrc`) and a copy of this repository:
+
+```bash
+npm ci --prefix backend
+npm ci --prefix frontend
+npm run build
+node backend/dist/server.js --mirror --work-dir /srv/timing-mirror --port 3001 --host 127.0.0.1
+```
+
+- `--work-dir` is the folder that keeps the key and what is published, in its `.mirror` folder: always give the same one, outside the sources. Without it, the folder is chosen as for the timing app (see _Working directory_), in the end the one the command is run from: a mirror started from elsewhere would have another key and no data. Its key, to type on the computer that publishes, is in `.mirror/key`.
+- `--host 127.0.0.1` only lets the web server of the same computer in. Leave it out when that server is on another one.
+- The app runs until it is stopped (`Ctrl+C`, `SIGTERM`); what is published is found again at the next start.
+- The web server that gives the HTTPS passes every request to it, WebSockets included. With [Caddy](https://caddyserver.com), which gets the certificate by itself, this whole `Caddyfile` is enough:
+
+  ```
+  results.example.org {
+      reverse_proxy 127.0.0.1:3001
+  }
+  ```
+
+  With nginx, the WebSockets need `proxy_http_version 1.1`, `proxy_set_header Upgrade $http_upgrade` and `proxy_set_header Connection "upgrade"`.
+- To update it: get the new sources, run the same commands again and restart it. Use the same version on the computer that publishes.
 
 ### HTTPS
 
