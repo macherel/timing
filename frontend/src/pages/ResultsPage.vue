@@ -11,6 +11,8 @@ import { searchParticipants } from '../race/participantSearch';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
 import UnrankedMark from '../components/race/UnrankedMark.vue';
 import { unrankedBibs } from '../race/finals';
+import { remoteViewer } from '../adminLock';
+import { observeStickyHeight } from '../stickyHeight';
 import FinalsExport from '../components/race/FinalsExport.vue';
 import { useFinals } from '../composables/useFinals';
 import { useWakeLock } from '../composables/useWakeLock';
@@ -120,12 +122,9 @@ function onSearchKey(event: KeyboardEvent): void {
 // the table just below them: its offset follows their height (e.g. wrapped on a narrow window)
 const head = ref<HTMLElement | null>(null);
 const headHeight = ref(0);
-const headObserver = new ResizeObserver(([entry]) => (headHeight.value = (entry.target as HTMLElement).offsetHeight));
-watch(head, (element, previous) => {
-  if (previous) headObserver.unobserve(previous);
-  if (element) headObserver.observe(element);
-});
-onUnmounted(() => headObserver.disconnect());
+const headObserver = observeStickyHeight((height) => (headHeight.value = height));
+watch(head, (element, previous) => headObserver.follow(element, previous));
+onUnmounted(headObserver.stop);
 
 // Details of a participant, in a dialog
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -242,7 +241,8 @@ watch([competitionName, event, eventExists], () => {
       <p v-if="finals?.problem" class="alert hint">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
       <template v-else-if="finals">
         <FinalsBracket :finals="finals" :measure="measure" :precision="precision" :seeds="bracketSeeds" without-places />
-        <FinalsExport :competition="competitionName" :event="event" :finals="finals" />
+        <!-- Not on the other computers of the network -->
+        <FinalsExport v-if="!remoteViewer" :competition="competitionName" :event="event" :finals="finals" />
       </template>
       <div ref="head" class="head">
         <h2>{{ $t('live.provisionalRanking') }}</h2>
@@ -542,5 +542,54 @@ dd {
 }
 .badge {
   margin-left: 6px;
+}
+/* A phone: the search on the whole width, and the ranking without the runs, which the details of a participant give */
+@media (max-width: 720px) {
+  .head {
+    gap: 8px;
+  }
+  .head h2 {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+  .search {
+    width: 100%;
+  }
+  .search input {
+    min-height: 42px;
+  }
+  .matches button {
+    min-height: 42px;
+    align-items: center;
+  }
+  .ranking-table th,
+  .ranking-table td {
+    padding: 9px 5px;
+  }
+  .ranking-table th {
+    white-space: normal;
+  }
+  .rank {
+    width: 1.8em;
+  }
+  .ranking-table .runs {
+    display: none;
+  }
+  .details .content {
+    padding: 14px;
+  }
+  .close {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .details th,
+  .details td {
+    padding: 6px 4px;
+  }
+  /* The computer and the line of a run */
+  .details th:last-child,
+  .details td:last-child {
+    display: none;
+  }
 }
 </style>

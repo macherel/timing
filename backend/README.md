@@ -416,6 +416,8 @@ removed:
   - old-logo.png
 ```
 
+On a phone (a window at most 720 px wide or 500 px high), every image is in a single thin band at the bottom, 28 px high, whatever its place: the columns and the title bar leave no room to the page.
+
 An image missing from `images` is at the bottom. A `sponsors` folder is not a competition nor an event (no competition or event can be named so), and its subfolders and other files are ignored. An uploaded image must be what its extension says (checked on its first bytes); an SVG image is served without running anything.
 
 ### Competition lock (`competition.yaml`)
@@ -559,7 +561,7 @@ attempts: 1
 - **Qualification places**: beside each finalist in the brackets (race, results and live pages), their place in the ranking that qualified them: in the first round only (`bracketSeeds: first`, the default; every duel of a round robin), in every round (`all`) or in none (`none`). It is _Qualification places in the brackets_, after the list of the finalists in the settings of the event.
 - **Portraits on the live page**: with `livePortraits` (the default), each finalist has their portrait (else the generic one) next to their name in the bracket and on the card of their line, and in the announcements; with `livePortraits: false`, none anywhere on the live page, the announcements showing only the bibs and names.
 - **Finalists kept**: they follow the ranking of the source until the first run of the finals, which writes them to `finals.yaml` in the event folder (synced). A finalist set aside afterwards forfeits: their opponent wins the duels not decided yet. _Start the finals over_, on the settings page, saves the runs in a backup, drops them, and follows the ranking again.
-- **Export**: _Export the bracket (PDF)_, on the results page and in the _Data_ tab of the settings, downloads the bracket on a landscape page as `<competition>-<event>-finals.pdf`, titled by the names of the competition and of the event (its display name), in the language of the page, with the podium once the finals are over, then the ranking on a second page (the places known, then the finalists still running; a round robin has its places under its duels, on one page); what is not known yet is left blank. The page makes it (`frontend/src/race/finalsPdf.ts`). It takes the place of the UDA export in the settings of finals, though `<competition>-<event>-uda-results.csv` is still written in the event folder.
+- **Export**: _Export the bracket (PDF)_, on the results page (not on the other computers of the network) and in the _Data_ tab of the settings, downloads the bracket on a landscape page as `<competition>-<event>-finals.pdf`, titled by the names of the competition and of the event (its display name), in the language of the page, with the podium once the finals are over, then the ranking on a second page (the places known, then the finalists still running; a round robin has its places under its duels, on one page); what is not known yet is left blank. The page makes it (`frontend/src/race/finalsPdf.ts`). It takes the place of the UDA export in the settings of finals, though `<competition>-<event>-uda-results.csv` is still written in the event folder.
 - The duel of each run is written in the `duel` column of `<competition>-<event>-results.csv` (`quarterfinal-1`, `semifinal-2`, `small-final`, `final`, `round-robin-1`…), which only finals have. The winners are worked out from the results each time: correcting the status of a run changes the duels that depend on it.
 
 ### Event types (`event-types.yaml`)

@@ -985,4 +985,83 @@ tr.no-time .rank {
   color: var(--text-muted);
   font-weight: normal;
 }
+/* A phone: low cards, the time beside the name, and the ranking on the width of the screen, without the runs */
+@media (max-width: 720px), (max-height: 500px) {
+  .live {
+    --lane-height: 9rem;
+    font-size: 1em;
+  }
+  .live.lane-portraits {
+    --lane-height: 9.5rem;
+  }
+  .track {
+    gap: 10px;
+    margin-top: 4px;
+  }
+  /* Nobody on the lines: the ranking comes first */
+  .track:not(:has(.lane)) {
+    min-height: 0;
+    padding: 12px 0;
+  }
+  .lane {
+    gap: 4px;
+    padding: 10px 14px;
+    border-left-width: 6px;
+  }
+  .lane-row {
+    gap: 12px;
+  }
+  .lane.portrait .lane-row {
+    min-height: 0;
+  }
+  .lane-portrait {
+    width: 72px;
+  }
+  .lane-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+  }
+  .lane-content > * {
+    grid-column: 1;
+  }
+  .lane-content > .clock {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    font-size: 2.4em;
+  }
+  .who {
+    font-size: 1.15em;
+    overflow-wrap: anywhere;
+  }
+  .status-text {
+    font-size: 1.3em;
+  }
+  .status-text.muted,
+  .virtual-rank {
+    font-size: 1.05em;
+  }
+  .best {
+    font-size: 0.95em;
+  }
+  .ranking table {
+    font-size: 1em;
+  }
+  .ranking th,
+  .ranking td {
+    padding: 8px 5px;
+  }
+  .ranking th {
+    white-space: normal;
+  }
+  .rank {
+    width: 1.8em;
+  }
+}
+@media (max-width: 720px) {
+  .runs {
+    display: none;
+  }
+}
 </style>

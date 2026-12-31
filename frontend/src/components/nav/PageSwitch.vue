@@ -47,6 +47,8 @@ const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) 
         <circle cx="12" cy="12" r="2.2" fill="currentColor" />
         <path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
       </svg>
+      <!-- On a phone only, where there are no tooltips -->
+      <span class="label" aria-hidden="true">{{ $t(`pages.${page}`) }}</span>
     </component>
   </nav>
 </template>
@@ -83,5 +85,33 @@ const isCurrent = (page: string) => (onList() ? listTarget(route) : route.name) 
   background: var(--bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   opacity: 1;
+}
+.label {
+  display: none;
+}
+/* A phone: large tabs with their names */
+@media (max-width: 720px) {
+  .page-switch {
+    display: flex;
+    padding: 3px;
+    border-radius: 10px;
+  }
+  .option {
+    flex: 1;
+    gap: 8px;
+    width: auto;
+    height: 38px;
+    border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+    opacity: 1;
+  }
+  .option svg {
+    width: 18px;
+    height: 18px;
+  }
+  .label {
+    display: inline;
+  }
 }
 </style>

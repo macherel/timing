@@ -363,3 +363,20 @@ button.icon.danger:hover:not(:disabled) {
   color: var(--error);
   border-color: var(--error);
 }
+
+/* A phone */
+@media (max-width: 720px) {
+  .page {
+    padding: 12px 12px 32px;
+  }
+  h2 {
+    margin-top: 20px;
+  }
+  /* Smaller, iOS zooms on the page when the field takes the focus */
+  input[type='text'],
+  input[type='search'],
+  input[type='password'],
+  select {
+    font-size: 16px;
+  }
+}

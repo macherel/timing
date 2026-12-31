@@ -121,4 +121,13 @@ function choose(code: Locale): void {
   font-weight: 600;
   color: var(--text-h);
 }
+/* A phone: large enough for a finger */
+@media (max-width: 720px) {
+  .current {
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
 </style>

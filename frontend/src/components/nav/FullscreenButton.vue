@@ -36,4 +36,13 @@ async function enter(event: MouseEvent): Promise<void> {
 .fullscreen-button:focus-visible {
   opacity: 1;
 }
+/* A phone: large enough for a finger */
+@media (max-width: 720px) {
+  .fullscreen-button {
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
 </style>

@@ -11,23 +11,20 @@ import SponsorStrip from './components/SponsorStrip.vue';
 import { remoteViewer } from './adminLock';
 import { competitionName, currentCompetition, event, eventExists, loadCompetitions, switchesPage, usesSelection } from './selection';
 import { applyTheme, currentTheme, customTheme, fetchTheme } from './theme';
+import { useSmallScreen } from './composables/useSmallScreen';
 import { useRaceSocket } from './composables/useRaceSocket';
 import { DEFAULT_ZONES, type EventSettings, type Placement, type ServerMessage, type Sponsor, type ZonesSettings } from './types';
 import { appStopped } from './shutdown';
+import { observeStickyHeight } from './stickyHeight';
 
 const route = useRoute();
 
 // The title bar stays at the top of the window while a page scrolls; its height, as --nav-height on the document, lets
 // a page keep its own sticky parts (e.g. the search of the results page) just below it
 const nav = ref<HTMLElement | null>(null);
-const navObserver = new ResizeObserver(([entry]) =>
-  document.documentElement.style.setProperty('--nav-height', `${(entry.target as HTMLElement).offsetHeight}px`),
-);
-watch(nav, (element, previous) => {
-  if (previous) navObserver.unobserve(previous);
-  if (element) navObserver.observe(element);
-});
-onUnmounted(() => navObserver.disconnect());
+const navHeight = observeStickyHeight((height) => document.documentElement.style.setProperty('--nav-height', `${height}px`));
+watch(nav, (element, previous) => navHeight.follow(element, previous));
+onUnmounted(navHeight.stop);
 
 // The display name of the event chosen: the title of its pages instead of the competition and event, when set
 const displayName = ref('');
@@ -71,14 +68,19 @@ async function loadSponsors(): Promise<void> {
   }
 }
 watch([competitionName, event, showsSponsors], loadSponsors, { immediate: true });
-const placed = (placement: Placement) => computed(() => sponsors.value.filter((sponsor) => sponsor.placement === placement));
+// On a phone, there is no room beside the page nor the title: every sponsor is in the band at the bottom, a small one
+const small = useSmallScreen();
+const SMALL_SPONSOR_SIZE = 28;
+const placed = (placement: Placement) =>
+  computed(() => (small.value ? (placement === 'bottom' ? sponsors.value : []) : sponsors.value.filter((sponsor) => sponsor.placement === placement)));
 const [bottom, left, right, topLeft, topRight] = (['bottom', 'left', 'right', 'top-left', 'top-right'] as const).map(placed);
-const sizeOf = (placement: Placement) => ({ '--sponsor-size': `${sponsorZones.value[placement].size}px` });
+const zoneSize = (placement: Placement) => (small.value ? Math.min(sponsorZones.value[placement].size, SMALL_SPONSOR_SIZE) : sponsorZones.value[placement].size);
+const sizeOf = (placement: Placement) => ({ '--sponsor-size': `${zoneSize(placement)}px` });
 // The scrolling of a zone
 const scrollOf = (placement: Placement) => ({ speed: sponsorZones.value[placement].speed, scroll: sponsorZones.value[placement].direction });
-// The band at the bottom and the columns leave a margin of 16 px around their images
+// The band at the bottom and the columns leave a margin of 16 px around their images (6 px on a phone)
 const layoutStyle = computed(() => ({
-  '--bottom-sponsors-height': bottom.value.length > 0 ? `${sponsorZones.value.bottom.size + 32}px` : '0px',
+  '--bottom-sponsors-height': bottom.value.length > 0 ? `${zoneSize('bottom') + (small.value ? 12 : 32)}px` : '0px',
   '--left-sponsors-width': `${sponsorZones.value.left.size + 32}px`,
   '--right-sponsors-width': `${sponsorZones.value.right.size + 32}px`,
 }));
@@ -142,7 +144,7 @@ useRaceSocket({
     <div class="nav-end">
       <SponsorStrip v-if="topRight.length > 0" class="top-sponsors" :style="sizeOf('top-right')" v-bind="scrollOf('top-right')" :sponsors="topRight" direction="row" data-testid="sponsors-top-right" />
       <div class="tools hide-in-fullscreen">
-        <PageSwitch v-if="switchesPage(route)" />
+        <PageSwitch v-if="switchesPage(route)" class="page-tool" />
         <FullscreenButton v-if="route.name === 'race' || route.name === 'live' || route.name === 'results'" />
         <LanguageSwitch />
         <LockButton />
@@ -301,21 +303,32 @@ useRaceSocket({
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
-/* Narrow screens: the title on its own line, under the menu */
+/* Narrow screens (a phone): the menu, the title and the small buttons on a line, then the pages as large tabs */
 @media (max-width: 720px) {
   .nav {
-    grid-template-columns: 1fr;
-    justify-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 4px;
+    padding: 6px 12px 8px;
+  }
+  .nav-end,
+  .tools {
+    display: contents;
+  }
+  .nav-start:empty {
+    display: none;
   }
   .competition-title {
-    grid-column: 1;
-    justify-self: center;
+    order: 1;
+    flex: 1;
+    min-width: 0;
   }
-  .nav-start,
-  .nav-end {
-    grid-column: 1;
-    grid-row: auto;
-    width: 100%;
+  .tools > * {
+    order: 2;
+  }
+  .tools > .page-tool {
+    order: 3;
+    flex: 1 0 100%;
   }
 }
 </style>

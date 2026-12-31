@@ -139,6 +139,8 @@ test('colours the background, the text and the title bar of the light and the da
 
   await editor.getByTestId('preset-ocean').click();
   await editor.getByTestId('theme-mode-light').check();
+  // Saved, before leaving the page
+  await expect.poll(() => readFile('theme.yaml')).toContain('mode: light');
   for (const name of ['live', 'race', 'results']) {
     await page.goto(`/CFM26/100m/${name}`);
     await expect.poll(() => background('nav')).toBe('rgb(10, 61, 110)');

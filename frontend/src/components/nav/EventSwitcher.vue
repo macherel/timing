@@ -228,4 +228,37 @@ function onEvent(name: string): void {
 .lock {
   font-size: 0.85em;
 }
+/* A phone: the title at the left, smaller, and its panel on the whole width */
+@media (max-width: 720px) {
+  .switch-button {
+    min-width: 0;
+    min-height: 40px;
+    align-items: center;
+    padding: 4px 6px;
+    font-size: 1.25em;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .caret {
+    font-size: 0.8em;
+  }
+  .panel {
+    position: fixed;
+    top: calc(var(--nav-height, 56px) + 4px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+  .panel select {
+    min-height: 44px;
+  }
+}
+/* A phone on its side: the title beside the buttons */
+@media (max-height: 500px) {
+  .switch-button {
+    font-size: 1.25em;
+  }
+}
 </style>

@@ -106,3 +106,26 @@ test('shows the details of a participant, with all their runs', async ({ page })
   await hugo.getByRole('button', { name: 'Close' }).click();
   await expect(hugo).toBeHidden();
 });
+
+test('leaves no gap between the title bar, the search and the header of the ranking while the page scrolls', async ({ browser, baseURL }) => {
+  writeFiles({ 'CFM26/100m/many.csv': `bib;name\n${Array.from({ length: 60 }, (_, i) => `${100 + i};Rider ${i}`).join('\n')}\n` });
+  // Heights that are not whole pixels, on the screens of phones and with a zoom
+  for (const [width, deviceScaleFactor] of [[390, 3], [412, 2.625], [1280, 1], [1280, 1.25], [1024, 1.5]]) {
+    const context = await browser.newContext({ baseURL, viewport: { width, height: 660 }, deviceScaleFactor });
+    const page = await context.newPage();
+    await page.goto('/CFM26/100m/results');
+    await expect(page.getByText('Rider 59')).toBeAttached();
+    for (const fontSize of ['16px', '16.7px', '17.3px']) {
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), fontSize);
+      await page.evaluate(() => window.scrollTo(0, 700));
+      const gaps = () =>
+        page.evaluate(() => {
+          const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+          const [nav, head, header] = [box('nav.nav'), box('.head'), box('.ranking-table th')];
+          return Math.max(head.top - nav.bottom, header.top - head.bottom);
+        });
+      await expect.poll(gaps, { message: `${width} px, x${deviceScaleFactor}, ${fontSize}` }).toBeLessThanOrEqual(0.01);
+    }
+    await context.close();
+  }
+});

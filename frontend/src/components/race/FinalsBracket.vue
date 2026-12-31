@@ -424,4 +424,15 @@ button.who:hover {
 .number {
   text-align: right;
 }
+/* A phone: the rounds one under the other, on every page */
+@media (max-width: 720px) {
+  .rounds {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+  .round,
+  .duels {
+    flex: none;
+  }
+}
 </style>
