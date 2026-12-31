@@ -63,6 +63,21 @@ export async function checkLock(): Promise<void> {
   }
 }
 
+/** A change that the server only makes while the administration is unlocked (PUT). Throws why when it is refused. */
+export async function putAsAdmin(url: string, body: unknown): Promise<void> {
+  const token = memoryToken ?? storedToken();
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Admin-Token': token } : {}) },
+    body: JSON.stringify(body),
+  });
+  if (response.ok) return;
+  // Locked since this page was opened (e.g. the app restarted): the page follows
+  if (response.status === 403) await checkLock();
+  const answer = await response.json().catch(() => null);
+  throw new Error(answer?.problems?.join(' ') ?? `HTTP ${response.status}`);
+}
+
 /** Sends the password typed. False when it is wrong. */
 export async function unlockAdmin(password: string): Promise<boolean> {
   const response = await fetch('/api/admin/unlock', {

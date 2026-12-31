@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { adminLocked } from '../../adminLock';
+import { adminLocked, putAsAdmin } from '../../adminLock';
 import { loadCompetitions } from '../../selection';
 
 /**
@@ -22,15 +22,7 @@ const title = computed(() => {
 async function toggle(): Promise<void> {
   saving.value = true;
   try {
-    const response = await fetch(`/api/competitions/${encodeURIComponent(props.competition)}/lock`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ locked: !props.locked }),
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
-    }
+    await putAsAdmin(`/api/competitions/${encodeURIComponent(props.competition)}/lock`, { locked: !props.locked });
     await loadCompetitions();
   } catch (e) {
     alert(t('competitionLock.error', { error: e instanceof Error ? e.message : String(e) }));

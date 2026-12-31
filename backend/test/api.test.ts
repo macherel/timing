@@ -1108,6 +1108,21 @@ describe('administration lock', () => {
         expect((await call('GET', `/admin/lock?token=${body.token}`)).body.unlocked).toBe(false);
     });
 
+    it('only lets an unlocked page lock or publish a competition', async () => {
+        writeFiles({ 'CFM26/100m/men.csv': 'bib;name\n7;Hugo Guérin\n', 'config.yaml': 'adminPassword: secret\ndevices: []\n' });
+        const { token } = (await call('POST', '/admin/unlock', { password: 'secret' })).body;
+        const put = async (route: string, body: unknown, headers: Record<string, string> = {}) =>
+            (await fetch(`${base}/competitions/CFM26/${route}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })).status;
+        for (const [route, body] of [['lock', { locked: true }], ['published', { published: true }]] as const) {
+            expect(await put(route, body), route).toBe(403);
+            expect(await put(route, body, { 'X-Admin-Token': 'other' }), route).toBe(403);
+        }
+        expect(readFile('CFM26/competition.yaml')).toBeNull();
+        expect(await put('lock', { locked: true }, { 'X-Admin-Token': token })).toBe(200);
+        expect(await put('published', { published: true }, { 'X-Admin-Token': token })).toBe(200);
+        expect((await call('GET', '/competitions')).body.competitions).toEqual([{ name: 'CFM26', events: ['100m'], locked: true, published: true }]);
+    });
+
     it('saves the password in config.yaml', async () => {
         await call('PUT', '/config', { config: { adminPassword: 'p@ss "x"', devices: [] }, modifiedAt: null });
         expect((await call('GET', '/config')).body.config.adminPassword).toBe('p@ss "x"');

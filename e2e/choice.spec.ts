@@ -143,3 +143,30 @@ test('locks a whole competition from the list, and unlocks it, unless the admini
   await expect(list.getByRole('button', { name: '200m' })).toBeVisible();
   await expect(list.getByRole('button', { name: /the competition CFM26/ })).toHaveCount(0);
 });
+
+test('only locks a competition with the password typed, and follows a page locked meanwhile', async ({ page }) => {
+  writeFiles({ 'config.yaml': 'adminPassword: "s3cret"\n', 'CFM26/200m/men.csv': 'bib;name\n' });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '200m' })).toBeVisible();
+  const lock = page.getByRole('button', { name: 'Lock the competition CFM26', exact: true });
+  await expect(lock).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Unlock the administration' }).click();
+  await page.getByLabel('Password').fill('s3cret');
+  await page.getByLabel('Password').press('Enter');
+  await lock.click();
+  await page.getByRole('button', { name: 'Unlock the competition CFM26' }).click();
+  await expect(lock).toBeVisible();
+
+  // Another password since: this page is no longer unlocked, the server says so
+  writeFiles({ 'config.yaml': 'adminPassword: "changed"\n' });
+  const dialog = page.waitForEvent('dialog').then(async (shown) => {
+    const text = shown.message();
+    await shown.accept();
+    return text;
+  });
+  await lock.click();
+  expect(await dialog).toContain('The administration is locked.');
+  await expect(lock).toHaveCount(0);
+  expect(readFile('CFM26/competition.yaml')).toContain('locked: false');
+});

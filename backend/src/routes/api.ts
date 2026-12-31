@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import express, { Router, Request, Response } from 'express';
+import express, { Router, Request, Response, RequestHandler } from 'express';
 import type { RunState } from '../types/messages.js';
 import { getHardwareStatus, reloadDevicesConfig } from '../services/hardwareService.js';
 import { getLines, isLine, isLineEnabled, isLineReady, isManualLine, MANUAL_LINE, SIMULATE_GATES } from '../services/lines.js';
@@ -762,9 +762,15 @@ async function requestedCompetitionDir(req: Request, res: Response): Promise<str
     return dir;
 }
 
+/** Only for a page whose administration is unlocked: it sends the token of the password (X-Admin-Token), when there is one. */
+const adminOnly: RequestHandler = (req, res, next) => {
+    if (lockState(req.get('X-Admin-Token')).unlocked) next();
+    else res.status(403).json({ problems: ['The administration is locked.'], code: 'adminLocked' });
+};
+
 // Home page (administration): locks a whole competition ({ locked }), whatever the settings of its
 // events, or unlocks it. The pages read the competitions again, and the other computers get it
-router.put('/competitions/:competition/lock', async (req: Request, res: Response) => {
+router.put('/competitions/:competition/lock', adminOnly, async (req: Request, res: Response) => {
     const locked = req.body?.locked;
     if (typeof locked !== 'boolean') {
         res.status(400).json({ problems: ['locked must be true or false.'] });
@@ -780,7 +786,7 @@ router.put('/competitions/:competition/lock', async (req: Request, res: Response
 
 // Home page (administration): publishes a competition on the public mirror ({ published }), or withdraws it. The other
 // computers get it: whichever publishes knows it
-router.put('/competitions/:competition/published', async (req: Request, res: Response) => {
+router.put('/competitions/:competition/published', adminOnly, async (req: Request, res: Response) => {
     const published = req.body?.published;
     if (typeof published !== 'boolean') {
         res.status(400).json({ problems: ['published must be true or false.'] });

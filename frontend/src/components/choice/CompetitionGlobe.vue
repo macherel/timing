@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { adminLocked } from '../../adminLock';
+import { adminLocked, putAsAdmin } from '../../adminLock';
 import { loadCompetitions } from '../../selection';
 
 /**
@@ -23,15 +23,7 @@ async function toggle(): Promise<void> {
   if (!props.published && !confirm(t('competitionGlobe.confirm', { competition: props.competition }))) return;
   saving.value = true;
   try {
-    const response = await fetch(`/api/competitions/${encodeURIComponent(props.competition)}/published`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ published: !props.published }),
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
-    }
+    await putAsAdmin(`/api/competitions/${encodeURIComponent(props.competition)}/published`, { published: !props.published });
     await loadCompetitions();
     emit('change');
   } catch (e) {

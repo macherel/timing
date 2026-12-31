@@ -301,9 +301,10 @@ paths:
       description: |
         While it is locked, no run can be timed and no result changed in any of its events, whatever their settings
         (which are kept), and the other computers of the network do not see it. Saved in the competition.yaml of its
-        folder (synced). Pages get a `COMPETITIONS_UPDATE` message. Only the pages hide it while the administration is
-        locked.
+        folder (synced). Pages get a `COMPETITIONS_UPDATE` message.
       operationId: lockCompetition
+      parameters:
+        - $ref: '#/components/parameters/AdminToken'
       requestBody:
         required: true
         content:
@@ -328,6 +329,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
+        '403':
+          description: The administration is locked, and the token is missing or no longer unlocks it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
         '404':
           description: Unknown competition
           content:
@@ -346,6 +352,8 @@ paths:
         connection when there is none now. Saved in the competition.yaml of its folder (synced). Pages get a
         `COMPETITIONS_UPDATE` message.
       operationId: publishCompetition
+      parameters:
+        - $ref: '#/components/parameters/AdminToken'
       requestBody:
         required: true
         content:
@@ -367,6 +375,11 @@ paths:
                   published: { type: boolean }
         '400':
           description: published is not a boolean
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problems' }
+        '403':
+          description: The administration is locked, and the token is missing or no longer unlocks it
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problems' }
@@ -2780,6 +2793,11 @@ components:
         own signature in the same header.
 
   parameters:
+    AdminToken:
+      name: X-Admin-Token
+      in: header
+      description: The token given by POST /admin/unlock, needed when config.yaml has an adminPassword
+      schema: { type: string }
     SponsorPlacementQuery:
       name: placement
       in: query

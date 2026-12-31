@@ -6,7 +6,8 @@ import { configPath } from './hardware/deviceConfig.js';
 /**
  * The administration lock: when config.yaml has an `adminPassword`, the pages hide the administration pages and the
  * event settings until the password is typed. It keeps casual users away from the settings, it is not a
- * security barrier (the API itself stays open, like the rest of the app on the local network).
+ * security barrier (the API itself stays open on this computer), but for locking or publishing a whole competition, which
+ * the server only does with the token.
  *
  * Typing the password gives the page a token, kept by the browser. The token is a hash of the password with a secret
  * drawn when the server starts: changing the password, or restarting the app, locks every browser again.
