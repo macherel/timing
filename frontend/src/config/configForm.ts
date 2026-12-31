@@ -51,8 +51,10 @@ export interface ConfigForm {
   syncKey: string;
   // Empty for the computer name
   syncName: string;
-  // The public mirror, kept as it is
-  mirror: DevicesConfig['mirror'];
+  // The public mirror this computer publishes on
+  useMirror: boolean;
+  mirrorUrl: string;
+  mirrorKey: string;
   // Empty for no administration lock
   adminPassword: string;
   useDiscoveryFilter: boolean;
@@ -101,7 +103,9 @@ export function emptyForm(): ConfigForm {
     useSync: false,
     syncKey: '',
     syncName: '',
-    mirror: undefined,
+    useMirror: false,
+    mirrorUrl: '',
+    mirrorKey: '',
     adminPassword: '',
     useDiscoveryFilter: false,
     discoveryUsagePage: '1',
@@ -140,7 +144,9 @@ export function toForm(config: DevicesConfig): ConfigForm {
     useSync: config.sync !== undefined,
     syncKey: config.sync === undefined ? '' : String(config.sync.key),
     syncName: config.sync?.name ?? '',
-    mirror: config.mirror,
+    useMirror: config.mirror !== undefined,
+    mirrorUrl: config.mirror?.url ?? '',
+    mirrorKey: config.mirror?.key ?? '',
     adminPassword: config.adminPassword ?? '',
     useDiscoveryFilter: config.discoveryFilter !== undefined,
     discoveryUsagePage: text(config.discoveryFilter?.usagePage ?? 1),
@@ -168,7 +174,7 @@ export function toConfig(form: ConfigForm): DevicesConfig {
     devices: form.devices.map(toRule),
   };
   if (form.useSync) config.sync = { key: form.syncKey.trim(), name: optionalText(form.syncName) };
-  if (form.mirror) config.mirror = form.mirror;
+  if (form.useMirror) config.mirror = { url: mirrorAddress(form.mirrorUrl), key: form.mirrorKey.trim() };
   // Kept as typed: spaces are part of the password
   if (form.adminPassword !== '') config.adminPassword = form.adminPassword;
   if (form.useDiscoveryFilter) {
@@ -178,6 +184,12 @@ export function toConfig(form: ConfigForm): DevicesConfig {
     };
   }
   return config;
+}
+
+/** The address of the mirror as typed, with https:// when left out. */
+function mirrorAddress(typed: string): string {
+  const url = typed.trim();
+  return url === '' || /^[a-z]+:\/\//i.test(url) ? url : `https://${url}`;
 }
 
 function toLine(line: LineForm, devices: DeviceForm[]): LineRule {

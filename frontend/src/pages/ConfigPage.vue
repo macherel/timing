@@ -26,6 +26,7 @@ import DeviceEditor from '../components/config/DeviceEditor.vue';
 import LineEditor from '../components/config/LineEditor.vue';
 import WorkDirPanel from '../components/config/WorkDirPanel.vue';
 import HttpsPanel from '../components/config/HttpsPanel.vue';
+import MirrorPanel from '../components/config/MirrorPanel.vue';
 import SponsorEditor from '../components/SponsorEditor.vue';
 import ThemeEditor from '../components/ThemeEditor.vue';
 import ToastMessage from '../components/ToastMessage.vue';
@@ -573,6 +574,7 @@ onUnmounted(() => {
               <span class="muted small">{{ $t('config.sync.hint') }}</span>
             </div>
           </section>
+          <MirrorPanel v-model:use-mirror="form.useMirror" v-model:url="form.mirrorUrl" v-model:secret="form.mirrorKey" :active="tab === 'network'" />
         </section>
         <section v-show="tab === 'access'" id="panel-access" role="tabpanel" aria-labelledby="tab-access" class="card panel">
           <section>

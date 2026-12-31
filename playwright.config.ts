@@ -35,7 +35,8 @@ export default defineConfig({
   webServer: Array.from({ length: WORKERS }, (_, index) => {
     const { port, workDir, settingsFile } = serverOf(index);
     return {
-      command: `node backend/dist/server.js --work-dir "${workDir}" --port ${port}`,
+      // The HTTPS port is given: the config.yaml left by the tests of the last launch may turn HTTPS off
+      command: `node backend/dist/server.js --work-dir "${workDir}" --port ${port} --https-port ${port + 1}`,
       url: `http://127.0.0.1:${port}/api/status`,
       env: { TIMING_SIMULATE_GATES: '1', TIMING_SETTINGS_FILE: settingsFile },
       reuseExistingServer: false,

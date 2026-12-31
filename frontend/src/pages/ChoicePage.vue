@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import NewNameForm from '../components/choice/NewNameForm.vue';
+import CompetitionGlobe from '../components/choice/CompetitionGlobe.vue';
 import CompetitionLock from '../components/choice/CompetitionLock.vue';
+import { useMirror } from '../composables/useMirror';
 import { adminLocked, remoteViewer } from '../adminLock';
 import { loadEventTypes } from '../eventTypes';
 import { eventRoute, competitions, competitionsError, competitionsLoaded, lastSelection, listTarget, loadCompetitions, workDir } from '../selection';
@@ -12,7 +14,7 @@ import { eventRoute, competitions, competitionsError, competitionsLoaded, lastSe
 /**
  * The home page: every competition of the working directory, as an accordion of its events. A click opens the race page
  * on it, or the live page (?open=live, set by the race / live switch of the navigation bar). Unless the administration
- * is locked, new competitions and events can be created here, and a whole competition locked.
+ * is locked, new competitions and events can be created here, a whole competition locked, or published on the public mirror.
  *
  * Another computer of the network has no list: it leads to an event at once, the others being chosen with the title of
  * its pages. The page only stays while no competition is open.
@@ -23,6 +25,10 @@ const { t } = useI18n();
 
 // The race or live page, to open on the event chosen
 const target = computed(() => listTarget(route));
+
+// The public mirror of this computer: to publish competitions on it, and to say when they cannot be for now
+const { mirror, refresh: refreshMirror } = useMirror(computed(() => !remoteViewer.value));
+const mirrorProblem = computed(() => (adminLocked.value ? null : (mirror.value?.problem ?? null)));
 
 // Accordion: one competition open at a time, at first the one in the URL or of the last choice, or the only one
 const asked = route.query.competition;
@@ -125,6 +131,11 @@ loadCompetitions();
       <h2>{{ $t({ race: 'choice.title', live: 'choice.titleLive', results: 'choice.titleResults' }[target]) }}</h2>
     </div>
 
+    <p v-if="mirrorProblem && competitionsLoaded && !remoteViewer" class="alert warn" data-testid="mirror-problem">
+      {{ $t(`mirror.problems.${mirrorProblem}`) }} {{ $t('mirror.later') }}
+      <RouterLink :to="{ name: 'config', params: { tab: 'network' } }">{{ $t('mirror.see') }}</RouterLink>
+    </p>
+
     <p v-if="!competitionsLoaded" class="muted">{{ $t('common.loading') }}</p>
 
     <template v-else-if="remoteViewer">
@@ -157,7 +168,15 @@ loadCompetitions();
             <span class="muted count">{{ $t('choice.events', competition.events.length) }}</span>
           </button>
         </h3>
-        <CompetitionLock :competition="competition.name" :locked="competition.locked === true" />
+        <div class="marks">
+          <CompetitionGlobe
+            :competition="competition.name"
+            :published="competition.published === true"
+            :available="mirror?.enabled === true"
+            @change="refreshMirror"
+          />
+          <CompetitionLock :competition="competition.name" :locked="competition.locked === true" />
+        </div>
         <div v-show="isOpen(competition.name)" :id="panelId(index)" role="region" :aria-label="competition.name" class="panel">
           <p v-if="competition.events.length === 0" class="muted small">{{ $t('switcher.noEvent') }}</p>
           <div v-else class="events">
@@ -222,6 +241,33 @@ loadCompetitions();
 .competition {
   display: grid;
   grid-template-columns: 1fr auto;
+}
+/* At the end of the row: the globe and the padlock, faded while the competition is neither published nor locked */
+.marks {
+  display: flex;
+}
+.marks :deep(.competition-mark) {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 14px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.marks :deep(.competition-mark svg) {
+  opacity: 0.4;
+}
+.marks :deep(.competition-mark.on svg),
+.marks :deep(button.competition-mark:hover svg),
+.marks :deep(button.competition-mark:focus-visible svg) {
+  opacity: 1;
+}
+.marks :deep(button.competition-mark:hover),
+.marks :deep(button.competition-mark:focus-visible) {
+  background: var(--accent-bg);
+  outline: none;
 }
 .competition h3 {
   margin: 0;

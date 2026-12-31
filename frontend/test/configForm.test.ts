@@ -34,6 +34,17 @@ const CONFIG: DevicesConfig = {
 };
 
 describe('configuration form', () => {
+  it('adds https:// to the address of the mirror, and leaves the mirror out once unchecked', () => {
+    const form = toForm(CONFIG);
+    expect(form).toMatchObject({ useMirror: true, mirrorUrl: 'https://results.example.org' });
+    form.mirrorUrl = ' live.example.org ';
+    expect(toConfig(form).mirror).toEqual({ url: 'https://live.example.org', key: 'a mirror key long enough' });
+    form.mirrorUrl = 'http://192.168.1.2:3001';
+    expect(toConfig(form).mirror?.url).toBe('http://192.168.1.2:3001');
+    form.useMirror = false;
+    expect(toConfig(form).mirror).toBeUndefined();
+  });
+
   it('shows IDs and masks in hex, and gives back the same config', () => {
     const form = toForm(CONFIG);
     expect(form.devices[0]).toMatchObject({ vendorId: '0x046d', productId: '0xc548', usagePage: '' });

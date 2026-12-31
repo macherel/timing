@@ -204,6 +204,17 @@ export interface SyncUpdateMessage {
   event: string;
 }
 
+/** GET /api/mirror: whether this computer publishes on the public mirror (see publishService.ts in the backend) */
+export interface PublishStatus {
+  enabled: boolean;
+  url: string | null;
+  connected: boolean;
+  problem: 'unreachable' | 'notMirror' | 'key' | 'busy' | 'version' | 'refused' | 'files' | null;
+  detail: string | null;
+  upToDate: boolean;
+  publishedAt: string | null;
+}
+
 /** GET /api/sync */
 export interface SyncStatus {
   enabled: boolean;

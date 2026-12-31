@@ -31,6 +31,9 @@ const stop = (child: ChildProcess) =>
     processes.delete(child);
   });
 
+// The same two servers in every test: one test at a time
+test.describe.configure({ mode: 'default' });
+
 test.afterEach(() => {
   for (const child of processes) child.kill();
   processes.clear();
@@ -78,4 +81,52 @@ test('shows a run live on the public mirror, through a restart of the mirror, un
   await expect(page.locator('.ranking tbody tr')).toHaveCount(0);
   await page.goto(url(mirror, '/'));
   await expect(page.getByText('No competition is open at the moment.')).toBeVisible();
+});
+
+test('sets the mirror on the configuration page, then publishes and withdraws a competition with its globe', async ({ page, request }) => {
+  resetWorkDir({}, mirror.dir);
+  resetWorkDir({ 'CFM26/100m/men.csv': 'bib;name\n7;Hugo Guérin\n', 'Other/100m/men.csv': 'bib;name\n1;Ann Other\n' }, app.dir);
+  let mirrorProcess = start(mirror, '--mirror');
+  start(app);
+  for (const server of [app, mirror]) await expect.poll(async () => (await request.get(url(server, '/api/status')).catch(() => null))?.ok(), { timeout: 20_000 }).toBe(true);
+  const names = async () => (await (await request.get(url(mirror, '/api/competitions'))).json()).competitions.map(({ name }: { name: string }) => name);
+
+  // Without a mirror, no globe
+  await page.goto(url(app, '/'));
+  await expect(page.getByRole('button', { name: 'Lock the competition CFM26' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /on the internet/ })).toHaveCount(0);
+
+  await page.goto(url(app, '/config/network'));
+  await page.getByTestId('mirror-enabled').check();
+  await page.getByTestId('mirror-url').fill(url(mirror, ''));
+  await page.getByTestId('mirror-key').fill('short');
+  await expect(page.getByText(/mirror\.key must be the key of the mirror/)).toBeVisible();
+  await page.getByTestId('mirror-key').fill('another key, long enough');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('mirror-status')).toHaveText('The key is not that of the mirror.', { timeout: 20_000 });
+  await page.getByTestId('mirror-key').fill(KEY);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('mirror-status')).toHaveText('Connected, the mirror is up to date.', { timeout: 20_000 });
+  await expect(page.getByTestId('mirror-published')).toHaveText('No competition is published.');
+
+  await page.getByRole('link', { name: 'list of the competitions' }).click();
+  const publish = page.getByRole('button', { name: 'Publish the competition CFM26 on the internet' });
+  const withdraw = page.getByRole('button', { name: 'Withdraw the competition CFM26 from the internet' });
+  // Only once confirmed
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await publish.click();
+  await expect(publish).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await publish.click();
+  await expect(withdraw).toBeVisible();
+  await expect.poll(names).toEqual(['CFM26']);
+
+  // Without the mirror, the page says that it is for later
+  await stop(mirrorProcess);
+  await expect(page.getByTestId('mirror-problem')).toContainText('The mirror does not answer.');
+  await withdraw.click();
+  await expect(publish).toBeVisible();
+  mirrorProcess = start(mirror, '--mirror');
+  await expect(page.getByTestId('mirror-problem')).toHaveCount(0, { timeout: 40_000 });
+  await expect.poll(names).toEqual([]);
 });

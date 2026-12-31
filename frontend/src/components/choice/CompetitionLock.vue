@@ -45,8 +45,8 @@ async function toggle(): Promise<void> {
     :is="adminLocked ? 'span' : 'button'"
     v-if="locked || !adminLocked"
     v-bind="adminLocked ? { role: 'img' } : { type: 'button', disabled: saving }"
-    class="competition-lock"
-    :class="{ locked }"
+    class="competition-mark competition-lock"
+    :class="{ on: locked }"
     :title="title"
     :aria-label="adminLocked ? title : $t(locked ? 'competitionLock.unlock' : 'competitionLock.lock', { competition })"
     @click="adminLocked || toggle()"
@@ -59,31 +59,7 @@ async function toggle(): Promise<void> {
 </template>
 
 <style scoped>
-/* Faded while the competition is not locked, as the padlock of the administration */
-.competition-lock {
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  padding: 0 16px;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-muted);
-}
-.competition-lock svg {
-  opacity: 0.4;
-}
-.competition-lock.locked {
+.competition-mark.competition-lock.on {
   color: var(--warn);
-}
-.competition-lock.locked svg,
-button.competition-lock:hover svg,
-button.competition-lock:focus-visible svg {
-  opacity: 1;
-}
-button.competition-lock:hover,
-button.competition-lock:focus-visible {
-  background: var(--accent-bg);
-  outline: none;
 }
 </style>
