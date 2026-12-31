@@ -2,11 +2,13 @@
  * Builds ready-to-run packages of the app, with their own Node runtime:
  *   release/timing-<version>-linux-x64.tar.gz
  *   release/timing-<version>-win-x64.zip
+ * and one without it, for a computer that has Node.js, e.g. the server of the public mirror:
+ *   release/timing-<version>-node.tar.gz
  * <version> is the commit date-time (UTC) and the commit, e.g. 20261116-1432-2beba2a, or the build date-time alone
  * when git or the repository is not available (see releaseVersion).
  *
- *   npm run package                      Both platforms
- *   npm run package -- --platform win    One platform (linux or win)
+ *   npm run package                      The three packages
+ *   npm run package -- --platform win    One of them (linux, win or node)
  *
  * Runs on Linux and Windows. node-hid ships prebuilt binaries for every platform, so the same
  * node_modules works everywhere; only the Node runtime differs. Build the Linux package on Linux:
@@ -22,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit';
-import { readmeFiles } from './packageReadme.mjs';
+import { nodeReadmeFiles, readmeFiles } from './packageReadme.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const RELEASE_DIR = path.join(ROOT, 'release');
@@ -57,6 +59,8 @@ const PLATFORMS = {
         prebuildTarget: 'win32-x64',
         archive: 'zip',
     },
+    // Only the built app and its dependencies, on any platform: started with the Node of the computer
+    node: { name: 'node', archive: 'tar.gz' },
 };
 
 const IS_WINDOWS_HOST = process.platform === 'win32';
@@ -78,7 +82,7 @@ async function main() {
     fs.rmSync(path.join(ROOT, 'backend/dist'), { recursive: true, force: true });
     run('npm', ['run', 'build'], ROOT);
 
-    const checksums = await fetchChecksums();
+    const checksums = platforms.some((key) => PLATFORMS[key].nodeBinary) ? await fetchChecksums() : null;
     for (const key of platforms) {
         await buildPackage(PLATFORMS[key], checksums);
     }
@@ -116,6 +120,12 @@ async function buildPackage(platform, checksums) {
     console.log('  Installing production dependencies');
     // --ignore-scripts: node-hid and usb would otherwise check (or build) the binary for the build machine only
     run('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], path.join(appDir, 'backend'));
+    if (!platform.nodeBinary) {
+        // The prebuilt binaries of every platform are kept: the package does not know where it runs
+        writeReadmes(packageDir, nodeReadmeFiles({ version, nodeMajor: REQUIRED_NODE_MAJOR }));
+        finishPackage(packageName, platform);
+        return;
+    }
     for (const module of ['node-hid', 'usb']) {
         prunePrebuilds(module, path.join(appDir, `backend/node_modules/${module}/prebuilds`), platform.prebuildTarget);
     }
@@ -133,9 +143,15 @@ async function buildPackage(platform, checksums) {
     // The launchers use data/ as the working directory: config.yaml and the competition folders go there. It starts with
     // the example data, not the developer's workdir/ (its sync key and devices are their own)
     copy(SAMPLE_DATA_DIR, path.join(packageDir, DATA_DIR));
-    const readmes = readmeFiles({ version, nodeVersion: NODE_VERSION, platformName: platform.name, dataDir: DATA_DIR });
-    for (const [fileName, text] of Object.entries(readmes)) fs.writeFileSync(path.join(packageDir, fileName), text);
+    writeReadmes(packageDir, readmeFiles({ version, nodeVersion: NODE_VERSION, platformName: platform.name, dataDir: DATA_DIR }));
+    finishPackage(packageName, platform);
+}
 
+function writeReadmes(packageDir, readmes) {
+    for (const [fileName, text] of Object.entries(readmes)) fs.writeFileSync(path.join(packageDir, fileName), text);
+}
+
+function finishPackage(packageName, platform) {
     const archivePath = createArchive(packageName, platform.archive);
     console.log(`  ✔ ${path.relative(ROOT, archivePath)} (${(fs.statSync(archivePath).size / 1e6).toFixed(1)} MB)`);
 }

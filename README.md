@@ -113,18 +113,19 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 
 ```bash
 nvm use
-npm run package                      # both platforms
-npm run package -- --platform win    # or only one: linux, win
+npm run package                      # the three packages
+npm run package -- --platform win    # or only one: linux, win, node
 ```
 
 This builds the app and creates, in `release/`:
 
 - `timing-<version>-linux-x64.tar.gz`
 - `timing-<version>-win-x64.zip`
+- `timing-<version>-node.tar.gz`: the built app and its dependencies only, for a computer that has Node.js 26, e.g. the server of the public mirror. There is nothing to install nor to build: unpack it and start it with `node` (see its `README.txt`)
 
 `<version>` is the date-time in UTC of the commit it was built from and that commit, e.g. `timing-20261116-1432-2beba2a-win-x64.zip`, so each package tells from which code it was made and when that code was committed; building the same commit again gives the same version. `-dirty` is added (e.g. `20261116-1432-2beba2a-dirty`) when the working tree had uncommitted changes: commit before building a release. Without git, or outside a git clone, the version is the build date-time alone (e.g. `20261116-1432`).
 
-Each package runs on a computer without Node.js or npm. It contains the built app, its production dependencies, the Node runtime (the same version as the one running the script, downloaded from nodejs.org and checked against the official checksums), a `data` folder, and a `README.txt` (English), `LISEZMOI.txt` (French) and `LIESMICH.txt` (German) that explain how to start the app and configure a device, with the Zadig procedure for mice on Windows. Their text is in `scripts/packageReadme.mjs`. Unpack it and run `timing.sh` / `timing.exe` (server) or `diagnose.sh` / `diagnose.cmd` (device diagnostics).
+Each of the two others runs on a computer without Node.js or npm. It contains the built app, its production dependencies, the Node runtime (the same version as the one running the script, downloaded from nodejs.org and checked against the official checksums), a `data` folder, and a `README.txt` (English), `LISEZMOI.txt` (French) and `LIESMICH.txt` (German) that explain how to start the app and configure a device, with the Zadig procedure for mice on Windows. Their text is in `scripts/packageReadme.mjs`. Unpack it and run `timing.sh` / `timing.exe` (server) or `diagnose.sh` / `diagnose.cmd` (device diagnostics).
 
 On Windows, the Node runtime is `timing.exe`, so the app starts from a file with its own icon (a `.cmd` file can only have the icon of all `.cmd` files). It is the Windows `node.exe` with the icon of the app (`frontend/public/favicon.svg`, turned into PNG images at each build with [resvg](https://github.com/thx/resvg-js)) and its name, changed with [resedit](https://github.com/jet2jet/resedit-js), and with `scripts/windowsLauncher.cjs` as its main script (a Node [single executable application](https://nodejs.org/api/single-executable-applications.html)): it starts the server, or the diagnostics with `diagnose` as its first argument (`diagnose.cmd`). Changing the file removes the Microsoft signature of `node.exe`: Windows SmartScreen may block the first start, which the README files explain.
 

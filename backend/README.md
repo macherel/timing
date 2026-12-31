@@ -307,9 +307,17 @@ A program or a person using this computer has the whole API. The live and result
 - **Storage**: the folder `.mirror` of its working directory (`--work-dir`, `TIMING_WORK_DIR`). What is withdrawn is deleted from it at once.
 - **State**: `GET /api/status` also gives `mirror`: whether a computer publishes now (`connected`) and when the data last changed (`updatedAt`). The pages get it as `MIRROR_UPDATE`, 10 s after the publisher is gone: they then say until when they are up to date (after half a day, only the date), and the live page no longer shows the running clocks. They do the same when they lose the mirror.
 
-#### Starting the mirror from the sources
+#### Starting the mirror
 
-On a server with Node.js 26 (`.nvmrc`) and a copy of this repository:
+On a server with Node.js 26, either from the archive `timing-<version>-node.tar.gz` (`npm run package -- --platform node`, see _Packaging_ in the main `README.md`), with nothing to install nor to build:
+
+```bash
+tar -xzf timing-<version>-node.tar.gz
+cd timing-<version>-node
+node app/backend/dist/server.js --mirror --work-dir /srv/timing-mirror --port 3001 --host 127.0.0.1
+```
+
+or from a copy of this repository:
 
 ```bash
 npm ci --prefix backend
@@ -330,7 +338,7 @@ node backend/dist/server.js --mirror --work-dir /srv/timing-mirror --port 3001 -
   ```
 
   With nginx, the WebSockets need `proxy_http_version 1.1`, `proxy_set_header Upgrade $http_upgrade` and `proxy_set_header Connection "upgrade"`.
-- To update it: get the new sources, run the same commands again and restart it. Use the same version on the computer that publishes.
+- To update it: get the new archive or sources, run the same commands again and restart it, with the same `--work-dir`. Use the same version on the computer that publishes.
 
 ### HTTPS
 

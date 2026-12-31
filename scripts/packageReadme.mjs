@@ -26,6 +26,77 @@ export function readmeFiles({ version, nodeVersion, platformName, dataDir }) {
     };
 }
 
+/** File name -> text, for the package without Node: how to start the public mirror, and the timing app. */
+export function nodeReadmeFiles({ version, nodeMajor }) {
+    const mirror = 'node app/backend/dist/server.js --mirror --work-dir /srv/timing-mirror --port 3001 --host 127.0.0.1';
+    const timing = 'node app/backend/dist/server.js --work-dir /srv/timing';
+    return {
+        'README.txt': `Timing ${version}, for a computer with Node.js ${nodeMajor} or later. Nothing to install nor to build.
+Version française : LISEZMOI.txt
+Deutsche Version: LIESMICH.txt
+
+PUBLIC MIRROR (the live and results pages on the internet), from this folder:
+  ${mirror}
+  --work-dir  the folder of its key and of what is published, made at the first start. Always give the same one,
+              outside this folder. The key, to type on the computer that publishes (Configuration page, Network tab),
+              is in its file .mirror/key.
+  --host      127.0.0.1 only lets the web server of the same computer in, which gives the HTTPS and passes everything
+              to http://127.0.0.1:3001, WebSockets included. Leave it out when that web server is on another computer.
+  With Caddy, this whole Caddyfile is enough (the certificate is made by itself):
+    results.example.org {
+        reverse_proxy 127.0.0.1:3001
+    }
+
+UPDATE: unpack the new archive, stop the app and start it from the new folder, with the same --work-dir. Use the same
+version on the mirror and on the computer that publishes.
+
+TIMING APP: ${timing}
+`,
+        'LISEZMOI.txt': `Timing ${version}, pour un ordinateur qui a Node.js ${nodeMajor} ou plus récent. Rien à installer ni à compiler.
+English version: README.txt
+Deutsche Version: LIESMICH.txt
+
+MIROIR PUBLIC (les pages Direct et Résultats sur Internet), depuis ce dossier :
+  ${mirror}
+  --work-dir  le dossier de sa clé et de ce qui est publié, créé au premier démarrage. Donnez toujours le même, hors de
+              ce dossier. La clé, à saisir sur l'ordinateur qui publie (page Configuration, onglet Réseau), est dans son
+              fichier .mirror/key.
+  --host      127.0.0.1 ne laisse entrer que le serveur web du même ordinateur, qui fournit le HTTPS et transmet tout,
+              WebSockets compris, à http://127.0.0.1:3001. À enlever si ce serveur web est sur un autre ordinateur.
+  Avec Caddy, ce Caddyfile complet suffit (le certificat est obtenu automatiquement) :
+    resultats.example.org {
+        reverse_proxy 127.0.0.1:3001
+    }
+
+METTRE À JOUR : décompressez la nouvelle archive, arrêtez l'application et lancez-la depuis le nouveau dossier, avec le
+même --work-dir. Utilisez la même version sur le miroir et sur l'ordinateur qui publie.
+
+CHRONOMÉTRAGE : ${timing}
+`,
+        'LIESMICH.txt': `Timing ${version}, für einen Computer mit Node.js ${nodeMajor} oder neuer. Nichts zu installieren oder zu bauen.
+English version: README.txt
+Version française : LISEZMOI.txt
+
+ÖFFENTLICHER SPIEGEL (die Live- und Ergebnisseiten im Internet), aus diesem Ordner:
+  ${mirror}
+  --work-dir  der Ordner seines Schlüssels und der veröffentlichten Daten, beim ersten Start angelegt. Immer denselben
+              angeben, außerhalb dieses Ordners. Der Schlüssel, einzugeben am Computer, der veröffentlicht (Seite
+              Konfiguration, Tab Netzwerk), steht in seiner Datei .mirror/key.
+  --host      127.0.0.1 lässt nur den Webserver desselben Computers zu, der das HTTPS liefert und alles, auch
+              WebSockets, an http://127.0.0.1:3001 weiterleitet. Weglassen, wenn er auf einem anderen Computer ist.
+  Mit Caddy genügt dieses ganze Caddyfile (das Zertifikat wird automatisch geholt):
+    ergebnisse.example.org {
+        reverse_proxy 127.0.0.1:3001
+    }
+
+AKTUALISIEREN: das neue Archiv entpacken, die App beenden und aus dem neuen Ordner starten, mit demselben --work-dir.
+Dieselbe Version auf dem Spiegel und auf dem Computer verwenden, der veröffentlicht.
+
+ZEITMESSUNG: ${timing}
+`,
+    };
+}
+
 // Lines set to null are left out (platform-specific parts)
 function english({ version, nodeVersion, platformName, dataDir, isWindows, start, diagnose }) {
     return [
