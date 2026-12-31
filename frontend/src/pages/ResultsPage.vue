@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { EventSettings, Participant, ParticipantsResponse, ResultsResponse, RunResult, ServerMessage, StandingsResponse, UdaColumn } from '../types';
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
+import { readPageData } from '../pageData';
 import { formatTime, formatValue, parseInstant } from '../format';
 import { rankAt, rankParticipants, type RankingEntry } from '../race/ranking';
 import { bestRule, countsAsAttempt, valueOf, withinAttempts } from '../race/results';
@@ -180,9 +181,9 @@ async function loadResults(): Promise<void> {
   }
   try {
     const [resultsBody, participantsBody, standingsBody] = await Promise.all([
-      fetch(`${eventPath()}/results`).then((r) => r.json() as Promise<ResultsResponse>),
-      fetch(`${eventPath()}/participants`).then((r) => r.json() as Promise<ParticipantsResponse>),
-      fetch(`${eventPath()}/standings`).then((r) => r.json() as Promise<StandingsResponse>),
+      readPageData<ResultsResponse>(`${eventPath()}/results`).then(({ body }) => body),
+      readPageData<ParticipantsResponse>(`${eventPath()}/participants`).then(({ body }) => body),
+      readPageData<StandingsResponse>(`${eventPath()}/standings`).then(({ body }) => body),
     ]);
     if (request !== resultsRequest) return;
     standings.value = toStandings(standingsBody);

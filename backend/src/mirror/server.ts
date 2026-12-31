@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'fs';
 import { createServer, type IncomingMessage, type Server } from 'http';
 import path from 'path';
+import { gunzipSync } from 'zlib';
 import type { Duplex } from 'stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { setupFrontendMiddleware } from '../middlewares/frontend.js';
@@ -14,7 +15,7 @@ import { isPublicImage } from '../utils/publicReads.js';
 import { onShutdown, shutdown } from '../utils/shutdown.js';
 import { getWorkDir } from '../utils/workDir.js';
 import { Channel, MAX_MESSAGE_BYTES, MIN_KEY_LENGTH, MIRROR_ID, MIRROR_PROTOCOL, mirrorSecret, PUBLISH_PATH, type MirrorMessage, type PublisherMessage } from './protocol.js';
-import { MirrorStore, UpdateError } from './store.js';
+import { changesSince, MirrorStore, UpdateError } from './store.js';
 
 /**
  * The public mirror (--mirror): the live and results pages on the internet, for people who are not on the network of the
@@ -123,6 +124,16 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
             else res.status(404).json({ problems: ['Unknown competition or event.'] });
             return;
         }
+        // A page that has a version of the data only gets what changed since
+        const zipped = req.acceptsEncodings('gzip') === 'gzip';
+        const changes = typeof req.query.since === 'string' ? changesSince(resource, req.query.since) : null;
+        if (changes) {
+            res.set('X-Timing-Delta', resource.hash);
+            res.set('Cache-Control', 'no-store');
+            if (zipped) res.set('Content-Encoding', 'gzip');
+            res.type('json').end(zipped ? changes : gunzipSync(changes));
+            return;
+        }
         res.set('ETag', `"${resource.hash}"`);
         // The address of an image changes with it (?v=): it is asked for once
         const versioned = isPublicImage(req.path) && typeof req.query.v === 'string';
@@ -136,7 +147,6 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
             return;
         }
         res.vary('Accept-Encoding');
-        const zipped = req.acceptsEncodings('gzip') === 'gzip';
         if (zipped) res.set('Content-Encoding', 'gzip');
         // Answers 304 by itself when the page has it already
         res.send(zipped ? resource.json.gzip : resource.json.plain);

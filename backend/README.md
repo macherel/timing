@@ -24,6 +24,7 @@ src/
 ├── mirror/                      # The public mirror (see Public mirror)
 │   ├── server.ts                # Its pages, its visitors and the computer that publishes
 │   ├── store.ts                 # The published data, in memory and on the disk
+│   ├── jsonDelta.ts             # What changed between two versions of the data, shared with the frontend
 │   └── protocol.ts              # The messages between the publisher and the mirror, and their signature
 ├── routes/api.ts                # REST endpoints
 ├── middlewares/frontend.ts      # Serves the built frontend in production
@@ -291,6 +292,7 @@ A program or a person using this computer has the whole API. The live and result
 `node dist/server.js --mirror` starts the app as a public mirror, on a server on the internet: the live and results pages, read-only, for people who are not on the network of the competition. The mode is chosen when the app starts, and nothing of the timing app is loaded in it: no devices, administration, sync nor competition folders.
 
 - **Published data**: one computer of the competition, the publisher, opens a connection to the mirror and sends what these pages read (the same answers another computer of its network gets), each time it changes, with the messages that refresh the pages. The mirror gives it as it is. When the publisher is away, the pages show what it sent last. The publishing side is not written yet.
+- **Only what changed**: a page reads the results and the ranking again after each run. It tells the mirror which version it has (`?since=` with its `ETag`), and only gets the lines and values changed since (`X-Timing-Delta`), or everything when its version is more than 20 changes old. The publisher can send its data the same way.
 - **Mirror key**: both have the same key, never sent. The mirror makes one at its first start, in the file `.mirror/key` of its working directory; `TIMING_MIRROR_KEY` gives another one, of at least 16 characters. The connection and each message are signed with it, so nobody else can publish. One computer publishes at a time.
 - **Not encrypted by the app**: the mirror listens over HTTP only (`--port`, `PORT`, 3001 by default). Put it behind a web server that gives it HTTPS.
 - **Storage**: the folder `.mirror` of its working directory (`--work-dir`, `TIMING_WORK_DIR`). What is withdrawn is deleted from it at once.

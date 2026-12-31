@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type { ServerMessage } from '../types/messages.js';
 import { deriveSecret, sameSignature } from '../services/syncAuth.js';
+import type { Delta } from './jsonDelta.js';
 
 /**
  * What the computer that publishes (the publisher) and the public mirror say to each other, over a WebSocket the
@@ -28,14 +29,15 @@ export const mirrorSecret = (key: string): Buffer => deriveSecret(key, 'timing-m
 /** The address the publisher opens, from the root of the mirror. */
 export const publishUrl = (publisher: { id: string; name: string }) => `${PUBLISH_PATH}?${new URLSearchParams({ protocol: MIRROR_PROTOCOL, ...publisher })}`;
 
-/** Data or an image of the pages, as the mirror gives it: the same path below /api, the same content. */
-export interface PublishedResource {
-    // Below /api, each part encoded, without query: /competitions/CFM26/100m/results
-    path: string;
-    contentType: string;
-    // base64
-    body: string;
-}
+/**
+ * Data or an image of the pages, as the mirror gives it: the same path below /api (each part encoded, without query:
+ * /competitions/CFM26/100m/results), the same content.
+ */
+export type PublishedResource =
+    // Whole: the content in base64, compressed first with gzip if so
+    | { path: string; contentType: string; body: string; gzip?: true }
+    // JSON data the mirror has: what changed since the version of hash `from`, and the hash of the new one (see textDelta)
+    | { path: string; from: string; hash: string; delta: Delta };
 
 export type PublisherMessage =
     // Applied as a whole, then the messages are sent to the pages, which may read the resources again: they find them

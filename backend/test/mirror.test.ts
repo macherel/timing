@@ -1,11 +1,14 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { Channel, MIRROR_ID, mirrorSecret, publishUrl, type MirrorMessage, type PublishedResource, type PublisherMessage } from '../src/mirror/protocol.js';
 import { createMirror, readMirrorKey, type Mirror } from '../src/mirror/server.js';
+import { applyDelta, diffJson, textDelta, type Json } from '../src/mirror/jsonDelta.js';
 import { requestHeaders, SIGNATURE_HEADER } from '../src/services/syncAuth.js';
 import { resetWorkDir, workDir } from './helpers.js';
 
@@ -248,6 +251,48 @@ describe('public mirror', () => {
         expect((await publish()).welcome).toEqual({ type: 'welcome', hashes: { [RESULTS]: resources[RESULTS].hash } });
     });
 
+    it('only sends a page what changed since the version it has', async () => {
+        const publisher = await publish();
+        const lines = (count: number) => ({ results: Array.from({ length: count }, (_, i) => ({ bib: String(i), start: `s${i}`, timeMs: (i * 104729) % 9973 })) });
+        const hashOf = async () => (await get(RESULTS)).headers.get('etag')!.slice(1, -1);
+        await publisher.update({ put: [resource(RESULTS, lines(200))] });
+        const first = await hashOf();
+        for (let count = 201; count <= 220; count++) await publisher.update({ put: [resource(RESULTS, lines(count))] });
+        const last = await hashOf();
+
+        const response = await get(`${RESULTS}?since=${first}`);
+        expect(response.headers.get('x-timing-delta')).toBe(last);
+        expect(response.headers.get('etag')).toBeNull();
+        expect(Number(response.headers.get('content-length'))).toBeLessThan(600);
+        expect(applyDelta(lines(200), (await response.json()) as any)).toEqual(lines(220));
+        // Nothing changed
+        expect(await json(`${RESULTS}?since=${last}`)).toBeNull();
+
+        // Too old, or unknown: everything
+        await publisher.update({ put: [resource(RESULTS, lines(221))] });
+        for (const since of [first, 'nope']) {
+            const whole = await get(`${RESULTS}?since=${since}`);
+            expect(whole.headers.get('x-timing-delta')).toBeNull();
+            expect(await whole.json()).toEqual(lines(221));
+        }
+    });
+
+    it('takes compressed data, and only what changed in the data it has', async () => {
+        const publisher = await publish();
+        const before = JSON.stringify({ results: [{ bib: '7', status: 'ok' }] });
+        const after = JSON.stringify({ results: [{ bib: '7', status: 'dq' }, { bib: '12', status: 'ok' }] });
+        const hash = (text: string) => crypto.createHash('sha256').update(text).digest('hex');
+        const compressed = { path: RESULTS, contentType: 'application/json', body: gzipSync(before).toString('base64'), gzip: true } as const;
+        expect(await publisher.update({ put: [compressed] })).toMatchObject({ type: 'applied' });
+        const change = { path: RESULTS, from: hash(before), hash: hash(after), delta: textDelta(before, after)! };
+        expect(await publisher.update({ put: [{ ...change, hash: hash('other') }] })).toMatchObject({ type: 'refused' });
+        expect(await publisher.update({ put: [change] })).toMatchObject({ type: 'applied' });
+        expect(await (await get(RESULTS)).text()).toBe(after);
+        // Not for the version it has now
+        expect(await publisher.update({ put: [change] })).toMatchObject({ type: 'refused' });
+        expect(await publisher.update({ put: [{ ...compressed, body: 'bm90IGd6aXA=' }] })).toMatchObject({ type: 'refused' });
+    });
+
     it('makes its key at the first start, and refuses a short one', () => {
         const key = readMirrorKey(dir());
         expect(key.length).toBeGreaterThanOrEqual(32);
@@ -256,5 +301,49 @@ describe('public mirror', () => {
         vi.stubEnv('TIMING_MIRROR_KEY', 'short');
         expect(() => readMirrorKey(dir())).toThrow('at least 16 characters');
         vi.unstubAllEnvs();
+    });
+});
+
+describe('changes of JSON data', () => {
+    const line = (bib: string, rank: number, more = {}) => ({ bib, vars: { rank, name: `N${bib}` }, columns: {}, ...more });
+
+    it('holds the lines added and the values changed only', () => {
+        const before = { common: { count: 3 }, lines: [line('1', 1), line('2', 2), line('3', 3)] };
+        const after = { common: { count: 3 }, lines: [line('1', 1), line('9', 2), line('2', 3), line('3', 4)] };
+        const delta = diffJson(before, after);
+        expect(delta).toEqual({
+            o: { lines: { a: [[0, 1], { v: line('9', 2) }, { i: 1, d: { o: { vars: { o: { rank: { v: 3 } } } } } }, { i: 2, d: { o: { vars: { o: { rank: { v: 4 } } } } } }] } },
+        });
+        expect(applyDelta(before, delta)).toEqual(after);
+    });
+
+    it('gives back any version from any other, without changing the first', () => {
+        const versions: Json[] = [
+            null,
+            [],
+            { a: 1 },
+            { a: { b: [1, 2, 2, 3] }, c: null },
+            { a: { b: [2, 3, 1, 2, 2] } },
+            { lines: [line('1', 1), line('2', 2)] },
+            { lines: [line('2', 1), line('1', 2, { extra: [null] }), line('2', 1)] },
+            { lines: [] },
+            { lines: 'none', a: false },
+        ];
+        for (const before of versions) {
+            for (const after of versions) {
+                const text = JSON.stringify(before);
+                expect(applyDelta(before, diffJson(before, after))).toEqual(after);
+                expect(JSON.stringify(before)).toBe(text);
+            }
+        }
+    });
+
+    it('refuses a delta for other data', () => {
+        expect(() => applyDelta({}, { a: [] })).toThrow();
+        expect(() => applyDelta([1], { o: {} })).toThrow();
+        expect(() => applyDelta([1], { a: [[0, 2]] })).toThrow();
+        expect(() => applyDelta([1], { a: [{ i: 4, d: { v: 1 } }] })).toThrow();
+        // Same data, not the same text
+        expect(textDelta('{"a":1,"b":2}', '{"b":2,"a":1}')).toBeNull();
     });
 });

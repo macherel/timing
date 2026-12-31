@@ -2,6 +2,7 @@ import { ref, watch } from 'vue';
 import type { Finals, FinalsResponse, ServerMessage } from '../types';
 import { competitionName, event, eventExists } from '../selection';
 import { t } from '../i18n';
+import { readPageData } from '../pageData';
 
 /**
  * The finals of the selected event (null: it is won by its ranking), loaded again by onFinalsMessage when a result, the
@@ -19,9 +20,8 @@ export function useFinals() {
       return;
     }
     try {
-      const response = await fetch(`/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/finals`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body: FinalsResponse = await response.json();
+      const { ok, status, body } = await readPageData<FinalsResponse>(`/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/finals`);
+      if (!ok) throw new Error(`HTTP ${status}`);
       if (current !== request) return;
       finals.value = body.finals;
       error.value = null;

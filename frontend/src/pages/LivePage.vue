@@ -19,6 +19,7 @@ import type {
 } from '../types';
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
+import { readPageData } from '../pageData';
 import { serverNow, syncServerClock } from '../serverClock';
 import { formatDuration, formatValue, parseInstant } from '../format';
 import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf } from '../race/results';
@@ -521,9 +522,9 @@ async function loadResults(): Promise<void> {
   }
   try {
     const [resultsBody, participantsBody, standingsBody] = await Promise.all([
-      fetch(`${eventPath()}/results`).then((r) => r.json() as Promise<ResultsResponse>),
-      fetch(`${eventPath()}/participants`).then((r) => r.json() as Promise<ParticipantsResponse>),
-      fetch(`${eventPath()}/standings`).then((r) => r.json() as Promise<StandingsResponse>),
+      readPageData<ResultsResponse>(`${eventPath()}/results`).then(({ body }) => body),
+      readPageData<ParticipantsResponse>(`${eventPath()}/participants`).then(({ body }) => body),
+      readPageData<StandingsResponse>(`${eventPath()}/standings`).then(({ body }) => body),
     ]);
     if (request !== resultsRequest) return;
     results.value = resultsBody.results ?? [];
