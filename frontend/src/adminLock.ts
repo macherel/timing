@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { ApiError, getJson, postJson, putJson } from './api';
 
 /**
  * The administration lock (adminPassword in config.yaml): while it is locked, the menu hides the administration pages,
@@ -50,9 +51,8 @@ let memoryToken: string | null = null;
 export async function checkLock(): Promise<void> {
   const token = memoryToken ?? storedToken();
   try {
-    const response = await fetch(`/api/admin/lock${token ? `?token=${encodeURIComponent(token)}` : ''}`);
-    if (!response.ok) return;
-    const state: { protected: boolean; unlocked: boolean; remote: boolean } = await response.json();
+    const query = token ? `?token=${encodeURIComponent(token)}` : '';
+    const state = await getJson<{ protected: boolean; unlocked: boolean; remote: boolean }>(`/api/admin/lock${query}`);
     isProtected.value = state.protected;
     unlocked.value = state.unlocked;
     remote.value = state.remote;
@@ -66,28 +66,24 @@ export async function checkLock(): Promise<void> {
 /** A change that the server only makes while the administration is unlocked (PUT). Throws why when it is refused. */
 export async function putAsAdmin(url: string, body: unknown): Promise<void> {
   const token = memoryToken ?? storedToken();
-  const response = await fetch(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Admin-Token': token } : {}) },
-    body: JSON.stringify(body),
-  });
-  if (response.ok) return;
-  // Locked since this page was opened (e.g. the app restarted): the page follows
-  if (response.status === 403) await checkLock();
-  const answer = await response.json().catch(() => null);
-  throw new Error(answer?.problems?.join(' ') ?? `HTTP ${response.status}`);
+  try {
+    await putJson(url, body, token ? { 'X-Admin-Token': token } : {});
+  } catch (e) {
+    // Locked since this page was opened (e.g. the app restarted): the page follows
+    if (e instanceof ApiError && e.status === 403) await checkLock();
+    throw e;
+  }
 }
 
 /** Sends the password typed. False when it is wrong. */
 export async function unlockAdmin(password: string): Promise<boolean> {
-  const response = await fetch('/api/admin/unlock', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  });
-  if (response.status === 401) return false;
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const { token } = await response.json();
+  let token: string;
+  try {
+    ({ token } = await postJson<{ token: string }>('/api/admin/unlock', { password }));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return false;
+    throw e;
+  }
   memoryToken = token;
   storeToken(token);
   isProtected.value = true;

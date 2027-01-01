@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, getJson, putJson, remove } from '../api';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { competitions, competitionsLoaded, loadCompetitions } from '../selection';
 import {
@@ -73,11 +74,9 @@ function received(body: ThemeResponse | CompetitionThemeResponse): void {
 
 async function load(): Promise<void> {
   try {
-    const response = await fetch(url.value);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    received(await response.json());
+    received(await getJson(url.value));
   } catch (e) {
-    error.value = t('theme.loadError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('theme.loadError', { error: errorText(e) });
   }
 }
 onMounted(() => {
@@ -104,15 +103,11 @@ async function save(next: Theme | null): Promise<void> {
   saving.value = true;
   saved.value = false;
   try {
-    const init = next ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) } : { method: 'DELETE' };
-    const response = await fetch(url.value, init);
-    const body: ThemeResponse | CompetitionThemeResponse | { problems: string[] } = await response.json();
-    if (!response.ok) throw new Error(body.problems.join(' '));
-    received(body as ThemeResponse);
+    received(await (next ? putJson<ThemeResponse>(url.value, next) : remove<ThemeResponse>(url.value)));
     applyTheme(theme.value);
     saved.value = true;
   } catch (e) {
-    error.value = t('theme.saveError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('theme.saveError', { error: errorText(e) });
   } finally {
     saving.value = false;
   }

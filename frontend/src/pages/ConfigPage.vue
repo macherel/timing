@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { ApiError, errorText, getJson, postJson, putJson } from '../api';
 import type { ConfigFileResponse, Gate, HidInterface, RecentReport } from '../types';
 import { useHardwareStatus } from '../composables/useHardwareStatus';
 import {
@@ -144,9 +145,7 @@ async function load(): Promise<void> {
   if (isDirty.value && !confirm(t('config.confirmDiscard'))) return;
   stopDetection();
   try {
-    const response = await fetch('/api/config');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const file: ConfigFileResponse = await response.json();
+    const file = await getJson<ConfigFileResponse>('/api/config');
 
     path.value = file.path;
     modifiedAt.value = file.modifiedAt;
@@ -157,7 +156,7 @@ async function load(): Promise<void> {
     conflict.value = false;
     message.value = null;
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : String(e);
+    loadError.value = errorText(e);
   }
 }
 
@@ -178,30 +177,23 @@ async function save(): Promise<void> {
   saving.value = true;
   message.value = null;
   try {
-    const response = await fetch('/api/config', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ config: config.value, modifiedAt: modifiedAt.value }),
-    });
-    const body = await response.json();
-
-    if (response.ok) {
-      modifiedAt.value = body.modifiedAt;
-      fileExists.value = true;
-      savedSnapshot.value = JSON.stringify(config.value);
-      message.value = { kind: 'ok', text: t('config.saved') };
-      // The browser that sets the password stays unlocked; the others are locked
-      if (config.value.adminPassword !== undefined) await unlockAdmin(config.value.adminPassword);
-      else await checkLock();
-    } else if (response.status === 409) {
+    ({ modifiedAt: modifiedAt.value } = await putJson<{ modifiedAt: number }>('/api/config', { config: config.value, modifiedAt: modifiedAt.value }));
+    fileExists.value = true;
+    savedSnapshot.value = JSON.stringify(config.value);
+    message.value = { kind: 'ok', text: t('config.saved') };
+    // The browser that sets the password stays unlocked; the others are locked
+    if (config.value.adminPassword !== undefined) await unlockAdmin(config.value.adminPassword);
+    else await checkLock();
+  } catch (e) {
+    if (!(e instanceof ApiError)) {
+      message.value = { kind: 'error', text: t('config.notSaved', { error: errorText(e) }) };
+    } else if (e.status === 409) {
       conflict.value = true;
       message.value = { kind: 'warn', text: t('config.conflict') };
     } else {
-      problems.value = body.problems ?? [];
-      message.value = { kind: 'error', text: t('config.notSavedHttp', { status: response.status }) };
+      problems.value = e.problems;
+      message.value = { kind: 'error', text: t('config.notSavedHttp', { status: e.status }) };
     }
-  } catch (e) {
-    message.value = { kind: 'error', text: t('config.notSaved', { error: e instanceof Error ? e.message : String(e) }) };
   } finally {
     saving.value = false;
   }
@@ -372,16 +364,11 @@ watch(
     validateTimer = setTimeout(async () => {
       const run = ++validationRun;
       try {
-        const response = await fetch('/api/config/validate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ config: config.value }),
-        });
-        const body = await response.json();
+        const body = await postJson<{ problems: string[] }>('/api/config/validate', { config: config.value });
         // An older request answering late must not overwrite a newer result
-        if (run === validationRun) problems.value = body.problems ?? [];
+        if (run === validationRun) problems.value = body.problems;
       } catch (e) {
-        if (run === validationRun) problems.value = [t('config.cannotValidate', { error: e instanceof Error ? e.message : String(e) })];
+        if (run === validationRun) problems.value = [t('config.cannotValidate', { error: errorText(e) })];
       } finally {
         if (run === validationRun) validating.value = false;
       }

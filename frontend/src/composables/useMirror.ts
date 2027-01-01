@@ -1,4 +1,5 @@
 import { onUnmounted, ref, watch, type Ref } from 'vue';
+import { getJson } from '../api';
 import type { PublishStatus } from '../types';
 
 const REFRESH_MS = 3000;
@@ -10,8 +11,7 @@ export function useMirror(active: Ref<boolean>) {
 
   async function refresh(): Promise<void> {
     try {
-      const response = await fetch('/api/mirror');
-      mirror.value = response.ok ? await response.json() : null;
+      mirror.value = await getJson('/api/mirror');
     } catch {
       mirror.value = null;
     }

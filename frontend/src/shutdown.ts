@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { ApiError, errorText, postJson } from './api';
 import { t } from './i18n';
 
 /** Set once the app is closed (from this page or another one): the page says so, as it can do nothing more. */
@@ -20,19 +21,16 @@ export function onAppStopped(): void {
 export async function quitApp(): Promise<string | null> {
   if (!confirm(t('quit.confirm'))) return null;
   try {
-    let response = await fetch('/api/shutdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    if (response.status === 409) {
+    try {
+      await postJson('/api/shutdown');
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'runActive') throw e;
       if (!confirm(t('quit.confirmRunActive'))) return null;
-      response = await fetch('/api/shutdown', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force: true }),
-      });
+      await postJson('/api/shutdown', { force: true });
     }
-    if (!response.ok) return t('quit.error', { error: `HTTP ${response.status}` });
     onAppStopped();
     return null;
   } catch (e) {
-    return t('quit.error', { error: e instanceof Error ? e.message : String(e) });
+    return t('quit.error', { error: errorText(e) });
   }
 }

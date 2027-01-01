@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, eventPath, postJson, putJson, remove } from '../../api';
 import type { EditableParticipant, EditableParticipants, NameField } from '../../types';
 import { searchParticipants } from '../../race/participantSearch';
 
@@ -74,28 +75,20 @@ function stopEditing(): void {
   editing.value = null;
 }
 
-const basePath = () => `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/participants`;
+const pathOf = (...bib: string[]) => eventPath(props.competition, props.event, 'participants', ...bib);
 
 /** Sends a change; the message says what was done, or the error why not. */
-async function send(method: string, url: string, body: unknown, done: string): Promise<boolean> {
+async function send(change: () => Promise<unknown>, done: string): Promise<boolean> {
   message.value = null;
   error.value = null;
   busy.value = true;
   try {
-    const response = await fetch(url, {
-      method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!response.ok) {
-      const answer = await response.json().catch(() => null);
-      throw new Error(answer?.problems?.join(' ') ?? `HTTP ${response.status}`);
-    }
+    await change();
     message.value = done;
     emit('changed');
     return true;
   } catch (e) {
-    error.value = t('participantEditor.error', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('participantEditor.error', { error: errorText(e) });
     return false;
   } finally {
     busy.value = false;
@@ -111,15 +104,15 @@ async function save(): Promise<void> {
     .join(' ');
   const saved =
     editing.value === 'new'
-      ? await send('POST', basePath(), { ...input, ...(file ? { file } : {}) }, t('participantEditor.added', { bib: input.bib, name }))
-      : await send('PUT', `${basePath()}/${encodeURIComponent(editing.value!)}`, input, t('participantEditor.saved', { bib: input.bib, name }));
+      ? await send(() => postJson(pathOf(), { ...input, ...(file ? { file } : {}) }), t('participantEditor.added', { bib: input.bib, name }))
+      : await send(() => putJson(pathOf(editing.value!), input), t('participantEditor.saved', { bib: input.bib, name }));
   if (saved) editing.value = null;
 }
 
-async function remove(participant: EditableParticipant): Promise<void> {
+async function removeParticipant(participant: EditableParticipant): Promise<void> {
   const { bib, name, file } = participant;
   if (!confirm(t('participantEditor.confirmRemove', { bib, name, file }))) return;
-  const removed = await send('DELETE', `${basePath()}/${encodeURIComponent(bib)}`, undefined, t('participantEditor.removed', { bib, name }));
+  const removed = await send(() => remove(pathOf(bib)), t('participantEditor.removed', { bib, name }));
   if (removed && editing.value === bib) editing.value = null;
 }
 </script>
@@ -163,7 +156,7 @@ async function remove(participant: EditableParticipant): Promise<void> {
                 class="danger small"
                 :disabled="busy || participant.timed"
                 :title="participant.timed ? $t('participantEditor.timed') : undefined"
-                @click="remove(participant)"
+                @click="removeParticipant(participant)"
               >
                 {{ $t('participantEditor.remove') }}
               </button>

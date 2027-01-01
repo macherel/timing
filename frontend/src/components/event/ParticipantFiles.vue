@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, eventPath, putFile } from '../../api';
 import type { EventFile } from '../../types';
 import FileTable from './FileTable.vue';
 
@@ -35,8 +36,7 @@ const replaceInput = ref<HTMLInputElement | null>(null);
 // The file that "Replace" writes over
 const replacing = ref('');
 
-const filePath = (name: string) =>
-  `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/files/${encodeURIComponent(name)}`;
+const filePath = (name: string) => eventPath(props.competition, props.event, 'files', name);
 
 /** Sends a file; the message says what was done, or the error why not. */
 async function upload(file: File, name: string): Promise<void> {
@@ -44,9 +44,7 @@ async function upload(file: File, name: string): Promise<void> {
     error.value = t('files.tooLarge', { name: file.name });
     return;
   }
-  const response = await fetch(filePath(name), { method: 'PUT', headers: { 'Content-Type': 'text/csv' }, body: file });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
+  const body = await putFile<{ name: string; created: boolean }>(filePath(name), file, 'text/csv');
   message.value = t(body.created ? 'files.added' : 'files.replaced', { name: body.name });
 }
 
@@ -58,7 +56,7 @@ async function send(file: File, name: string): Promise<void> {
   try {
     await upload(file, name);
   } catch (e) {
-    error.value = t('files.uploadError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('files.uploadError', { error: errorText(e) });
   } finally {
     busy.value = false;
     emit('changed');

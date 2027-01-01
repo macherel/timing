@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText, eventPath, getJson } from '../api';
 import { rankingRows } from '../race/rankingRows';
 import { rankAt, rankParticipants } from '../race/ranking';
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
@@ -467,16 +468,14 @@ function virtualRun(bib: string, elapsedMs: number): { rank: number; trend: Tren
 // Rank among the participants with a valid time (equal times reached at the same attempt share a rank)
 const rankOf = (index: number) => rankAt(ranking.value, index);
 
-const eventPath = () => `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;
+const pathOf = (...parts: string[]) => eventPath(competitionName.value, event.value, ...parts);
 
 async function loadLive(): Promise<void> {
   try {
-    const response = await fetch('/api/live');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    instances.value = (await response.json()).instances;
+    instances.value = (await getJson<{ instances: LiveInstance[] }>('/api/live')).instances;
     liveLoaded.value = true;
   } catch (e) {
-    error.value = t('live.loadError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('live.loadError', { error: errorText(e) });
   }
 }
 
@@ -491,9 +490,9 @@ async function loadResults(): Promise<void> {
   }
   try {
     const [resultsBody, participantsBody, standingsBody] = await Promise.all([
-      readPageData<ResultsResponse>(`${eventPath()}/results`).then(({ body }) => body),
-      readPageData<ParticipantsResponse>(`${eventPath()}/participants`).then(({ body }) => body),
-      readPageData<StandingsResponse>(`${eventPath()}/standings`).then(({ body }) => body),
+      readPageData<ResultsResponse>(pathOf('results')).then(({ body }) => body),
+      readPageData<ParticipantsResponse>(pathOf('participants')).then(({ body }) => body),
+      readPageData<StandingsResponse>(pathOf('standings')).then(({ body }) => body),
     ]);
     if (request !== resultsRequest) return;
     results.value = resultsBody.results ?? [];
@@ -501,7 +500,7 @@ async function loadResults(): Promise<void> {
     settings.value = participantsBody.settings ?? DEFAULT_SETTINGS;
     error.value = null;
   } catch (e) {
-    if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: e instanceof Error ? e.message : String(e) });
+    if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: errorText(e) });
   }
 }
 

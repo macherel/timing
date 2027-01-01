@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText } from '../../api';
 import { locale } from '../../i18n';
 import type { WysiwygEditor } from '../../race/milkdown';
 import RulesView from '../race/RulesView.vue';
@@ -59,7 +60,7 @@ async function openWysiwyg(): Promise<void> {
     // Changed while it was being made
     if (text.value !== shown) wysiwyg.setMarkdown((shown = text.value));
   } catch (e) {
-    error.value = t('markdownEditor.error', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('markdownEditor.error', { error: errorText(e) });
     setMode('text');
   } finally {
     loading.value = false;

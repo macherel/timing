@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
+import { eventPath, eventTypePath, getJson } from '../api';
 import type { Rules, RulesResponse, ServerMessage } from '../types';
 
 /** The rules at a URL of the API (of an event or of an event type), null for none or no URL. */
@@ -15,9 +16,7 @@ export function useRulesAt(url: Ref<string | null>) {
       return;
     }
     try {
-      const response = await fetch(url.value);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body: RulesResponse = await response.json();
+      const body = await getJson<RulesResponse>(url.value);
       if (current === request) rules.value = body.rules;
     } catch {
       if (current === request) rules.value = null;
@@ -30,8 +29,8 @@ export function useRulesAt(url: Ref<string | null>) {
   return { rules, loaded, loadRules };
 }
 
-export const eventRulesUrl = (competition: string, event: string) => `/api/competitions/${encodeURIComponent(competition)}/${encodeURIComponent(event)}/rules`;
-export const typeRulesUrl = (type: string) => `/api/event-types/${encodeURIComponent(type)}/rules`;
+export const eventRulesUrl = (competition: string, event: string) => eventPath(competition, event, 'rules');
+export const typeRulesUrl = (type: string) => eventTypePath(type, 'rules');
 
 /**
  * The rules of an event, loaded again by onRulesMessage when they change (from a page, or copied by the sync). null for

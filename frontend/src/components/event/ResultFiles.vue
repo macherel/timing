@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { eventPath } from '../../api';
 import type { EventFile } from '../../types';
 import FileTable from './FileTable.vue';
 
@@ -15,7 +16,7 @@ const { t } = useI18n();
 const resultFiles = computed(() => props.files.filter((file) => file.kind === 'results' || file.kind === 'uda'));
 const label = (file: EventFile) => t(file.kind === 'uda' ? 'files.udaLabel' : 'files.resultsLabel');
 const filePath = (name: string) =>
-  `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/files/${encodeURIComponent(name)}`;
+  eventPath(props.competition, props.event, 'files', name);
 </script>
 
 <template>

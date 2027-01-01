@@ -1,4 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
+import { eventPath, getJson } from '../api';
 import type { PortraitsResponse, ServerMessage } from '../types';
 
 /**
@@ -16,9 +17,7 @@ export function usePortraits(competition: Ref<string | null>, event: Ref<string 
       return;
     }
     try {
-      const response = await fetch(`/api/competitions/${encodeURIComponent(competition.value)}/${encodeURIComponent(event.value)}/portraits`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body: PortraitsResponse = await response.json();
+      const body = await getJson<PortraitsResponse>(eventPath(competition.value, event.value, 'portraits'));
       if (current === request) portraits.value = new Map(body.portraits.map(({ bib, url }) => [bib, url]));
     } catch {
       // Without portraits, the generic ones are shown

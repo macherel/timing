@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, eventTypePath, remove } from '../api';
 import type { EventType } from '../types';
 import { loadEventTypes } from '../eventTypes';
 
@@ -15,8 +16,6 @@ const types = ref<EventType[]>([]);
 const problems = ref<string[]>([]);
 const loaded = ref(false);
 const error = ref<string | null>(null);
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 async function load(): Promise<void> {
   try {
@@ -38,12 +37,10 @@ function summary(type: EventType): string {
   return parts.join(' · ');
 }
 
-async function remove(type: EventType): Promise<void> {
+async function removeType(type: EventType): Promise<void> {
   if (!confirm(t('eventTypes.confirmRemove', { type: type.name }))) return;
   try {
-    const response = await fetch(`/api/event-types/${encodeURIComponent(type.name)}`, { method: 'DELETE' });
-    const body = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
+    await remove(eventTypePath(type.name));
   } catch (e) {
     error.value = t('eventTypes.removeError', { error: errorText(e) });
     return;
@@ -69,7 +66,7 @@ async function remove(type: EventType): Promise<void> {
           </div>
           <span class="buttons">
             <RouterLink :to="{ name: 'eventType', params: { type: type.name } }" class="button secondary">{{ $t('eventTypes.edit') }}</RouterLink>
-            <button type="button" class="danger" :aria-label="$t('eventTypes.removeOf', { type: type.name })" @click="remove(type)">
+            <button type="button" class="danger" :aria-label="$t('eventTypes.removeOf', { type: type.name })" @click="removeType(type)">
               {{ $t('eventTypes.remove') }}
             </button>
           </span>

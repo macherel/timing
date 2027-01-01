@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { EventSettings, Measure, UdaColumn, UdaFormat } from '../../types';
+import { errorText, eventPath, postJson } from '../../api';
+import { wholeNumberOf, type SettingsForm } from '../../event/settingsForm';
+import type { Measure, UdaColumn, UdaFormat } from '../../types';
 import { exportOf, isCustom, isDefault, loadUdaFormats } from '../../udaColumns';
-import { defaultColumns, MAX_UDA_COLUMNS } from '@shared/udaTemplate';
+import { DEFAULT_SORT, defaultColumns, MAX_UDA_COLUMNS } from '@shared/udaTemplate';
 
 /**
  * The export section of the settings of an event: whether the UDA export has a header line, its columns, one by
@@ -13,47 +15,36 @@ import { defaultColumns, MAX_UDA_COLUMNS } from '@shared/udaTemplate';
  * server with these settings, not saved yet, and a reminder of the template syntax.
  * Without event (for a type of event), the preview is made with the results of an event chosen beside it.
  */
-const props = defineProps<{
-  competition: string | null;
-  event: string | null;
-  // The settings being edited that change the export
-  measure: Measure;
-  attempts: number | null;
-  best: EventSettings['best'];
-  precision: EventSettings['precision'];
-  rounding: EventSettings['rounding'];
-}>();
-const header = defineModel<boolean>('header', { required: true });
-const columns = defineModel<UdaColumn[]>('columns', { required: true });
-const separator = defineModel<string>('separator', { required: true });
-const sort = defineModel<string>('sort', { required: true });
+const props = defineProps<{ competition: string | null; event: string | null }>();
+// All the settings being edited: those of the export, and those that change its results
+const form = defineModel<SettingsForm>({ required: true });
 
 const { t } = useI18n();
 
 function addColumn(): void {
-  columns.value = [...columns.value, { title: '', value: '' }];
+  form.value.udaColumns = [...form.value.udaColumns, { title: '', value: '' }];
 }
 function removeColumn(index: number): void {
-  columns.value = columns.value.filter((_, other) => other !== index);
+  form.value.udaColumns = form.value.udaColumns.filter((_, other) => other !== index);
 }
 /** Moves a column one place earlier (-1) or later (1). */
 function moveColumn(index: number, by: -1 | 1): void {
-  const moved = [...columns.value];
+  const moved = [...form.value.udaColumns];
   [moved[index], moved[index + by]] = [moved[index + by], moved[index]];
-  columns.value = moved;
+  form.value.udaColumns = moved;
 }
 function setColumn(index: number, part: keyof UdaColumn, text: string): void {
-  columns.value = columns.value.map((column, other) => (other === index ? { ...column, [part]: text } : column));
+  form.value.udaColumns = form.value.udaColumns.map((column, other) => (other === index ? { ...column, [part]: text } : column));
 }
-const usesDefault = computed(() => isDefault(columns.value, props.measure));
+const usesDefault = computed(() => isDefault(form.value.udaColumns, form.value.measure));
 
 // The formats of the other events that are not the UDA format, to copy one: those of the same measure first
 const formats = ref<UdaFormat[]>([]);
 const otherFormats = computed(() => formats.value.filter((format) => isCustom(format) && !(format.competition === props.competition && format.event === props.event)));
 const formatGroups = computed(() =>
   [
-    { label: t('settings.uda.sameMeasure'), formats: otherFormats.value.filter((format) => format.measure === props.measure) },
-    { label: t('settings.uda.otherMeasure'), formats: otherFormats.value.filter((format) => format.measure !== props.measure) },
+    { label: t('settings.uda.sameMeasure'), formats: otherFormats.value.filter((format) => format.measure === form.value.measure) },
+    { label: t('settings.uda.otherMeasure'), formats: otherFormats.value.filter((format) => format.measure !== form.value.measure) },
   ].filter((group) => group.formats.length > 0),
 );
 const formatKey = (format: UdaFormat) => `${format.competition}\n${format.event}`;
@@ -61,7 +52,7 @@ onMounted(async () => {
   try {
     formats.value = await loadUdaFormats();
     // The preview of a type shows the results of the last event saved that measures the same, at first
-    const first = formats.value.find((format) => format.measure === props.measure) ?? formats.value[0];
+    const first = formats.value.find((format) => format.measure === form.value.measure) ?? formats.value[0];
     if (first && !previewChoice.value) previewChoice.value = formatKey(first);
   } catch {
     // Nothing to copy from, then
@@ -73,11 +64,7 @@ function copyFormat(event: Event): void {
   const format = otherFormats.value.find((other) => formatKey(other) === select.value);
   select.value = '';
   if (!format) return;
-  const copied = exportOf(format, props.measure);
-  header.value = copied.header;
-  columns.value = copied.columns;
-  separator.value = copied.separator;
-  sort.value = copied.sort;
+  Object.assign(form.value, exportOf(format, form.value.measure));
 }
 
 const SEPARATORS = [
@@ -90,7 +77,7 @@ const SEPARATORS = [
 // A separator of config.yaml that is none of these is kept, as it is
 const separatorOptions = computed(() => {
   const options: { value: string; label: string }[] = SEPARATORS.map(({ value, key }) => ({ value, label: t(`settings.uda.separators.${key}`) }));
-  if (!SEPARATORS.some((option) => option.value === separator.value)) options.push({ value: separator.value, label: `« ${separator.value} »` });
+  if (!SEPARATORS.some((option) => option.value === form.value.udaSeparator)) options.push({ value: form.value.udaSeparator, label: `« ${form.value.udaSeparator} »` });
   return options;
 });
 
@@ -119,7 +106,7 @@ const VARIABLES: { name: string; measure?: Measure }[] = [
   { name: 'competition' },
   { name: 'event' },
 ];
-const variables = computed(() => VARIABLES.filter((variable) => !variable.measure || variable.measure === props.measure));
+const variables = computed(() => VARIABLES.filter((variable) => !variable.measure || variable.measure === form.value.measure));
 
 // The syntax, by example: the code is not translated, its explanation is
 const SYNTAX = [
@@ -165,49 +152,38 @@ const PREVIEW_DELAY_MS = 300;
 // Without event: the one whose results the preview shows, chosen among those that have settings (the last saved
 // that measures the same first)
 const previewChoice = ref('');
-const previewOptions = computed(() => [...formats.value].sort((a, b) => Number(b.measure === props.measure) - Number(a.measure === props.measure)));
+const previewOptions = computed(() => [...formats.value].sort((a, b) => Number(b.measure === form.value.measure) - Number(a.measure === form.value.measure)));
 const previewTarget = computed(() => {
   if (props.competition !== null && props.event !== null) return { competition: props.competition, event: props.event };
   const chosen = formats.value.find((format) => formatKey(format) === previewChoice.value) ?? previewOptions.value[0];
   return chosen ? { competition: chosen.competition, event: chosen.event } : null;
 });
 
+// The settings that change the export, as typed (an attempts field still wrong: unlimited)
+const exportSettings = computed(() => {
+  const { measure, best, precision, rounding, udaHeader, udaColumns, udaSeparator, udaSort } = form.value;
+  return { measure, attempts: wholeNumberOf(form.value, 'attempts'), best, precision, rounding, udaHeader, udaColumns, udaSeparator, udaSort: udaSort.trim() || DEFAULT_SORT };
+});
+
 async function preview(): Promise<void> {
   const request = ++previewRequest;
   const target = previewTarget.value;
   if (!target) return;
-  const path = `/api/competitions/${encodeURIComponent(target.competition)}/${encodeURIComponent(target.event)}/uda-preview`;
   try {
-    const response = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        settings: {
-          measure: props.measure,
-          attempts: props.attempts,
-          best: props.best,
-          precision: props.precision,
-          rounding: props.rounding,
-          udaHeader: header.value,
-          udaColumns: columns.value,
-          udaSeparator: separator.value,
-          udaSort: sort.value.trim() || 'bib',
-        },
-      }),
+    const body = await postJson<{ text: string; problems: string[] }>(eventPath(target.competition, target.event, 'uda-preview'), {
+      settings: exportSettings.value,
     });
-    const body = await response.json().catch(() => null);
     if (request !== previewRequest) return;
-    if (!response.ok) throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
     previewText.value = body.text;
     previewProblems.value = body.problems;
     previewError.value = null;
   } catch (e) {
-    if (request === previewRequest) previewError.value = t('settings.uda.previewError', { error: e instanceof Error ? e.message : String(e) });
+    if (request === previewRequest) previewError.value = t('settings.uda.previewError', { error: errorText(e) });
   }
 }
 
 watch(
-  () => [header.value, columns.value, separator.value, sort.value, props.measure, props.attempts, props.best, props.precision, props.rounding, previewTarget.value?.competition, previewTarget.value?.event],
+  () => [exportSettings.value, previewTarget.value?.competition, previewTarget.value?.event],
   () => {
     clearTimeout(timer);
     timer = setTimeout(preview, PREVIEW_DELAY_MS);
@@ -232,24 +208,24 @@ const visible = (text: string) => text.replace(/\t/g, '→');
   </label>
 
   <label class="check">
-    <input v-model="header" type="checkbox" data-testid="uda-header" />
+    <input v-model="form.udaHeader" type="checkbox" data-testid="uda-header" />
     {{ $t('settings.uda.header') }}
   </label>
   <p class="muted small">{{ $t('settings.uda.headerHint') }}</p>
 
   <h4>{{ $t('settings.uda.columns') }}</h4>
   <p class="muted small">{{ $t('settings.uda.columnsHint') }}</p>
-  <ol class="columns" :class="{ 'with-titles': header }" data-testid="uda-columns">
+  <ol class="columns" :class="{ 'with-titles': form.udaHeader }" data-testid="uda-columns">
     <li class="column-head" aria-hidden="true">
       <span></span>
-      <span v-if="header">{{ $t('settings.uda.columnTitle') }}</span>
+      <span v-if="form.udaHeader">{{ $t('settings.uda.columnTitle') }}</span>
       <span>{{ $t('settings.uda.columnValue') }}</span>
       <span></span>
     </li>
-    <li v-for="(column, index) in columns" :key="index" class="column" data-testid="uda-column">
+    <li v-for="(column, index) in form.udaColumns" :key="index" class="column" data-testid="uda-column">
       <span class="number">{{ index + 1 }}</span>
       <input
-        v-if="header"
+        v-if="form.udaHeader"
         :value="column.title"
         type="text"
         class="mono title"
@@ -284,7 +260,7 @@ const visible = (text: string) => text.replace(/\t/g, '→');
         <button
           type="button"
           class="icon secondary"
-          :disabled="index === columns.length - 1"
+          :disabled="index === form.udaColumns.length - 1"
           :title="$t('settings.uda.moveLater', { n: index + 1 })"
           :aria-label="$t('settings.uda.moveLater', { n: index + 1 })"
           @click="moveColumn(index, 1)"
@@ -294,7 +270,7 @@ const visible = (text: string) => text.replace(/\t/g, '→');
         <button
           type="button"
           class="icon secondary remove"
-          :disabled="columns.length === 1"
+          :disabled="form.udaColumns.length === 1"
           :title="$t('settings.uda.removeColumn', { n: index + 1 })"
           :aria-label="$t('settings.uda.removeColumn', { n: index + 1 })"
           @click="removeColumn(index)"
@@ -305,10 +281,10 @@ const visible = (text: string) => text.replace(/\t/g, '→');
     </li>
   </ol>
   <div class="column-actions">
-    <button type="button" class="secondary" :disabled="columns.length >= MAX_UDA_COLUMNS" data-testid="uda-add-column" @click="addColumn">
+    <button type="button" class="secondary" :disabled="form.udaColumns.length >= MAX_UDA_COLUMNS" data-testid="uda-add-column" @click="addColumn">
       {{ $t('settings.uda.addColumn') }}
     </button>
-    <button v-if="!usesDefault" type="button" class="secondary" data-testid="uda-reset-columns" @click="columns = defaultColumns(measure)">
+    <button v-if="!usesDefault" type="button" class="secondary" data-testid="uda-reset-columns" @click="form.udaColumns = defaultColumns(form.measure)">
       {{ $t('settings.uda.resetColumns') }}
     </button>
   </div>
@@ -316,13 +292,13 @@ const visible = (text: string) => text.replace(/\t/g, '→');
   <div class="row">
     <label class="field">
       {{ $t('settings.uda.separator') }}
-      <select v-model="separator" data-testid="uda-separator">
+      <select v-model="form.udaSeparator" data-testid="uda-separator">
         <option v-for="option in separatorOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
     </label>
     <label class="field">
       {{ $t('settings.uda.sort') }}
-      <input v-model="sort" type="text" class="mono" placeholder="bib" spellcheck="false" data-testid="uda-sort" />
+      <input v-model="form.udaSort" type="text" class="mono" placeholder="bib" spellcheck="false" data-testid="uda-sort" />
     </label>
   </div>
   <p class="muted small">{{ $t('settings.uda.sortHint') }}</p>

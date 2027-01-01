@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { ApiError, errorText, getJson, postJson, putJson } from '../../api';
 import type { DirectoryListing, WorkDirStatus } from '../../types';
 
 /**
@@ -25,35 +26,26 @@ const busy = ref(false);
 const isCurrent = computed(() => status.value !== null && listing.value?.path === status.value.workDir && target.value.trim() === listing.value.path);
 const forced = computed(() => status.value?.source === 'argument' || status.value?.source === 'environment');
 
-const problemOf = async (response: Response) => {
-  const body = await response.json().catch(() => ({}));
-  return { code: body.code as string | undefined, text: body.problems?.[0] ?? `HTTP ${response.status}` };
-};
-
-async function loadStatus(): Promise<void> {
-  const response = await fetch('/api/work-dir');
-  if (!response.ok) throw new Error((await problemOf(response)).text);
-  status.value = await response.json();
-}
+const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined);
 
 /** Shows the subdirectories of a directory (the working directory by default). */
 async function browse(dir?: string): Promise<void> {
   error.value = null;
   const query = dir === undefined ? '' : `?path=${encodeURIComponent(dir)}`;
-  const response = await fetch(`/api/work-dir/browse${query}`);
-  if (!response.ok) {
-    const problem = await problemOf(response);
+  try {
+    listing.value = await getJson(`/api/work-dir/browse${query}`);
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
     // A folder typed that does not exist yet: created on demand, then shown
-    if (problem.code === 'notFound' && dir !== undefined && confirm(t('config.workDir.confirmCreateFolder', { dir }))) {
+    if (e.code === 'notFound' && dir !== undefined && confirm(t('config.workDir.confirmCreateFolder', { dir }))) {
       const [parent, name] = splitPath(dir);
       const created = name ? await createFolder(parent, name) : null;
       if (created) await browse(created);
       return;
     }
-    error.value = problem.text;
+    error.value = e.message;
     return;
   }
-  listing.value = await response.json();
   target.value = listing.value!.path;
 }
 
@@ -71,17 +63,11 @@ function splitPath(dir: string): [string, string] {
 async function createFolder(parent: string, name: string): Promise<string | null> {
   error.value = null;
   try {
-    const response = await fetch('/api/work-dir/directories', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ parent, name }),
-    });
-    if (response.ok) return (await response.json()).path;
-    error.value = t('config.workDir.notCreated', { error: (await problemOf(response)).text });
+    return (await postJson<{ path: string }>('/api/work-dir/directories', { parent, name })).path;
   } catch (e) {
-    error.value = t('config.workDir.notCreated', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('config.workDir.notCreated', { error: errorText(e) });
+    return null;
   }
-  return null;
 }
 
 /** Asks for a name, creates the folder in the one shown, and opens it. */
@@ -102,26 +88,17 @@ async function use(create = false): Promise<void> {
   busy.value = true;
   error.value = null;
   try {
-    const response = await fetch('/api/work-dir', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: dir, create }),
-    });
-    if (response.ok) {
-      // Everything the page shows belongs to the new directory (the other pages reload on WORK_DIR_CHANGED)
-      window.location.reload();
-      return;
-    }
-    const problem = await problemOf(response);
-    if (problem.code === 'notFound' && !create) {
+    await putJson('/api/work-dir', { path: dir, create });
+    // Everything the page shows belongs to the new directory (the other pages reload on WORK_DIR_CHANGED)
+    window.location.reload();
+  } catch (e) {
+    if (codeOf(e) === 'notFound' && !create) {
       if (confirm(t('config.workDir.confirmCreate', { dir }))) await use(true);
-    } else if (problem.code === 'runActive') {
+    } else if (codeOf(e) === 'runActive') {
       error.value = t('config.workDir.runActive');
     } else {
-      error.value = t('config.workDir.notChanged', { error: problem.text });
+      error.value = t('config.workDir.notChanged', { error: errorText(e) });
     }
-  } catch (e) {
-    error.value = t('config.workDir.notChanged', { error: e instanceof Error ? e.message : String(e) });
   } finally {
     busy.value = false;
   }
@@ -129,10 +106,10 @@ async function use(create = false): Promise<void> {
 
 onMounted(async () => {
   try {
-    await loadStatus();
+    status.value = await getJson('/api/work-dir');
     await browse();
   } catch (e) {
-    error.value = t('config.workDir.loadError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('config.workDir.loadError', { error: errorText(e) });
   }
 });
 </script>

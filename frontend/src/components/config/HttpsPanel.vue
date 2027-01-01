@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { errorText, getJson } from '../../api';
 import type { HttpsStatus } from '../../types';
 
 /**
@@ -19,11 +20,9 @@ const insecureHere = !window.isSecureContext;
 
 onMounted(async () => {
   try {
-    const response = await fetch('/api/https');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    status.value = await response.json();
+    status.value = await getJson('/api/https');
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    error.value = errorText(e);
   }
 });
 </script>

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
+import { errorText, eventPath, getJson } from '../api';
 import type { Backup, EventFile, EditableParticipants, ParticipantsResponse } from '../types';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import EventSettingsForm, { type SettingsSection } from '../components/event/EventSettingsForm.vue';
@@ -94,15 +95,13 @@ let filesRequest = 0;
 
 async function loadFiles(): Promise<void> {
   const request = ++filesRequest;
-  const base = `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;
+  const pathOf = (...parts: string[]) => eventPath(competitionName.value, event.value, ...parts);
   try {
-    const responses = await Promise.all([fetch(`${base}/files`), fetch(`${base}/participants`), fetch(`${base}/participants/editable`)]);
-    const failed = responses.find((response) => !response.ok);
-    if (failed) throw new Error(`HTTP ${failed.status}`);
-    const [filesResponse, participantsResponse, editableResponse] = responses;
-    const list: { files: EventFile[]; backups: Backup[] } = await filesResponse.json();
-    const participants: ParticipantsResponse = await participantsResponse.json();
-    const editableList: EditableParticipants = await editableResponse.json();
+    const [list, participants, editableList] = await Promise.all([
+      getJson<{ files: EventFile[]; backups: Backup[] }>(pathOf('files')),
+      getJson<ParticipantsResponse>(pathOf('participants')),
+      getJson<EditableParticipants>(pathOf('participants', 'editable')),
+    ]);
     if (request !== filesRequest) return;
     editable.value = editableList;
     files.value = list.files;
@@ -111,7 +110,7 @@ async function loadFiles(): Promise<void> {
     problems.value = participants.problems;
     filesError.value = null;
   } catch (e) {
-    if (request === filesRequest) filesError.value = t('files.loadError', { error: e instanceof Error ? e.message : String(e) });
+    if (request === filesRequest) filesError.value = t('files.loadError', { error: errorText(e) });
   }
 }
 

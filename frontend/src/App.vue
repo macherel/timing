@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { eventPath, getJson } from './api';
 import NavMenu from './components/nav/NavMenu.vue';
 import EventSwitcher from './components/nav/EventSwitcher.vue';
 import FullscreenButton from './components/nav/FullscreenButton.vue';
@@ -39,9 +40,8 @@ async function loadDisplayName(): Promise<void> {
     return;
   }
   try {
-    const response = await fetch(`/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/settings`);
-    const body: { settings?: EventSettings } | null = response.ok ? await response.json() : null;
-    if (request === displayNameRequest) displayName.value = body?.settings?.displayName ?? '';
+    const { settings } = await getJson<{ settings: EventSettings }>(eventPath(competitionName.value, event.value, 'settings'));
+    if (request === displayNameRequest) displayName.value = settings.displayName;
   } catch {
     if (request === displayNameRequest) displayName.value = '';
   }
@@ -61,11 +61,10 @@ async function loadSponsors(): Promise<void> {
     return;
   }
   try {
-    const response = await fetch(`/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/sponsors`);
-    const body: { sponsors?: Sponsor[]; zones?: ZonesSettings } = response.ok ? await response.json() : {};
+    const body = await getJson<{ sponsors: Sponsor[]; zones: ZonesSettings }>(eventPath(competitionName.value, event.value, 'sponsors'));
     if (request !== sponsorsRequest) return;
-    sponsors.value = body.sponsors ?? [];
-    sponsorZones.value = body.zones ?? DEFAULT_ZONES;
+    sponsors.value = body.sponsors;
+    sponsorZones.value = body.zones;
   } catch {
     if (request === sponsorsRequest) sponsors.value = [];
   }

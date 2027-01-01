@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { competitionPath, errorText, postJson } from '../api';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import NewNameForm from '../components/choice/NewNameForm.vue';
 import CompetitionGlobe from '../components/choice/CompetitionGlobe.vue';
@@ -71,17 +72,11 @@ watch(
 async function post(path: string, name: string, type: string | null = null): Promise<string | null> {
   creating.value = true;
   try {
-    const response = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, type }),
-    });
-    const body = await response.json().catch(() => null);
-    if (!response.ok) return t('choice.createError', { error: body?.problems?.join(' ') ?? `HTTP ${response.status}` });
+    await postJson(path, { name, type });
     await loadCompetitions();
     return null;
   } catch (e) {
-    return t('choice.createError', { error: e instanceof Error ? e.message : String(e) });
+    return t('choice.createError', { error: errorText(e) });
   }
 }
 
@@ -96,7 +91,7 @@ async function createCompetition(name: string): Promise<string | null> {
 }
 
 const createEvent = (competition: string) => (name: string, type: string | null) =>
-  post(`/api/competitions/${encodeURIComponent(competition)}/events`, name, type);
+  post(competitionPath(competition, 'events'), name, type);
 
 // The types of event a new event can take the settings of, loaded while the administration is unlocked
 const typeChoices = ref<string[]>([]);

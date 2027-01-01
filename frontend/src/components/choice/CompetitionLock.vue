@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { competitionPath, errorText } from '../../api';
 import { adminLocked, putAsAdmin } from '../../adminLock';
 import { loadCompetitions } from '../../selection';
 
@@ -22,10 +23,10 @@ const title = computed(() => {
 async function toggle(): Promise<void> {
   saving.value = true;
   try {
-    await putAsAdmin(`/api/competitions/${encodeURIComponent(props.competition)}/lock`, { locked: !props.locked });
+    await putAsAdmin(competitionPath(props.competition, 'lock'), { locked: !props.locked });
     await loadCompetitions();
   } catch (e) {
-    alert(t('competitionLock.error', { error: e instanceof Error ? e.message : String(e) }));
+    alert(t('competitionLock.error', { error: errorText(e) }));
   } finally {
     saving.value = false;
   }

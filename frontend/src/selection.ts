@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import type { RouteLocationNamedRaw, RouteLocationNormalized, Router } from 'vue-router';
+import { errorText, getJson } from './api';
 import type { CompetitionSummary, CompetitionsResponse } from './types';
 import { remoteViewer } from './adminLock';
 import { t } from './i18n';
@@ -114,14 +115,12 @@ export function leaveSettings(): void {
 /** Reads the competitions of the working directory. */
 export async function loadCompetitions(): Promise<void> {
   try {
-    const response = await fetch('/api/competitions');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body: CompetitionsResponse = await response.json();
+    const body = await getJson<CompetitionsResponse>('/api/competitions');
     workDir.value = body.workDir;
     competitions.value = body.competitions;
     competitionsError.value = null;
   } catch (e) {
-    competitionsError.value = t('switcher.loadError', { error: e instanceof Error ? e.message : String(e) });
+    competitionsError.value = t('switcher.loadError', { error: errorText(e) });
   }
   competitionsLoaded.value = true;
 }

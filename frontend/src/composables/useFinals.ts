@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue';
+import { errorText, eventPath } from '../api';
 import type { Finals, FinalsResponse, ServerMessage } from '../types';
 import { competitionName, event, eventExists } from '../selection';
 import { t } from '../i18n';
@@ -20,13 +21,13 @@ export function useFinals() {
       return;
     }
     try {
-      const { ok, status, body } = await readPageData<FinalsResponse>(`/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/finals`);
+      const { ok, status, body } = await readPageData<FinalsResponse>(eventPath(competitionName.value, event.value, 'finals'));
       if (!ok) throw new Error(`HTTP ${status}`);
       if (current !== request) return;
       finals.value = body.finals;
       error.value = null;
     } catch (e) {
-      if (current === request) error.value = t('finals.loadError', { error: e instanceof Error ? e.message : String(e) });
+      if (current === request) error.value = t('finals.loadError', { error: errorText(e) });
     }
   }
 

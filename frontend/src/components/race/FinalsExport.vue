@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, eventPath, getJson } from '../../api';
 import type { Finals, ParticipantsResponse } from '../../types';
 import { locale } from '../../i18n';
 import { finalsPdf, finalsPdfName } from '../../race/finalsPdf';
@@ -17,9 +18,7 @@ async function download(): Promise<void> {
   exporting.value = true;
   error.value = null;
   try {
-    const response = await fetch(`/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/participants`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const { settings }: ParticipantsResponse = await response.json();
+    const { settings } = await getJson<ParticipantsResponse>(eventPath(props.competition, props.event, 'participants'));
     const doc = await finalsPdf(props.finals, {
       title: settings.displayName || props.event,
       competition: props.competition,
@@ -32,7 +31,7 @@ async function download(): Promise<void> {
     });
     doc.save(finalsPdfName(props.competition, props.event));
   } catch (e) {
-    error.value = t('finals.exportError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('finals.exportError', { error: errorText(e) });
   } finally {
     exporting.value = false;
   }

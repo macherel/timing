@@ -1,6 +1,7 @@
 import type { ThemeResponse } from '@shared/api';
 import { DEFAULT_THEME, OPTIONAL_COLORS, type Highlight, type ModeColors, type OptionalColor, type Theme, type ThemeMode } from '@shared/theme';
 import { computed, ref } from 'vue';
+import { competitionPath, getJson } from './api';
 
 /**
  * The themes (their theme.yaml, see the server): the colours and the mode of the pages. The general theme is that of
@@ -23,7 +24,7 @@ import { computed, ref } from 'vue';
 export type PageMode = keyof ModeColors;
 export const PAGE_MODES: PageMode[] = ['light', 'dark'];
 /** The URL of the theme of a competition, or of the general one (null). */
-export const themeUrl = (competition: string | null) => (competition === null ? '/api/theme' : `/api/competitions/${encodeURIComponent(competition)}/theme`);
+export const themeUrl = (competition: string | null) => (competition === null ? '/api/theme' : competitionPath(competition, 'theme'));
 
 /**
  * Ready-made themes, by name (their label in the locales: theme.presets.<name>): their two colours and the background of
@@ -348,9 +349,4 @@ export function applyTheme(theme: Theme | null): void {
 }
 
 /** The theme of a competition (its own, else the general one), or the general one (null). */
-export async function fetchTheme(competition: string | null): Promise<Theme> {
-  const response = await fetch(themeUrl(competition));
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const body: ThemeResponse = await response.json();
-  return body.theme;
-}
+export const fetchTheme = async (competition: string | null): Promise<Theme> => (await getJson<ThemeResponse>(themeUrl(competition))).theme;

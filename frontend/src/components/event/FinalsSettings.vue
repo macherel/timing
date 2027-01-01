@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, toRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, eventPath, getJson, postJson, putFile, remove } from '../../api';
 import { usePortraits } from '../../composables/usePortraits';
 import { useRaceSocket } from '../../composables/useRaceSocket';
 import { genericPortrait } from '../../race/genericPortrait';
 import { portraitImage } from '../../race/portrait';
-import { BRACKET_SEEDS, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, passesFinalsFilter, PORTRAIT_STYLES, type BracketSeeds, type FinalsFilter, type PortraitStyle } from '../../types';
+import { BRACKET_SEEDS, DEFAULT_SETTINGS, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, passesFinalsFilter, PORTRAIT_STYLES } from '../../types';
 import ParticipantFilter from './ParticipantFilter.vue';
-import { ANIMATION_SECONDS, type AnimationSeconds } from '../../race/announcements';
-import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsResponse } from '../../types';
+import { ANIMATION_SETTINGS, filterOf, type SettingsForm } from '../../event/settingsForm';
+import type { CompetitionsResponse, Finals, FinalsResponse, StandingsResponse } from '../../types';
 
 /**
  * The settings of finals: the event of the competition whose ranking gives the finalists, how many, those set aside,
@@ -21,25 +22,9 @@ import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsRe
  * Each finalist can have a portrait, saved at once (not with the form), shown by the live page; without one, a generic one
  * is shown, in the style chosen, different for each bib and each competition.
  */
-const props = defineProps<{ competition: string | null; event: string | null; measure: Measure }>();
-const source = defineModel<string>('source', { required: true });
-const finalists = defineModel<string | number>('finalists', { required: true });
-const excluded = defineModel<string[]>('excluded', { required: true });
-// The filter of the participants of the source, none while its column or value is empty
-const filter = defineModel<FinalsFilter>('filter', { required: true });
-// The finalists who have a place of their own in the ranking of the finals, all while its column or value is empty
-const rankedFilter = defineModel<FinalsFilter>('rankedFilter', { required: true });
-const smallFinal = defineModel<boolean>('smallFinal', { required: true });
-const waitForOpponent = defineModel<boolean>('waitForOpponent', { required: true });
-// On the live page: the portraits in the bracket and on the lines, the announcements on the whole screen
-const livePortraits = defineModel<boolean>('livePortraits', { required: true });
-// The places of the finalists in the qualification in the brackets: in none of their rounds, the first one, or all
-const bracketSeeds = defineModel<BracketSeeds>('bracketSeeds', { required: true });
-// The style of the generic portraits
-const portraitStyle = defineModel<PortraitStyle>('portraitStyle', { required: true });
-const announcements = defineModel<boolean>('announcements', { required: true });
-// How long they last and the animation of the podium, in seconds as typed
-const seconds = defineModel<Record<keyof AnimationSeconds, string | number>>('seconds', { required: true });
+const props = defineProps<{ competition: string | null; event: string | null }>();
+// All the settings being edited, those of finals among them
+const form = defineModel<SettingsForm>({ required: true });
 
 const { t } = useI18n();
 const events = ref<string[]>([]);
@@ -52,19 +37,11 @@ const loaded = ref(false);
 const error = ref<string | null>(null);
 const restarting = ref(false);
 const started = computed(() => current.value?.started ?? false);
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // The generic portrait of a bib in the style chosen
-const generic = (bib: string) => genericPortrait(bib, props.competition ?? '', portraitStyle.value);
+const generic = (bib: string) => genericPortrait(bib, props.competition ?? '', form.value.portraitStyle);
 // Some generic portraits in the style chosen, to see it: those that do not fit the width are hidden
 const PREVIEW_BIBS = Array.from({ length: 24 }, (_, index) => String(index + 1));
-const pathOf = (event: string) => `/api/competitions/${encodeURIComponent(props.competition ?? '')}/${encodeURIComponent(event)}`;
-
-async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
-  return body;
-}
+const pathOf = (event: string, ...parts: string[]) => eventPath(props.competition ?? '', event, ...parts);
 
 onMounted(async () => {
   if (props.competition === null) {
@@ -77,7 +54,7 @@ onMounted(async () => {
   try {
     const [{ competitions }, { finals }] = await Promise.all([
       getJson<CompetitionsResponse>('/api/competitions'),
-      getJson<FinalsResponse>(`${pathOf(props.event)}/finals`),
+      getJson<FinalsResponse>(pathOf(props.event, 'finals')),
     ]);
     events.value = (competitions.find(({ name }) => name === props.competition)?.events ?? []).filter((name) => name !== props.event);
     current.value = finals;
@@ -89,7 +66,7 @@ onMounted(async () => {
 // The participants ranked in the source, in the order the server takes them
 let request = 0;
 watch(
-  source,
+  () => form.value.finalsSource,
   async (event) => {
     const asked = ++request;
     ranking.value = [];
@@ -97,7 +74,7 @@ watch(
     loaded.value = false;
     if (props.competition === null || !event) return;
     try {
-      const { lines } = await getJson<StandingsResponse>(`${pathOf(event)}/standings`);
+      const { lines } = await getJson<StandingsResponse>(pathOf(event, 'standings'));
       if (asked !== request) return;
       columns.value = [...new Set(lines.flatMap((line) => Object.keys(line.columns)))];
       ranking.value = lines
@@ -115,10 +92,10 @@ watch(
 
 // The finalists, with those set aside before the last of them
 // The filter applied: none while its column or value is empty
-const activeFilter = computed<FinalsFilter | null>(() => (filter.value.column && filter.value.value.trim() ? filter.value : null));
+const activeFilter = computed(() => filterOf(form.value.finalsFilter));
 // The participants of the ranking of the source who pass it
 const eligible = computed(() => ranking.value.filter((participant) => passesFinalsFilter(activeFilter.value, participant)));
-const activeRankedFilter = computed<FinalsFilter | null>(() => (rankedFilter.value.column && rankedFilter.value.value.trim() ? rankedFilter.value : null));
+const activeRankedFilter = computed(() => filterOf(form.value.rankedFilter));
 // Whether a finalist has a place of their own: from the ranking of the source, else (no longer in it) by their category
 function isRanked(bib: string): boolean {
   const participant = ranking.value.find((other) => other.bib === bib);
@@ -129,33 +106,31 @@ function isRanked(bib: string): boolean {
 
 const rows = computed<{ bib: string; name: string; seed: number | null }[]>(() => {
   if (started.value) return current.value!.finalists;
-  const count = Number(finalists.value) || 0;
+  const count = Number(form.value.finalists) || 0;
   const shown: { bib: string; name: string; seed: number | null }[] = [];
   let seed = 0;
   for (const participant of eligible.value) {
     if (seed >= count) break;
-    shown.push({ ...participant, seed: excluded.value.includes(participant.bib) ? null : ++seed });
+    shown.push({ ...participant, seed: form.value.finalsExcluded.includes(participant.bib) ? null : ++seed });
   }
   return shown;
 });
 
 function setAside(bib: string, aside: boolean): void {
-  excluded.value = aside ? [...excluded.value, bib] : excluded.value.filter((other) => other !== bib);
+  form.value.finalsExcluded = aside ? [...form.value.finalsExcluded, bib] : form.value.finalsExcluded.filter((other) => other !== bib);
 }
 
 const { portraits, loadPortraits, onPortraitsMessage } = usePortraits(toRef(props, 'competition'), toRef(props, 'event'));
 useRaceSocket({ onMessage: onPortraitsMessage });
 const portraitBusy = ref<string | null>(null);
-const portraitPath = (bib: string) => `${pathOf(props.event ?? '')}/portraits/${encodeURIComponent(bib)}`;
+const portraitPath = (bib: string) => pathOf(props.event ?? '', 'portraits', bib);
 
 /** Sends the photo chosen for a finalist, made smaller, or removes their portrait (no file). */
 async function setPortrait(bib: string, file: File | null): Promise<void> {
   portraitBusy.value = bib;
   try {
-    const response = file
-      ? await fetch(portraitPath(bib), { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: await portraitImage(file) })
-      : await fetch(portraitPath(bib), { method: 'DELETE' });
-    if (!response.ok) throw new Error((await response.json().catch(() => null))?.problems?.join(' ') ?? `HTTP ${response.status}`);
+    if (file) await putFile(portraitPath(bib), await portraitImage(file), 'image/jpeg');
+    else await remove(portraitPath(bib));
     await loadPortraits();
     error.value = null;
   } catch (e) {
@@ -175,7 +150,7 @@ async function restart(): Promise<void> {
   if (props.event === null || !confirm(t('finals.settings.restartConfirm'))) return;
   restarting.value = true;
   try {
-    current.value = (await getJson<FinalsResponse>(`${pathOf(props.event)}/finals/restart`, { method: 'POST' })).finals;
+    current.value = (await postJson<FinalsResponse>(pathOf(props.event, 'finals', 'restart'))).finals;
     error.value = null;
   } catch (e) {
     error.value = t('finals.settings.restartError', { error: errorText(e) });
@@ -189,17 +164,17 @@ async function restart(): Promise<void> {
   <div class="finals-settings" data-testid="finals-settings">
     <label v-if="competition !== null" class="field">
       {{ $t('finals.settings.source') }}
-      <select v-model="source" required :disabled="started" data-testid="finals-source">
+      <select v-model="form.finalsSource" required :disabled="started" data-testid="finals-source">
         <option value="">{{ $t('finals.settings.choose') }}</option>
         <!-- The one saved stays shown when it no longer exists -->
-        <option v-if="source && !events.includes(source)" :value="source">{{ source }}</option>
+        <option v-if="form.finalsSource && !events.includes(form.finalsSource)" :value="form.finalsSource">{{ form.finalsSource }}</option>
         <option v-for="name in events" :key="name" :value="name">{{ name }}</option>
       </select>
     </label>
     <template v-else>
       <label class="field">
         {{ $t('finals.settings.source') }}
-        <input v-model="source" type="text" class="source-name" :list="sourcesId" autocomplete="off" data-testid="finals-source-name" />
+        <input v-model="form.finalsSource" type="text" class="source-name" :list="sourcesId" autocomplete="off" data-testid="finals-source-name" />
         <datalist :id="sourcesId">
           <option v-for="name in events" :key="name" :value="name" />
         </datalist>
@@ -208,15 +183,15 @@ async function restart(): Promise<void> {
     </template>
     <label class="field">
       {{ $t('finals.settings.count') }}
-      <input v-model="finalists" type="number" min="2" max="64" step="1" required class="count" :disabled="started" data-testid="finalists-input" />
+      <input v-model="form.finalists" type="number" min="2" max="64" step="1" required class="count" :disabled="started" data-testid="finalists-input" />
     </label>
     <p class="muted small">{{ $t('finals.settings.countHint') }}</p>
-    <ParticipantFilter v-model="filter" :legend="$t('finals.settings.filter')" :columns="columns" :disabled="started" test-id="filter" />
+    <ParticipantFilter v-model="form.finalsFilter" :legend="$t('finals.settings.filter')" :columns="columns" :disabled="started" test-id="filter" />
     <p class="muted small">
       {{ $t('finals.settings.filterHint') }}
       <template v-if="activeFilter && loaded && !started"> {{ $t('finals.settings.filterCount', { count: eligible.length, total: ranking.length }) }}</template>
     </p>
-    <ParticipantFilter v-model="rankedFilter" :legend="$t('finals.settings.rankedFilter')" :columns="columns" test-id="ranked-filter" />
+    <ParticipantFilter v-model="form.rankedFilter" :legend="$t('finals.settings.rankedFilter')" :columns="columns" test-id="ranked-filter" />
     <p class="muted small">
       {{ $t('finals.settings.rankedFilterHint') }}
       <template v-if="activeRankedFilter && rows.length > 0">
@@ -224,48 +199,47 @@ async function restart(): Promise<void> {
       </template>
     </p>
     <label class="check">
-      <input v-model="smallFinal" type="checkbox" data-testid="small-final" />
+      <input v-model="form.smallFinal" type="checkbox" data-testid="small-final" />
       {{ $t('finals.settings.smallFinal') }}
     </label>
-    <template v-if="measure === 'time'">
+    <template v-if="form.measure === 'time'">
       <label class="check">
-        <input v-model="waitForOpponent" type="checkbox" data-testid="wait-for-opponent" />
+        <input v-model="form.waitForOpponent" type="checkbox" data-testid="wait-for-opponent" />
         {{ $t('finals.settings.waitForOpponent') }}
       </label>
       <p class="muted small">{{ $t('finals.settings.waitForOpponentHint') }}</p>
     </template>
     <label class="check">
-      <input v-model="announcements" type="checkbox" data-testid="announcements" />
+      <input v-model="form.announcements" type="checkbox" data-testid="announcements" />
       {{ $t('finals.settings.announcements') }}
     </label>
     <p class="muted small">{{ $t('finals.settings.announcementsHint') }}</p>
-    <fieldset v-if="announcements" class="durations" data-testid="animation-seconds">
+    <fieldset v-if="form.announcements" class="durations" data-testid="animation-seconds">
       <legend>{{ $t('finals.settings.seconds.label') }}</legend>
-      <label v-for="(usual, kind) in ANIMATION_SECONDS" :key="kind">
-        {{ $t(`finals.settings.seconds.${kind}`) }}
+      <label v-for="name in ANIMATION_SETTINGS" :key="name">
+        {{ $t(`finals.settings.seconds.${name.replace('Seconds', '')}`) }}
         <span>
           <input
-            :value="seconds[kind]"
+            v-model="form[name]"
             type="number"
             :min="MIN_ANIMATION_SECONDS"
             :max="MAX_ANIMATION_SECONDS"
             step="any"
-            :placeholder="String(usual)"
-            :data-testid="`${kind}-seconds`"
-            @input="seconds = { ...seconds, [kind]: ($event.target as HTMLInputElement).value }"
+            :placeholder="String(DEFAULT_SETTINGS[name])"
+            :data-testid="`${name.replace('Seconds', '')}-seconds`"
           />
           s
         </span>
       </label>
     </fieldset>
-    <p v-if="announcements" class="muted small">{{ $t('finals.settings.seconds.hint', { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS }) }}</p>
+    <p v-if="form.announcements" class="muted small">{{ $t('finals.settings.seconds.hint', { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS }) }}</p>
     <label class="check">
-      <input v-model="livePortraits" type="checkbox" data-testid="live-portraits" />
+      <input v-model="form.livePortraits" type="checkbox" data-testid="live-portraits" />
       {{ $t('finals.settings.livePortraits') }}
     </label>
     <label class="field">
       {{ $t('finals.settings.portraitStyle') }}
-      <select v-model="portraitStyle" data-testid="portrait-style">
+      <select v-model="form.portraitStyle" data-testid="portrait-style">
         <option v-for="style in PORTRAIT_STYLES" :key="style" :value="style">{{ $t(`finals.settings.portraitStyles.${style}`) }}</option>
       </select>
     </label>
@@ -281,7 +255,7 @@ async function restart(): Promise<void> {
         <p class="muted small">{{ $t(started ? 'finals.settings.startedHint' : 'finals.settings.listHint') }}</p>
         <p v-if="event !== null" class="muted small">{{ $t('finals.settings.portraitsHint') }}</p>
         <ol class="list" data-testid="finalists">
-          <li v-for="row in rows" :key="row.bib" :class="{ aside: excluded.includes(row.bib) }">
+          <li v-for="row in rows" :key="row.bib" :class="{ aside: form.finalsExcluded.includes(row.bib) }">
             <span class="seed">{{ row.seed ?? '–' }}</span>
             <span v-if="event !== null" class="portrait" :class="{ busy: portraitBusy === row.bib }">
               <label class="photo" :title="$t(portraits.has(row.bib) ? 'finals.settings.changePortrait' : 'finals.settings.addPortrait')" data-testid="portrait">
@@ -302,7 +276,7 @@ async function restart(): Promise<void> {
               <span v-if="activeRankedFilter && !isRanked(row.bib)" class="unranked" data-testid="unranked">{{ $t('finals.unranked') }}</span>
             </span>
             <label>
-              <input type="checkbox" :checked="excluded.includes(row.bib)" @change="setAside(row.bib, ($event.target as HTMLInputElement).checked)" />
+              <input type="checkbox" :checked="form.finalsExcluded.includes(row.bib)" @change="setAside(row.bib, ($event.target as HTMLInputElement).checked)" />
               {{ $t(started ? 'finals.forfeit' : 'finals.settings.setAside') }}
             </label>
           </li>
@@ -312,7 +286,7 @@ async function restart(): Promise<void> {
     <!-- After the list of the finalists, their places in it -->
     <label class="field">
       {{ $t('finals.settings.bracketSeeds') }}
-      <select v-model="bracketSeeds" data-testid="bracket-seeds">
+      <select v-model="form.bracketSeeds" data-testid="bracket-seeds">
         <option v-for="choice in BRACKET_SEEDS" :key="choice" :value="choice">{{ $t(`finals.settings.bracketSeedsChoices.${choice}`) }}</option>
       </select>
     </label>

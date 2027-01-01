@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
+import { errorText, getJson } from '../api';
 import type { HardwareStatus } from '../types';
 
 // Same rate as the backend device scan
@@ -20,13 +21,11 @@ export function useHardwareStatus(monitor: MaybeRefOrGetter<string[]> = []) {
     try {
       const models = toValue(monitor);
       const query = models.length > 0 ? `?monitor=${encodeURIComponent(models.join(','))}` : '';
-      const response = await fetch(`/api/hardware/status${query}`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      status.value = await response.json();
+      status.value = await getJson(`/api/hardware/status${query}`);
       error.value = null;
       lastUpdate.value = new Date();
     } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e);
+      error.value = errorText(e);
     }
   }
 

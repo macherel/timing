@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { eventPath } from '../../api';
 import type { Backup, EventFile } from '../../types';
 import { showDateTime } from '../../race/dateTime';
 import FileTable from './FileTable.vue';
@@ -18,7 +19,7 @@ const { t } = useI18n();
 const LABELS: Partial<Record<EventFile['kind'], string>> = { results: 'files.resultsLabel', uda: 'files.udaLabel' };
 const label = (file: EventFile) => t(LABELS[file.kind] ?? 'files.backupParticipantsLabel');
 const filePath = (backup: string) => (name: string) =>
-  `/api/competitions/${encodeURIComponent(props.competition)}/${encodeURIComponent(props.event)}/backups/${encodeURIComponent(backup)}/${encodeURIComponent(name)}`;
+  eventPath(props.competition, props.event, 'backups', backup, name);
 </script>
 
 <template>

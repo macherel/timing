@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, eventPath } from '../api';
 import type { EventSettings, Participant, ParticipantsResponse, ResultsResponse, RunResult, ServerMessage, StandingsResponse, UdaColumn } from '../types';
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
@@ -167,7 +168,7 @@ const isBest = (run: (typeof shownRuns.value)[number]) =>
   validRuns.value > 1 &&
   !run.beyond && run.result.status === 'ok' && shown.value?.best !== null && valueOfResult(run.result) === shown.value?.best;
 
-const eventPath = () => `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;
+const pathOf = (...parts: string[]) => eventPath(competitionName.value, event.value, ...parts);
 
 let resultsRequest = 0;
 async function loadResults(): Promise<void> {
@@ -181,9 +182,9 @@ async function loadResults(): Promise<void> {
   }
   try {
     const [resultsBody, participantsBody, standingsBody] = await Promise.all([
-      readPageData<ResultsResponse>(`${eventPath()}/results`).then(({ body }) => body),
-      readPageData<ParticipantsResponse>(`${eventPath()}/participants`).then(({ body }) => body),
-      readPageData<StandingsResponse>(`${eventPath()}/standings`).then(({ body }) => body),
+      readPageData<ResultsResponse>(pathOf('results')).then(({ body }) => body),
+      readPageData<ParticipantsResponse>(pathOf('participants')).then(({ body }) => body),
+      readPageData<StandingsResponse>(pathOf('standings')).then(({ body }) => body),
     ]);
     if (request !== resultsRequest) return;
     standings.value = toStandings(standingsBody);
@@ -198,7 +199,7 @@ async function loadResults(): Promise<void> {
     bracketSeeds.value = participantsBody.settings?.bracketSeeds;
     error.value = null;
   } catch (e) {
-    if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: e instanceof Error ? e.message : String(e) });
+    if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: errorText(e) });
   }
 }
 

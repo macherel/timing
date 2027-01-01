@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
+import { errorText } from '../../api';
 import { usePopover } from '../../composables/usePopover';
 import { adminLocked, lockAdmin, lockProtected, unlockAdmin } from '../../adminLock';
 
@@ -42,7 +43,7 @@ async function submit(): Promise<void> {
       close();
     }
   } catch (e) {
-    failed.value = e instanceof Error ? e.message : String(e);
+    failed.value = errorText(e);
   } finally {
     checking.value = false;
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { errorText, putFile, remove } from '../../api';
 import { useRaceSocket } from '../../composables/useRaceSocket';
 import { eventRulesUrl, typeRulesUrl, useRules, useRulesAt } from '../../composables/useRules';
 import RulesView from '../race/RulesView.vue';
@@ -42,21 +43,17 @@ watch(
   { immediate: true },
 );
 
-async function send(init: RequestInit, path = ''): Promise<boolean> {
+async function send(change: () => Promise<unknown>): Promise<boolean> {
   busy.value = true;
   error.value = null;
   status.value = null;
   try {
-    const response = await fetch(`${base.value}${path}`, init);
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
-    }
+    await change();
     // No message says that those of a type changed
     if (!onRulesMessage) await loadRules();
     return true;
   } catch (e) {
-    error.value = t('rules.error', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('rules.error', { error: errorText(e) });
     return false;
   } finally {
     busy.value = false;
@@ -64,7 +61,7 @@ async function send(init: RequestInit, path = ''): Promise<boolean> {
 }
 
 async function saveText(): Promise<void> {
-  if (await send({ method: 'PUT', headers: { 'Content-Type': 'text/markdown; charset=utf-8' }, body: text.value }, '/markdown')) {
+  if (await send(() => putFile(`${base.value}/markdown`, text.value, 'text/markdown; charset=utf-8'))) {
     status.value = t(text.value.trim() ? 'rules.saved' : 'rules.removed');
   }
 }
@@ -73,12 +70,12 @@ async function choosePdf(input: HTMLInputElement): Promise<void> {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
-  if (await send({ method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: file }, '/pdf')) status.value = t('rules.saved');
+  if (await send(() => putFile(`${base.value}/pdf`, file, 'application/pdf'))) status.value = t('rules.saved');
 }
 
-async function remove(): Promise<void> {
+async function removeRules(): Promise<void> {
   if (!confirm(t(props.eventType === undefined ? 'rules.removeConfirm' : 'rules.removeConfirmType'))) return;
-  if (await send({ method: 'DELETE' })) {
+  if (await send(() => remove(base.value))) {
     text.value = '';
     status.value = t('rules.removed');
   }
@@ -108,7 +105,7 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
       <div class="actions">
         <button type="button" :disabled="busy || !changed" data-testid="rules-save" @click="saveText">{{ $t('rules.save') }}</button>
         <button type="button" class="secondary" :disabled="busy || !changed" @click="text = saved">{{ $t('common.cancel') }}</button>
-        <button v-if="rules" type="button" class="secondary danger" :disabled="busy" data-testid="rules-remove" @click="remove">{{ $t('rules.remove') }}</button>
+        <button v-if="rules" type="button" class="secondary danger" :disabled="busy" data-testid="rules-remove" @click="removeRules">{{ $t('rules.remove') }}</button>
       </div>
     </template>
 
@@ -121,7 +118,7 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
       <div class="actions">
         <button type="button" :disabled="busy" @click="pdfInput?.click()">{{ $t(rules?.kind === 'pdf' ? 'rules.replacePdf' : 'rules.choosePdf') }}</button>
         <input ref="pdfInput" type="file" accept="application/pdf,.pdf" hidden data-testid="rules-pdf-input" @change="choosePdf($event.target as HTMLInputElement)" />
-        <button v-if="rules" type="button" class="secondary danger" :disabled="busy" data-testid="rules-remove" @click="remove">{{ $t('rules.remove') }}</button>
+        <button v-if="rules" type="button" class="secondary danger" :disabled="busy" data-testid="rules-remove" @click="removeRules">{{ $t('rules.remove') }}</button>
       </div>
       <RulesView v-if="rules?.kind === 'pdf'" :rules="rules" class="pdf-preview" />
     </template>

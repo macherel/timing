@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave } from 'vue-router';
+import { apiPath, errorText, eventPath, getJson, patchJson, postJson, remove } from '../api';
 import { DEFAULT_SETTINGS } from '../types';
 import type {
   DuelSide,
@@ -367,16 +368,7 @@ const previousRun = computed(() => {
   return recentRunsOf(results.value, computer.value, name, 1)[0] ?? null;
 });
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
-  return body;
-}
-
-const eventPath = () => `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}`;
+const pathOf = (...parts: string[]) => eventPath(competitionName.value, event.value, ...parts);
 const runIsHere = () =>
   run.value.status !== 'idle' && run.value.competition === competitionName.value && run.value.event === event.value;
 
@@ -385,7 +377,7 @@ let participantsRequest = 0;
 
 async function loadResults(): Promise<void> {
   try {
-    results.value = (await getJson<ResultsResponse>(`${eventPath()}/results`)).results;
+    results.value = (await getJson<ResultsResponse>(pathOf('results'))).results;
     const last = lastResult.value;
     if (last) lastResult.value = results.value.find((result) => sameRun(result, last)) ?? last;
   } catch (e) {
@@ -492,11 +484,7 @@ async function setStatus(result: RunResult, status: RunStatus): Promise<void> {
   busy.value = true;
   try {
     replaceResult(
-      await getJson<RunResult>(`${eventPath()}/results`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bib: result.bib, start: result.start, status }),
-      }),
+      await patchJson<RunResult>(pathOf('results'), { bib: result.bib, start: result.start, status }),
     );
     loadError.value = null;
   } catch (e) {
@@ -539,11 +527,7 @@ async function postRun(action: 'ready' | 'validate' | 'cancel' | 'invalidate' | 
   const reports = runReports;
   try {
     const body = action === 'ready' ? { competition: competitionName.value, event: event.value, bib: selected.value?.bib, distance, unlock, duel: selectedDuel.value?.side.canRun ? selectedDuel.value.duel.id : undefined, alone: alone.value || undefined } : {};
-    const next = await getJson<RunState>(`/api/lines/${encodeURIComponent(name)}/${action}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const next = await postJson<RunState>(apiPath('lines', name, action), body);
     // The reports come in order, the answer may come after a newer one (in finals, the opponent got ready meanwhile)
     if (runReports === reports) setRun(name, next);
     if (action === 'ready') lastResult.value = null;
@@ -567,11 +551,7 @@ async function disqualifyAbsent(bib?: string, duelId?: string): Promise<void> {
   busy.value = true;
   try {
     const duel = duelId ?? (selectedDuel.value?.side.canRun ? selectedDuel.value.duel.id : undefined);
-    await getJson<RunState>(`/api/lines/${encodeURIComponent(name)}/disqualify-absent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ competition: competitionName.value, event: event.value, bib: participant.bib, duel }),
-    });
+    await postJson<RunState>(apiPath('lines', name, 'disqualify-absent'), { competition: competitionName.value, event: event.value, bib: participant.bib, duel });
     if (selected.value?.bib === participant.bib) selected.value = null;
     loadError.value = null;
   } catch (e) {
@@ -593,8 +573,8 @@ async function qualify(bib?: string, duelId?: string, cancel = false): Promise<v
   if (!confirm(t(cancel ? 'finals.cancelQualifiedConfirm' : 'run.qualifyConfirm', { bib: participant.bib, name: participant.name }))) return;
   busy.value = true;
   try {
-    const path = `/api/competitions/${encodeURIComponent(competitionName.value)}/${encodeURIComponent(event.value)}/finals/duels/${encodeURIComponent(duel)}/qualified`;
-    await getJson(path, cancel ? { method: 'DELETE' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bib: participant.bib, line: line.value?.line }) });
+    const path = pathOf('finals', 'duels', duel, 'qualified');
+    await (cancel ? remove(path) : postJson(path, { bib: participant.bib, line: line.value?.line }));
     loadError.value = null;
   } catch (e) {
     loadError.value = t('race.errors.qualify', { error: errorText(e) });
@@ -675,7 +655,7 @@ function onContextMenu(event: MouseEvent): void {
 async function pressKey(name: string): Promise<void> {
   try {
     // The run is updated by the RUN_UPDATE message, in the order of the presses (two answers may come in any order)
-    await getJson<RunState>(`/api/lines/${encodeURIComponent(name)}/key`, { method: 'POST' });
+    await postJson<RunState>(apiPath('lines', name, 'key'));
     loadError.value = null;
   } catch (e) {
     loadError.value = t('race.errors.key', { error: errorText(e) });
@@ -706,7 +686,7 @@ async function loadParticipants(): Promise<void> {
 
   loadingParticipants.value = true;
   try {
-    const [list] = await Promise.all([getJson<ParticipantsResponse>(`${eventPath()}/participants`), loadResults()]);
+    const [list] = await Promise.all([getJson<ParticipantsResponse>(pathOf('participants')), loadResults()]);
     if (request !== participantsRequest) return;
     participants.value = list.participants;
     problems.value = list.problems;

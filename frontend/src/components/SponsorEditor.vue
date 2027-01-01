@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { apiPath, errorText, getJson, patchJson, putFile, remove } from '../api';
 import { PLACEMENTS, SCROLL_DIRECTIONS, SPONSOR_SIZE_LIMITS, SPONSOR_SPEED_LIMITS, type Placement, type ScrollDirection, type SponsorFolderContent, type SponsorImage } from '../types';
 import { useRaceSocket } from '../composables/useRaceSocket';
 
@@ -56,9 +57,7 @@ const isRow = computed(() => ROWS.includes(zone.value));
 const directionLabel = (direction: ScrollDirection) => t(`sponsors.directions.${isRow.value ? 'row' : 'column'}.${direction}`);
 
 const folderPath = computed(() =>
-  ['/api/sponsors', props.scope, ...(props.scope === 'all' ? [] : [props.competition ?? '']), ...(props.scope === 'event' ? [props.event ?? ''] : [])]
-    .map((part, index) => (index === 0 ? part : encodeURIComponent(part)))
-    .join('/'),
+  apiPath('sponsors', props.scope, ...(props.scope === 'all' ? [] : [props.competition ?? '']), ...(props.scope === 'event' ? [props.event ?? ''] : [])),
 );
 const imagePath = (file: string) => `${folderPath.value}/${encodeURIComponent(file)}`;
 const baseName = (file: string) => file.replace(/\.[^.]+$/, '');
@@ -67,12 +66,9 @@ const zoneLabel = (placement: Placement) => t(`sponsors.placements.${placement}`
 
 async function load(): Promise<void> {
   try {
-    const response = await fetch(folderPath.value);
-    const body = await response.json();
-    if (!response.ok) throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
-    content.value = body;
+    content.value = await getJson(folderPath.value);
   } catch (e) {
-    error.value = t('sponsors.loadError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('sponsors.loadError', { error: errorText(e) });
   }
 }
 watch(
@@ -89,21 +85,20 @@ useRaceSocket({
   },
 });
 
-/** Runs a change: the message says what was done, or the error why not; the folder is read again. */
-async function change(action: () => Promise<Response>, done: string): Promise<Response | null> {
+/**
+ * Runs a change: the message says what was done, or the error why not; the folder is read again. Returns its answer, null
+ * when it was refused.
+ */
+async function change<T>(action: () => Promise<T>, done: string): Promise<{ answer: T } | null> {
   message.value = null;
   error.value = null;
   busy.value = true;
   try {
-    const response = await action();
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw new Error(body?.problems?.join(' ') ?? `HTTP ${response.status}`);
-    }
+    const answer = await action();
     message.value = done;
-    return response;
+    return { answer };
   } catch (e) {
-    error.value = t('sponsors.changeError', { error: e instanceof Error ? e.message : String(e) });
+    error.value = t('sponsors.changeError', { error: errorText(e) });
     return null;
   } finally {
     busy.value = false;
@@ -129,12 +124,7 @@ async function upload(files: File[], placement: Placement): Promise<void> {
       continue;
     }
     const done = await change(
-      () =>
-        fetch(`${imagePath(file.name)}?placement=${placement}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-          body: file,
-        }),
+      () => putFile(`${imagePath(file.name)}?placement=${placement}`, file, file.type || 'application/octet-stream'),
       t('sponsors.added', { name: file.name, zone: zoneLabel(placement) }),
     );
     if (!done) break;
@@ -150,8 +140,7 @@ function onAdd(event: Event): void {
   upload(files, zone.value);
 }
 
-const patch = (file: string, body: { name?: string; placement?: Placement }) =>
-  fetch(imagePath(file), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const patch = (file: string, body: { name?: string; placement?: Placement }) => patchJson<{ file: string }>(imagePath(file), body);
 
 function move(file: string, placement: Placement): void {
   const image = images.value.find((candidate) => candidate.file === file);
@@ -215,15 +204,14 @@ async function onRename(event: Event): Promise<void> {
     input.value = baseName(image.file);
     return;
   }
-  const response = await change(() => patch(image.file, { name }), t('sponsors.renamed', { name: image.file, to: `${name}${extension(image.file)}` }));
-  const body = response ? await response.json().catch(() => null) : null;
-  if (typeof body?.file === 'string') selectedFile.value = body.file;
+  const renamed = await change(() => patch(image.file, { name }), t('sponsors.renamed', { name: image.file, to: `${name}${extension(image.file)}` }));
+  if (renamed) selectedFile.value = renamed.answer.file;
   else input.value = baseName(image.file);
 }
 
 async function onDelete(image: SponsorImage): Promise<void> {
   if (!confirm(t('sponsors.confirmDelete', { name: image.file }))) return;
-  if (await change(() => fetch(imagePath(image.file), { method: 'DELETE' }), t('sponsors.deleted', { name: image.file }))) {
+  if (await change(() => remove(imagePath(image.file)), t('sponsors.deleted', { name: image.file }))) {
     if (selectedFile.value === image.file) selectedFile.value = null;
     selectedZone.value = image.placement;
   }
@@ -233,7 +221,7 @@ async function onDelete(image: SponsorImage): Promise<void> {
 function saveZone(changes: { size?: number | null; speed?: number | null; direction?: ScrollDirection | null }): void {
   const placement = zone.value;
   change(
-    () => fetch(folderPath.value, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zones: { [placement]: changes } }) }),
+    () => patchJson(folderPath.value, { zones: { [placement]: changes } }),
     t('sponsors.zoneSaved', { zone: zoneLabel(placement) }),
   );
 }
