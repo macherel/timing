@@ -14,6 +14,7 @@ import { buildBracket } from './finalsBracket.js';
 import { resultsResetAt } from './results/resultsReset.js';
 import { isQualification, readRows, type ResultRow, toResult } from './results/rows.js';
 import { participantLines } from './results/standings.js';
+import { errorCode } from '../utils/unknown.js';
 
 /**
  * Finals: an event (format: finals) whose participants are the first ones of the ranking of another event of its
@@ -36,15 +37,15 @@ async function readFinalists(dir: string): Promise<Omit<Finalist, 'forfeit'>[] |
         const at = Temporal.Instant.from(String(parsed?.at));
         const reset = await resultsResetAt(dir);
         if (reset && Temporal.Instant.compare(at, reset) < 0) return null;
-        const finalists = (parsed.finalists as any[]).map((entry, index) => ({
+        const finalists = (parsed.finalists as Record<string, unknown>[]).map((entry, index) => ({
             seed: index + 1,
             bib: String(entry.bib),
             name: String(entry.name ?? ''),
             category: String(entry.category ?? ''),
         }));
         return finalists.length >= 2 ? finalists : null;
-    } catch (error: any) {
-        if (error.code !== 'ENOENT') log.error(`${file} cannot be read: ${errorMessage(error)}`);
+    } catch (error) {
+        if (errorCode(error) !== 'ENOENT') log.error(`${file} cannot be read: ${errorMessage(error)}`);
         return null;
     }
 }

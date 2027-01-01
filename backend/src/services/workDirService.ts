@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { HttpError } from '../utils/httpError.js';
-import { createLogger } from '../utils/logger.js';
+import { createLogger, errorMessage } from '../utils/logger.js';
 import { getWorkDir, setWorkDir, workDirInfo } from '../utils/workDir.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
 import { useWorkDirConfig } from './hardwareService.js';
 import { writesDone } from './results/eventResults.js';
 import { forgetLines, isAnyRunActive } from './runs/lineRuns.js';
+import { errorCode } from '../utils/unknown.js';
 
 const log = createLogger('WorkDir');
 
@@ -33,8 +34,8 @@ export async function changeWorkDir(requested: unknown, create: unknown): Promis
         if (create !== true) throw new HttpError(404, `${target} does not exist.`, 'notFound');
         try {
             await fs.promises.mkdir(target, { recursive: true });
-        } catch (error: any) {
-            throw new HttpError(400, `${target} cannot be created: ${error.message}`);
+        } catch (error) {
+            throw new HttpError(400, `${target} cannot be created: ${errorMessage(error)}`);
         }
     }
     if (!fs.statSync(target).isDirectory()) throw new HttpError(400, `${target} is not a directory.`);
@@ -49,8 +50,8 @@ export async function changeWorkDir(requested: unknown, create: unknown): Promis
     const previous = getWorkDir();
     try {
         setWorkDir(target);
-    } catch (error: any) {
-        throw new HttpError(500, `The directory cannot be saved: ${error.message}`);
+    } catch (error) {
+        throw new HttpError(500, `The directory cannot be saved: ${errorMessage(error)}`);
     }
     if (target !== previous) {
         log.info(`Working directory changed from ${previous} to ${target}.`);
@@ -71,8 +72,8 @@ export async function browseDirectory(requested: unknown) {
     let entries: fs.Dirent[];
     try {
         entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    } catch (error: any) {
-        throw new HttpError(error.code === 'ENOENT' ? 404 : 400, `${dir} cannot be read: ${error.message}`, error.code === 'ENOENT' ? 'notFound' : undefined);
+    } catch (error) {
+        throw new HttpError(errorCode(error) === 'ENOENT' ? 404 : 400, `${dir} cannot be read: ${errorMessage(error)}`, errorCode(error) === 'ENOENT' ? 'notFound' : undefined);
     }
     const parent = path.dirname(dir);
     return {
@@ -100,9 +101,9 @@ export async function createDirectory(parent: unknown, name: unknown): Promise<s
     const dir = path.join(path.resolve(parent.trim()), folder);
     try {
         await fs.promises.mkdir(dir);
-    } catch (error: any) {
-        if (error.code === 'EEXIST') throw new HttpError(409, `${dir} already exists.`);
-        throw new HttpError(error.code === 'ENOENT' ? 404 : 400, `${dir} cannot be created: ${error.message}`, error.code === 'ENOENT' ? 'notFound' : undefined);
+    } catch (error) {
+        if (errorCode(error) === 'EEXIST') throw new HttpError(409, `${dir} already exists.`);
+        throw new HttpError(errorCode(error) === 'ENOENT' ? 404 : 400, `${dir} cannot be created: ${errorMessage(error)}`, errorCode(error) === 'ENOENT' ? 'notFound' : undefined);
     }
     log.info(`${dir} created.`);
     return dir;

@@ -16,6 +16,7 @@ import { HttpError } from '../utils/httpError.js';
 import { createLogger } from '../utils/logger.js';
 import { isLocalRequest } from '../utils/networkAccess.js';
 import { createRouter } from './http.js';
+import { objectOf } from '../utils/unknown.js';
 
 /** The timing lines of this computer and their runs, and what every computer is doing. */
 const router = createRouter();
@@ -37,11 +38,12 @@ function requestedLine(req: Request): string {
  * The participant a request names (`bib`, in `competition` and `event`), or a 404; a 409 when they are ready or running on
  * a synced computer.
  */
-async function requestedParticipant(body: any): Promise<{ competition: string; event: string; participant: Participant }> {
-    const { competition, event, bib } = body ?? {};
-    const list = typeof competition === 'string' && typeof event === 'string' ? await loadEventParticipants(competition, event) : null;
-    const participant = list?.participants.find((p) => p.bib === String(bib));
-    if (!participant) throw new HttpError(404, 'Unknown competition, event or participant.');
+async function requestedParticipant(body: unknown): Promise<{ competition: string; event: string; participant: Participant }> {
+    const { competition, event, bib } = objectOf(body);
+    const unknown = new HttpError(404, 'Unknown competition, event or participant.');
+    if (typeof competition !== 'string' || typeof event !== 'string') throw unknown;
+    const participant = (await loadEventParticipants(competition, event))?.participants.find((p) => p.bib === String(bib));
+    if (!participant) throw unknown;
     const elsewhere = peerRunOf(competition, event, participant.bib);
     if (elsewhere) {
         throw new HttpError(409, `${participant.bib} ${participant.name} is already ${elsewhere.status} on ${elsewhere.line} of ${elsewhere.computer}.`);

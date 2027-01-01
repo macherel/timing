@@ -5,6 +5,7 @@ import path from 'path';
 import forge from 'node-forge';
 import { createLogger, errorMessage } from './logger.js';
 import { userSettingsDir } from './workDir.js';
+import { errorCode } from './unknown.js';
 
 const log = createLogger('HTTPS');
 
@@ -93,7 +94,7 @@ function readPair(certFile: string, keyFile: string): Pair | null {
             key: forge.pki.privateKeyFromPem(fs.readFileSync(keyFile, 'utf8')) as forge.pki.rsa.PrivateKey,
         };
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log.warn(`${certFile} cannot be read, made again: ${errorMessage(error)}`);
+        if (errorCode(error) !== 'ENOENT') log.warn(`${certFile} cannot be read, made again: ${errorMessage(error)}`);
         return null;
     }
 }
@@ -165,7 +166,7 @@ function serverStillGood(cert: forge.pki.Certificate, ca: forge.pki.Certificate,
         return false;
     }
     if (cert.validity.notAfter.getTime() - Date.now() < RENEW_BEFORE_DAYS * DAY_MS) return false;
-    const altNames: { type: number; value?: string; ip?: string }[] = (cert.getExtension('subjectAltName') as any)?.altNames ?? [];
+    const { altNames = [] } = (cert.getExtension('subjectAltName') ?? {}) as { altNames?: { type: number; value?: string; ip?: string }[] };
     const dns = new Set(altNames.filter((name) => name.type === 2).map((name) => name.value));
     const ips = new Set(altNames.filter((name) => name.type === 7).map((name) => name.ip));
     return names.dns.every((name) => dns.has(name)) && names.ips.every((ip) => ips.has(ip));

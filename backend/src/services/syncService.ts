@@ -33,6 +33,7 @@ import {
     TIME_HEADER,
 } from './syncAuth.js';
 import { THEME_FILE } from './theme.js';
+import { errorCode, objectOf } from '../utils/unknown.js';
 
 const log = createLogger('Sync');
 
@@ -127,24 +128,24 @@ const sha256 = (data: Buffer | string) => crypto.createHash('sha256').update(dat
 
 /** The sync section of config.yaml, or null when there is no key (sync disabled). */
 async function readSyncConfig(): Promise<SyncConfig | null> {
-    let parsed: any;
+    let parsed: unknown;
     try {
         parsed = yaml.parse(await fs.promises.readFile(configPath(), 'utf8'));
-    } catch (error: any) {
-        if (error.code === 'ENOENT') return null;
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') return null;
         const message = `config.yaml cannot be read, sync is off: ${errorMessage(error)}`;
         if (message !== lastReadError) log.error(message);
         lastReadError = message;
         return null;
     }
     lastReadError = null;
-    return toSyncConfig(parsed?.sync);
+    return toSyncConfig(objectOf(parsed).sync);
 }
 
-function toSyncConfig(section: any): SyncConfig | null {
-    const key = section?.key;
+function toSyncConfig(section: unknown): SyncConfig | null {
+    const { key, name: given } = objectOf(section);
     if ((typeof key !== 'string' && typeof key !== 'number') || String(key).trim() === '') return null;
-    const name = typeof section?.name === 'string' && section.name.trim() ? section.name.trim() : os.hostname();
+    const name = typeof given === 'string' && given.trim() ? given.trim() : os.hostname();
     return { secret: secretOf(String(key).trim()), name };
 }
 
@@ -279,36 +280,38 @@ function announce(): void {
 
 function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
     if (!config) return;
-    let message: any;
+    let message: Partial<Record<'id' | 'name' | 'port' | 'time' | 'activity', unknown>>;
     try {
         const { protocol, payload, signature } = JSON.parse(data.toString('utf8'));
         if (protocol !== PROTOCOL || typeof payload !== 'string') return;
         if (!sameSignature(signature, signAnnouncement(config.secret, payload))) return;
-        message = JSON.parse(payload);
+        message = objectOf(JSON.parse(payload));
     } catch {
         return;
     }
-    if (typeof message?.id !== 'string' || message.id === INSTANCE_ID) return;
-    if (!Number.isInteger(message.port) || !Number.isFinite(message.time)) return;
-    const announced = { announcedAt: message.time, announcedOffsetMs: message.time - Date.now() };
+    const { id, port, time, activity } = message;
+    if (typeof id !== 'string' || id === INSTANCE_ID) return;
+    if (typeof port !== 'number' || !Number.isInteger(port) || typeof time !== 'number' || !Number.isFinite(time)) return;
+    const name = String(message.name ?? sender.address);
+    const announced = { announcedAt: time, announcedOffsetMs: time - Date.now() };
 
-    const known = peers.get(message.id);
+    const known = peers.get(id);
     if (known) {
         // Received already on another network, or an old one sent again by someone else
-        if (message.time <= known.announcedAt) return;
+        if (time <= known.announcedAt) return;
         Object.assign(known, announced);
         known.lastSeen = Date.now();
         known.address = sender.address;
-        known.port = message.port;
-        known.name = String(message.name ?? sender.address);
-        setPeerActivity(known, message.activity);
+        known.port = port;
+        known.name = name;
+        setPeerActivity(known, activity);
         return;
     }
     const peer: Peer = {
-        id: message.id,
-        name: String(message.name ?? sender.address),
+        id,
+        name,
         address: sender.address,
-        port: message.port,
+        port,
         lastSeen: Date.now(),
         lastSyncAt: null,
         error: null,
@@ -316,7 +319,7 @@ function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
         ...announced,
         pulling: false,
         pullAgain: false,
-        activity: isActivity(message.activity) ? message.activity : null,
+        activity: isActivity(activity) ? activity : null,
     };
     peers.set(peer.id, peer);
     broadcastLive();
@@ -643,20 +646,17 @@ export function onPeerNotification(id: unknown): void {
 // ---------------------------------------------------------------------------
 
 /** A light check of an activity received from a peer (the page shows it as text only). */
-function isActivity(value: any): value is Activity {
+function isActivity(value: unknown): value is Activity {
+    const { viewing, lines } = objectOf(value);
+    const isText = (text: unknown) => typeof text === 'string';
     return (
-        value !== null &&
-        typeof value === 'object' &&
-        Array.isArray(value.viewing) &&
-        value.viewing.every(
-            (v: any) =>
-                typeof v?.competition === 'string' &&
-                typeof v?.event === 'string' &&
-                (v.line === null || typeof v.line === 'string') &&
-                (v.participant === null || (typeof v.participant?.bib === 'string' && typeof v.participant.name === 'string')),
-        ) &&
-        Array.isArray(value.lines) &&
-        value.lines.every((l: any) => typeof l?.line === 'string' && typeof l.run?.status === 'string')
+        Array.isArray(viewing) &&
+        viewing.map(objectOf).every(({ competition, event, line, participant }) => {
+            const { bib, name } = objectOf(participant);
+            return isText(competition) && isText(event) && (line === null || isText(line)) && (participant === null || (isText(bib) && isText(name)));
+        }) &&
+        Array.isArray(lines) &&
+        lines.map(objectOf).every(({ line, run }) => isText(line) && isText(objectOf(run).status))
     );
 }
 

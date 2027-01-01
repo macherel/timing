@@ -33,6 +33,7 @@ import {
     udaColumnsProblems,
 } from '../../shared/udaTemplate.js';
 import { errorMessage } from '../../utils/logger.js';
+import { errorCode } from '../../utils/unknown.js';
 
 /**
  * The settings of an event, in the config.yaml of its folder. Each one is described once, in SETTINGS: what it must be,
@@ -438,7 +439,7 @@ async function readSettingsFile(dir: string): Promise<unknown> {
     try {
         return yaml.parse(await fs.promises.readFile(path.join(dir, SETTINGS_FILE), 'utf8')) ?? null;
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        if (errorCode(error) === 'ENOENT') return null;
         throw error;
     }
 }

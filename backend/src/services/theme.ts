@@ -13,6 +13,7 @@ import {
 } from '../shared/theme.js';
 import { writeAtomically } from '../utils/files.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
+import { errorCode } from '../utils/unknown.js';
 
 /**
  * The themes: the colours and the mode of the pages. The general theme, in the theme.yaml of the working directory, is
@@ -111,7 +112,7 @@ export async function readThemeFile(dir: string): Promise<{ settings: ThemeSetti
     try {
         parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { settings: {}, problems: [] };
+        if (errorCode(error) === 'ENOENT') return { settings: {}, problems: [] };
         log.warn(`${file} cannot be read: ${errorMessage(error)}`);
         return { settings: {}, problems: [`${THEME_FILE} cannot be read: ${errorMessage(error)}`] };
     }

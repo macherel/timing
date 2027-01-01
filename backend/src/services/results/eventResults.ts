@@ -32,6 +32,7 @@ import {
 } from './rows.js';
 import { participantLines } from './standings.js';
 import { udaResults } from './udaExport.js';
+import { errorCode } from '../../utils/unknown.js';
 
 /**
  * The results of the events: every read and change of their results file. Each write also rewrites
@@ -192,8 +193,8 @@ async function backupResults(file: string, rows: ResultRow[], reset: Temporal.In
         try {
             await fs.promises.mkdir(candidate);
             backup = candidate;
-        } catch (error: any) {
-            if (error.code !== 'EEXIST') throw error;
+        } catch (error) {
+            if (errorCode(error) !== 'EEXIST') throw error;
         }
     }
     // Each file is suffixed by the name of the backup, its date

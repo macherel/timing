@@ -1,7 +1,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createLogger } from './logger.js';
+import { createLogger, errorMessage } from './logger.js';
+import { errorCode } from './unknown.js';
 
 const log = createLogger('WorkDir');
 
@@ -41,8 +42,8 @@ function readSettings(): Settings {
     try {
         const parsed = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
         return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (error: any) {
-        if (error.code !== 'ENOENT') log.error(`${SETTINGS_PATH} cannot be read, ignored: ${error.message}`);
+    } catch (error) {
+        if (errorCode(error) !== 'ENOENT') log.error(`${SETTINGS_PATH} cannot be read, ignored: ${errorMessage(error)}`);
         return {};
     }
 }

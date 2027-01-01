@@ -33,6 +33,7 @@ src/
 ├── shared/                      # Shared with the frontend (@shared): messages, API answers, settings, rules of the results
 ├── utils/httpError.ts           # Why a request is refused, thrown by the services and the routes
 ├── utils/files.ts               # Writes a file whole or not at all, makes changes one after the other
+├── utils/unknown.ts             # Reads values whose shape is not known (files, requests, other computers)
 ├── utils/logger.ts              # Scoped console logger
 ├── utils/networkAccess.ts       # What the other computers of the network may use of the API
 ├── utils/publicReads.ts         # The data of the live and results pages, for them and for the mirror

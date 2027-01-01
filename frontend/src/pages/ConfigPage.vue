@@ -561,7 +561,7 @@ onUnmounted(() => {
               <span class="muted small">{{ $t('config.sync.hint') }}</span>
             </div>
           </section>
-          <MirrorPanel v-model:use-mirror="form.useMirror" v-model:url="form.mirrorUrl" v-model:secret="form.mirrorKey" :active="tab === 'network'" />
+          <MirrorPanel v-model:enabled="form.useMirror" v-model:url="form.mirrorUrl" v-model:secret="form.mirrorKey" :active="tab === 'network'" />
         </section>
         <section v-show="tab === 'access'" id="panel-access" role="tabpanel" aria-labelledby="tab-access" class="card panel">
           <section>

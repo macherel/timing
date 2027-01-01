@@ -241,7 +241,7 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
                 <template v-for="state in [cardState(lane)]" :key="state.kind">
                   <template v-if="state.kind === 'running'">
                     <div class="who"><span class="bib">{{ state.bib }}</span> {{ state.name }} <UnrankedMark v-if="unranked.has(state.bib)" /></div>
-                    <template v-for="ms in [elapsed(lane.instance, state.startedAt)]" :key="state.startedAt">
+                    <template v-for="(ms, only) in [elapsed(lane.instance, state.startedAt)]" :key="only">
                       <div class="clock mono" :class="finals ? duelTrend(state.bib, state.duel, ms) : virtualRun(state.bib, ms).trend" role="timer">{{ formatDuration(ms, 1) }}</div>
                       <div v-if="!finals" class="virtual-rank" data-testid="virtual-rank">{{ $t('live.virtualRank', { rank: virtualRun(state.bib, ms).rank }) }}</div>
                     </template>

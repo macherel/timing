@@ -8,7 +8,7 @@ import { competitions, competitionsLoaded, loadCompetitions } from '../../select
  * The public mirror this computer publishes on (see publishService.ts in the backend): its settings, kept in config.yaml
  * with the others of the page, then the state of the connection and the competitions published.
  */
-const useMirrorSetting = defineModel<boolean>('useMirror', { required: true });
+const enabled = defineModel<boolean>('enabled', { required: true });
 const url = defineModel<string>('url', { required: true });
 const secret = defineModel<string>('secret', { required: true });
 // active: whether the tab is shown
@@ -38,10 +38,10 @@ const publishedAt = computed(() =>
     <h2>{{ $t('mirror.title') }}</h2>
     <p class="muted small">{{ $t('mirror.what') }}</p>
     <label class="switch">
-      <input v-model="useMirrorSetting" type="checkbox" data-testid="mirror-enabled" />
+      <input v-model="enabled" type="checkbox" data-testid="mirror-enabled" />
       {{ $t('mirror.enable') }}
     </label>
-    <div v-if="useMirrorSetting" class="row">
+    <div v-if="enabled" class="row">
       <label class="field">
         <span>{{ $t('mirror.url') }}</span>
         <input v-model="url" type="text" inputmode="url" class="url" autocapitalize="off" spellcheck="false" placeholder="https://" data-testid="mirror-url" />

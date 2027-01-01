@@ -4,6 +4,7 @@ import yaml from 'yaml';
 import { HttpError } from '../utils/httpError.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { folderNameProblem } from './competitions/folders.js';
+import { errorCode } from '../utils/unknown.js';
 
 /**
  * The portraits of the participants of an event (shown by the live page of finals when a duel starts and when it is
@@ -41,7 +42,7 @@ async function readRemoved(dir: string): Promise<Set<string>> {
         const parsed = yaml.parse(await fs.promises.readFile(path.join(dir, PORTRAITS_FILE), 'utf8')) ?? {};
         return new Set((Array.isArray(parsed.removed) ? parsed.removed : []).filter((name: unknown) => typeof name === 'string'));
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log.warn(`${path.join(dir, PORTRAITS_FILE)} cannot be read: ${errorMessage(error)}`);
+        if (errorCode(error) !== 'ENOENT') log.warn(`${path.join(dir, PORTRAITS_FILE)} cannot be read: ${errorMessage(error)}`);
         return new Set();
     }
 }

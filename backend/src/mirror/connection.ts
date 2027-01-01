@@ -10,6 +10,8 @@ import {
     type PublisherMessage,
     publishUrl,
 } from './protocol.js';
+import { objectOf } from '../utils/unknown.js';
+import { errorMessage } from '../utils/logger.js';
 
 /**
  * The connection of the publisher to the public mirror (see protocol.ts).
@@ -62,20 +64,19 @@ const PROBLEMS: Record<number, ConnectProblem> = { 401: 'key', 409: 'busy', 426:
 export async function connectMirror(address: string, secret: Buffer, publisher: { id: string; name: string }): Promise<MirrorConnection> {
     // Its clock, which dates the request; and where it really is, when it leads elsewhere (http to https)
     let origin: URL;
-    let clockOffsetMs: number;
     const sentAt = Date.now();
-    let status: any;
+    let status: Record<string, unknown>;
     try {
         const response = await fetch(new URL('/api/status', address), { signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS), cache: 'no-store' });
         origin = new URL(response.url);
         if (response.status >= 500) throw new ConnectError('unreachable', `HTTP ${response.status}`);
-        status = await response.json().catch(() => null);
-    } catch (error: any) {
+        status = objectOf(await response.json().catch(() => null));
+    } catch (error) {
         if (error instanceof ConnectError) throw error;
-        throw new ConnectError('unreachable', error.cause?.message ?? error.message);
+        throw new ConnectError('unreachable', errorMessage(error instanceof Error && error.cause ? error.cause : error));
     }
-    if (typeof status?.timestamp !== 'number' || !status.mirror) throw new ConnectError('notMirror');
-    clockOffsetMs = status.timestamp - (sentAt + Date.now()) / 2;
+    if (typeof status.timestamp !== 'number' || !status.mirror) throw new ConnectError('notMirror');
+    const clockOffsetMs = status.timestamp - (sentAt + Date.now()) / 2;
 
     const url = publishUrl(publisher);
     const headers = requestHeaders(secret, { method: 'GET', url, to: MIRROR_ID, time: Math.round(Date.now() + clockOffsetMs), body: '' });

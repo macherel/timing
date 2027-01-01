@@ -5,6 +5,7 @@ import type { EventSettings } from '../../shared/eventSettings.js';
 import { writeAtomically } from '../../utils/files.js';
 import { createLogger, errorMessage } from '../../utils/logger.js';
 import { closedReason } from './eventSettings.js';
+import { errorCode } from '../../utils/unknown.js';
 
 /** What is decided for a whole competition, in the competition.yaml of its folder: whether it is locked, or published. */
 
@@ -23,8 +24,8 @@ async function readCompetitionState(dir: string): Promise<CompetitionState> {
     try {
         const parsed = yaml.parse(await fs.promises.readFile(path.join(dir, COMPETITION_FILE), 'utf8'));
         return { locked: parsed?.locked === true, published: parsed?.published === true };
-    } catch (error: any) {
-        if (error.code === 'ENOENT') return { locked: false, published: false };
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') return { locked: false, published: false };
         throw error;
     }
 }

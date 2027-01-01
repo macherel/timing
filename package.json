@@ -8,14 +8,22 @@
     "build": "npm run build --prefix frontend && npm run build --prefix backend",
     "start": "node backend/dist/server.js",
     "package": "node scripts/package.mjs",
-    "test": "npm test --prefix backend && npm test --prefix frontend",
+    "lint": "eslint backend frontend e2e scripts",
+    "test": "npm run lint && npm test --prefix backend && npm test --prefix frontend",
     "test:e2e": "npm run build && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@resvg/resvg-js": "^2.6.2",
     "concurrently": "^9.0.0",
-    "resedit": "^3.1.1"
+    "eslint": "^10.17.0",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-import-x": "^4.20.5",
+    "eslint-plugin-vue": "^10.14.0",
+    "resedit": "^3.1.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vue-eslint-parser": "^10.5.1"
   },
   "engines": {
     "node": "26"

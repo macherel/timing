@@ -5,6 +5,7 @@ import type { ClientMessage, ServerMessage, Viewing } from '../shared/messages.j
 import { notifyActivityChange } from '../utils/localChanges.js';
 import { createLogger } from '../utils/logger.js';
 import { isLocalRequest, isSameOrigin } from '../utils/networkAccess.js';
+import { objectOf } from '../utils/unknown.js';
 
 const log = createLogger('WebSocket');
 
@@ -24,8 +25,8 @@ export function getViewing(): Viewing[] {
     return [...unique.values()];
 }
 
-const isParticipant = (value: any): value is { bib: string; name: string } =>
-    typeof value?.bib === 'string' && typeof value?.name === 'string';
+const isParticipant = (value: unknown): value is { bib: string; name: string; alone?: unknown } =>
+    typeof objectOf(value).bib === 'string' && typeof objectOf(value).name === 'string';
 
 function onClientMessage(ws: WebSocket, data: unknown): void {
     let message: ClientMessage;

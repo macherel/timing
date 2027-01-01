@@ -8,6 +8,7 @@ import { writeAtomically } from '../../utils/files.js';
 import { createLogger, errorMessage } from '../../utils/logger.js';
 import { isPort } from '../../utils/port.js';
 import { workDirPath } from '../../utils/workDir.js';
+import { errorCode, objectOf } from '../../utils/unknown.js';
 
 const log = createLogger('Config');
 
@@ -32,8 +33,8 @@ export async function loadDevicesConfig(): Promise<DevicesConfig | null> {
     let fileContent: string;
     try {
         fileContent = await fs.promises.readFile(configPath(), 'utf8');
-    } catch (error: any) {
-        if (error.code === 'ENOENT') {
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') {
             log.info(`${configPath()} not found. No device will be opened until it is created from the config page.`);
         } else {
             log.error(`Failed to read ${configPath()}:`, errorMessage(error));
@@ -73,8 +74,8 @@ export async function readDevicesConfigFile(): Promise<{ content: string | null;
             fs.promises.stat(configPath()),
         ]);
         return { content, modifiedAt: stats.mtimeMs };
-    } catch (error: any) {
-        if (error.code === 'ENOENT') return { content: null, modifiedAt: null };
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') return { content: null, modifiedAt: null };
         throw error;
     }
 }
@@ -262,8 +263,9 @@ function readConfiguredValue(key: string): unknown {
 /**
  * Lists what is wrong with a config object, e.g. one sent by the config page. Empty when it is valid.
  */
-export function validateDevicesConfig(config: any): string[] {
-    if (!config || typeof config !== 'object') return ['file is empty or not a mapping'];
+export function validateDevicesConfig(sent: unknown): string[] {
+    if (!sent || typeof sent !== 'object') return ['file is empty or not a mapping'];
+    const config = objectOf(sent);
 
     const problems: string[] = [];
 
@@ -277,7 +279,7 @@ export function validateDevicesConfig(config: any): string[] {
         problems.push('httpsPort must be another port than that of the app');
     }
     if (config.sync !== undefined) {
-        const { key, name } = config.sync ?? {};
+        const { key, name } = objectOf(config.sync);
         if (!((typeof key === 'string' || typeof key === 'number') && String(key).trim() !== '')) {
             problems.push('sync.key must be a non-empty text');
         }
@@ -287,10 +289,8 @@ export function validateDevicesConfig(config: any): string[] {
     if (config.adminPassword !== undefined && !(typeof config.adminPassword === 'string' && config.adminPassword !== '')) {
         problems.push('adminPassword must be a non-empty text');
     }
-    if (
-        config.discoveryFilter !== undefined &&
-        (!isInteger(config.discoveryFilter?.usagePage) || !isInteger(config.discoveryFilter?.usage))
-    ) {
+    const filter = objectOf(config.discoveryFilter);
+    if (config.discoveryFilter !== undefined && (!isInteger(filter.usagePage) || !isInteger(filter.usage))) {
         problems.push('discoveryFilter.usagePage and discoveryFilter.usage must be integers');
     }
 
@@ -300,13 +300,14 @@ export function validateDevicesConfig(config: any): string[] {
     }
 
     const deviceNames = new Set<string>();
-    config.devices.forEach((rule: any, i: number) => {
+    config.devices.forEach((rule: unknown, i: number) => {
         problems.push(...validateDeviceRule(rule, `devices[${i}]`));
-        if (typeof rule?.name === 'string') {
-            if (deviceNames.has(rule.name)) {
-                problems.push(`devices[${i}].name "${rule.name}" is used twice (the lines refer to devices by name, so it must be unique)`);
+        const { name } = objectOf(rule);
+        if (typeof name === 'string') {
+            if (deviceNames.has(name)) {
+                problems.push(`devices[${i}].name "${name}" is used twice (the lines refer to devices by name, so it must be unique)`);
             }
-            deviceNames.add(rule.name);
+            deviceNames.add(name);
         }
     });
 
@@ -316,22 +317,24 @@ export function validateDevicesConfig(config: any): string[] {
         return problems;
     }
     const lineNames = new Set<string>();
-    config.lines.forEach((line: any, i: number) => {
+    config.lines.forEach((line: unknown, i: number) => {
         problems.push(...validateLine(line, `lines[${i}]`, deviceNames));
-        if (typeof line?.name === 'string') {
-            if (lineNames.has(line.name)) problems.push(`lines[${i}].name "${line.name}" is used twice (it must be unique)`);
-            if (isManualLine(line.name)) problems.push(`lines[${i}].name "${line.name}" is the name of a manual line (the events timed by hand)`);
-            lineNames.add(line.name);
+        const { name } = objectOf(line);
+        if (typeof name === 'string') {
+            if (lineNames.has(name)) problems.push(`lines[${i}].name "${name}" is used twice (it must be unique)`);
+            if (isManualLine(name)) problems.push(`lines[${i}].name "${name}" is the name of a manual line (the events timed by hand)`);
+            lineNames.add(name);
         }
     });
     return problems;
 }
 
-function mirrorProblems(mirror: any): string[] {
+function mirrorProblems(mirror: unknown): string[] {
     const problems: string[] = [];
-    const url = typeof mirror?.url === 'string' ? URL.parse(mirror.url) : null;
+    const { url: address, key } = objectOf(mirror);
+    const url = typeof address === 'string' ? URL.parse(address) : null;
     if (!url || !['http:', 'https:'].includes(url.protocol)) problems.push('mirror.url must be an address that starts with https:// or http://');
-    if (typeof mirror?.key !== 'string' || mirror.key.trim().length < MIN_KEY_LENGTH) {
+    if (typeof key !== 'string' || key.trim().length < MIN_KEY_LENGTH) {
         problems.push(`mirror.key must be the key of the mirror, a text of at least ${MIN_KEY_LENGTH} characters`);
     }
     return problems;
@@ -342,29 +345,32 @@ let lastMirrorProblem = '';
 
 /** The mirror section of config.yaml: null without one, or a wrong one; undefined when the file cannot be read now. */
 export async function readMirrorSettings(): Promise<MirrorSettings | null | undefined> {
-    let mirror: any;
+    let mirror: unknown;
     try {
         mirror = yaml.parse(await fs.promises.readFile(configPath(), 'utf8'))?.mirror;
-    } catch (error: any) {
-        return error.code === 'ENOENT' ? null : undefined;
+    } catch (error) {
+        return errorCode(error) === 'ENOENT' ? null : undefined;
     }
     const problem = mirror === undefined || mirror === null ? '' : mirrorProblems(mirror).join('; ');
     if (problem && problem !== lastMirrorProblem) log.error(`config.yaml: ${problem}. Nothing is published.`);
     lastMirrorProblem = problem;
-    return mirror && !problem ? { url: mirror.url, key: mirror.key.trim() } : null;
+    if (!mirror || problem) return null;
+    const { url, key } = mirror as MirrorSettings;
+    return { url, key: key.trim() };
 }
 
-function validateLine(line: any, where: string, deviceNames: Set<string>): string[] {
+function validateLine(sent: unknown, where: string, deviceNames: Set<string>): string[] {
+    const line = objectOf(sent);
     const problems: string[] = [];
-    if (typeof line?.name !== 'string' || line.name.trim() === '') {
+    if (typeof line.name !== 'string' || line.name.trim() === '') {
         problems.push(`${where}.name must be a non-empty string`);
     }
-    if (typeof line?.enabled !== 'boolean') {
+    if (typeof line.enabled !== 'boolean') {
         problems.push(`${where}.enabled must be true or false`);
     }
     for (const gate of GATES) {
-        const rule = line?.[gate];
-        if (!rule || typeof rule !== 'object') {
+        const rule = objectOf(line[gate]);
+        if (!line[gate] || typeof line[gate] !== 'object') {
             problems.push(`${where}.${gate} must say which device button ${gate === 'start' ? 'starts' : 'finishes'} the line`);
             continue;
         }
@@ -381,41 +387,43 @@ function validateLine(line: any, where: string, deviceNames: Set<string>): strin
     return problems;
 }
 
-function validateDeviceRule(rule: any, where: string): string[] {
+function validateDeviceRule(sent: unknown, where: string): string[] {
+    const rule = objectOf(sent);
     const problems: string[] = [];
 
-    if (typeof rule?.name !== 'string' || rule.name === '') {
+    if (typeof rule.name !== 'string' || rule.name === '') {
         problems.push(`${where}.name must be a non-empty string`);
     }
-    if (!isInteger(rule?.vendorId) || !isInteger(rule?.productId)) {
+    if (!isInteger(rule.vendorId) || !isInteger(rule.productId)) {
         problems.push(`${where}.vendorId and productId must be integers`);
     }
-    if (rule?.serialNumber !== undefined && typeof rule.serialNumber !== 'string') {
+    if (rule.serialNumber !== undefined && typeof rule.serialNumber !== 'string') {
         problems.push(`${where}.serialNumber must be a string`);
     }
-    if (rule?.usbPort !== undefined && typeof rule.usbPort !== 'string') {
+    if (rule.usbPort !== undefined && typeof rule.usbPort !== 'string') {
         problems.push(`${where}.usbPort must be a string`);
     }
-    if ((rule?.usagePage === undefined) !== (rule?.usage === undefined)) {
+    if ((rule.usagePage === undefined) !== (rule.usage === undefined)) {
         problems.push(`${where}.usagePage and usage must be set together`);
-    } else if (rule?.usagePage !== undefined && (!isInteger(rule.usagePage) || !isInteger(rule.usage))) {
+    } else if (rule.usagePage !== undefined && (!isInteger(rule.usagePage) || !isInteger(rule.usage))) {
         problems.push(`${where}.usagePage and usage must be integers`);
     }
-    if (rule?.logReports !== undefined && typeof rule.logReports !== 'boolean') {
+    if (rule.logReports !== undefined && typeof rule.logReports !== 'boolean') {
         problems.push(`${where}.logReports must be true or false`);
     }
     return problems;
 }
 
-function validatePattern(pattern: any, where: string): string[] {
+function validatePattern(pattern: Record<string, unknown>, where: string): string[] {
     const problems: string[] = [];
 
-    if (!isInteger(pattern?.byteIndex) || !isInteger(pattern?.mask) || !isInteger(pattern?.value)) {
+    const { mask, value } = pattern;
+    if (!isInteger(pattern.byteIndex) || !isInteger(mask) || !isInteger(value)) {
         problems.push(`${where}.byteIndex, mask and value must be integers`);
-    } else if ((pattern.value & ~pattern.mask) !== 0) {
+    } else if ((value & ~mask) !== 0) {
         problems.push(`${where}.value has bits outside mask, so it can never match`);
     }
-    if (pattern?.reportId !== undefined && !isInteger(pattern.reportId)) {
+    if (pattern.reportId !== undefined && !isInteger(pattern.reportId)) {
         problems.push(`${where}.reportId must be an integer`);
     }
     return problems;

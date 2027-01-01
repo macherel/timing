@@ -18,6 +18,7 @@ import { loadEventParticipants } from '../services/finals.js';
 import { resetResults, writeUdaResults } from '../services/results/eventResults.js';
 import { HttpError } from '../utils/httpError.js';
 import { bytesBody, bytesOf, createRouter, eventChanged, eventNames, found, requestedEvent } from './http.js';
+import { objectOf } from '../utils/unknown.js';
 
 /** The participants of an event, and its files. */
 const router = createRouter();
@@ -37,13 +38,14 @@ router.get('/competitions/:competition/:event/participants/editable', async (req
 });
 
 /** The participant of a request body, or null when a field is missing or wrong. */
-function participantInput(body: any): ParticipantInput | null {
-    const bib = typeof body?.bib === 'number' ? String(body.bib) : body?.bib;
-    const fields = body?.fields ?? {};
-    const category = body?.category ?? '';
+function participantInput(body: unknown): ParticipantInput | null {
+    const sent = objectOf(body);
+    const bib = typeof sent.bib === 'number' ? String(sent.bib) : sent.bib;
+    const fields = sent.fields ?? {};
+    const category = sent.category ?? '';
     if (typeof bib !== 'string' || typeof category !== 'string' || typeof fields !== 'object' || Array.isArray(fields)) return null;
-    if (!['name', 'firstName', 'lastName'].every((field) => fields[field] === undefined || typeof fields[field] === 'string')) return null;
-    return { bib: bib.trim(), fields, category };
+    if (!['name', 'firstName', 'lastName'].every((field) => ['undefined', 'string'].includes(typeof objectOf(fields)[field]))) return null;
+    return { bib: bib.trim(), fields: fields as ParticipantInput['fields'], category };
 }
 
 /**

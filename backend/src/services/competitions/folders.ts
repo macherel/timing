@@ -8,6 +8,7 @@ import { getWorkDir } from '../../utils/workDir.js';
 import { isCompetitionLocked, isCompetitionPublished } from './competitionState.js';
 import { loadEventSettings, saveEventSettings, SETTINGS_FILE } from './eventSettings.js';
 import { isSponsorsDir } from './files.js';
+import { errorCode } from '../../utils/unknown.js';
 
 /** The folders of the working directory: the competitions, and in each one its events. */
 
@@ -23,8 +24,8 @@ export async function subdirectories(dir: string): Promise<string[]> {
     let entries: fs.Dirent[];
     try {
         entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    } catch (error: any) {
-        if (error.code === 'ENOENT') return [];
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') return [];
         throw error;
     }
     return entries

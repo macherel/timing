@@ -9,6 +9,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { errorMessage } from '../../utils/logger.js';
 import { workDirPath } from '../../utils/workDir.js';
 import { normalizeEventSettings, parseEventSettings, validateEventSettings } from './eventSettings.js';
+import { errorCode, objectOf } from '../../utils/unknown.js';
 
 /**
  * The event types: named settings, ready to give an event (when it is created, or from its settings page,
@@ -46,21 +47,22 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * when the file cannot be read as a list of types: it is then not written over.
  */
 export async function loadEventTypes(): Promise<{ types: EventType[]; problems: string[]; readable: boolean }> {
-    let parsed: any;
+    let parsed: unknown;
     try {
         parsed = yaml.parse(await fs.promises.readFile(workDirPath(TYPES_FILE), 'utf8'));
-    } catch (error: any) {
-        if (error.code === 'ENOENT') return { types: [], problems: [], readable: true };
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') return { types: [], problems: [], readable: true };
         return { types: [], problems: [`${TYPES_FILE}: cannot be read (${errorMessage(error)})`], readable: false };
     }
-    const list = parsed?.types ?? null;
+    const list = objectOf(parsed).types ?? null;
     if (parsed !== null && (typeof parsed !== 'object' || Array.isArray(parsed) || !(list === null || Array.isArray(list)))) {
         return { types: [], problems: [`${TYPES_FILE}: the types must be written as a list under "types:"`], readable: false };
     }
     const types: EventType[] = [];
     const problems: string[] = [];
-    for (const [index, entry] of (list ?? []).entries()) {
-        const name = typeof entry?.name === 'string' ? entry.name.trim() : typeof entry?.name === 'number' ? String(entry.name) : '';
+    for (const [index, entry] of ((list ?? []) as unknown[]).entries()) {
+        const { name: given, ...written } = objectOf(entry);
+        const name = typeof given === 'string' ? given.trim() : typeof given === 'number' ? String(given) : '';
         if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !name) {
             problems.push(`${TYPES_FILE}: type ${index + 1} has no name and is ignored`);
             continue;
@@ -69,7 +71,6 @@ export async function loadEventTypes(): Promise<{ types: EventType[]; problems: 
             problems.push(`${TYPES_FILE}: type "${name}" is written twice, the second one is ignored`);
             continue;
         }
-        const { name: _name, ...written } = entry;
         const { settings, problems: settingProblems } = parseEventSettings(withoutEventOnly(written), `${TYPES_FILE}, ${name}`);
         types.push({ name, settings: typeSettings(settings) });
         problems.push(...settingProblems);

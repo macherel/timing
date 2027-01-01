@@ -8,6 +8,7 @@ import { writeAtomically } from '../utils/files.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { isPublicImage, isPublicRead } from '../utils/publicReads.js';
 import type { PublishedResource } from './protocol.js';
+import { errorCode } from '../utils/unknown.js';
 
 const log = createLogger('Mirror');
 const compress = promisify(gzip);
@@ -93,8 +94,8 @@ export class MirrorStore {
         let index: Index;
         try {
             index = JSON.parse(await fs.promises.readFile(path.join(this.dir, INDEX_FILE), 'utf8'));
-        } catch (error: any) {
-            if (error.code !== 'ENOENT') log.warn(`${path.join(this.dir, INDEX_FILE)} cannot be read, starting empty: ${errorMessage(error)}`);
+        } catch (error) {
+            if (errorCode(error) !== 'ENOENT') log.warn(`${path.join(this.dir, INDEX_FILE)} cannot be read, starting empty: ${errorMessage(error)}`);
             return;
         }
         for (const [known, { contentType, hash, size }] of Object.entries(index.resources)) {

@@ -34,11 +34,11 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 ├── backend/                  # Node.js + TypeScript backend (see backend/README.md)
 │   ├── src/
 │   │   ├── middlewares/      # Serves the built frontend
-│   │   ├── routes/           # REST API endpoints (status, diagnostics, configuration)
-│   │   ├── services/         # Hardware listener (hardware/: config, device matching, line gates) & race timing per line
+│   │   ├── routes/           # REST API: a router for each domain (competitions, settings, results, lines...)
+│   │   ├── services/         # What the app does: competitions/, results/ and runs/, hardware/ (USB devices), sync, finals...
+│   │   ├── shared/           # Shared with the frontend (@shared): messages, API answers, settings, rules of the results
 │   │   ├── tools/            # diagnose CLI to find devices and button bytes
-│   │   ├── types/            # WebSocket message types
-│   │   ├── utils/            # Logger, working directory, browser opening
+│   │   ├── utils/            # Logger, files, working directory, browser opening
 │   │   ├── websocket/        # Real-time WebSocket broadcasting server
 │   │   ├── mirror/           # Public mirror of the live and results pages (--mirror)
 │   │   └── server.ts         # Entry point: the timing app, or the mirror
@@ -48,9 +48,12 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 ├── frontend/                 # Vue + TypeScript frontend (Vite)
 │   ├── src/
 │   │   ├── components/       # Navigation menu & competition switcher, device cards, race panels, line and device editors...
-│   │   ├── composables/      # Hardware status polling, race WebSocket, dropdowns
+│   │   ├── composables/      # The state of the pages: lines, duels, ranking, announcements, WebSocket, dropdowns...
 │   │   ├── config/           # Configuration form state
+│   │   ├── event/            # Event settings form state
+│   │   ├── race/             # Rules and texts of the race and live pages, without component
 │   │   ├── locales/          # Interface texts: en.ts (the reference), fr.ts and de.ts
+│   │   ├── api.ts            # Calls to the REST API: paths, answers and errors
 │   │   ├── i18n.ts           # Languages, the language choice and its memory
 │   │   ├── selection.ts      # Selected competition & event, shared by the navigation bar and the race pages
 │   │   ├── adminLock.ts      # Administration lock: hides the administration while the password is not typed
@@ -74,9 +77,10 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 │           ├── CFM26-100m-results.csv     # Timed runs, written by the app
 │           └── CFM26-100m-uda-results.csv # Best result of each participant, to import into the UDA
 ├── release/                  # Release packages, not in git
+├── eslint.config.mjs         # Checks of the code beyond the compiler: import cycles, any, unused names
 ├── playwright.config.ts      # End-to-end test settings: server, browser
 ├── redocly.yaml              # Linter settings for backend/openapi.yaml (npx @redocly/cli lint)
-├── package.json              # Root scripts: dev, dev:lan, build, start, package, test, test:e2e
+├── package.json              # Root scripts: dev, dev:lan, build, start, package, lint, test, test:e2e
 └── README.md                 # Root documentation
 ```
 
@@ -140,7 +144,8 @@ The script runs on Linux and Windows, but build the Linux package on Linux: arch
 ## 🧪 Tests
 
 ```bash
-npm test            # Unit tests of the backend and the frontend, then a type check of the tests
+npm test            # Checks the code (ESLint), then the unit tests of the backend and the frontend and the types of the tests
+npm run lint        # Only the check of the code: import cycles, any, unused names
 npm run test:e2e    # Builds the app, then runs the end-to-end tests in Chrome
 ```
 
@@ -172,7 +177,7 @@ The interface texts are in `frontend/src/locales`, with [vue-i18n](https://vue-i
 
 - **Change a text**: edit it in each language file. `{name}` is replaced by a value, `one | many` picks a form by count, and `{ } @ $ |` cannot be used as plain text.
 - **Add a text**: add its key to `en.ts` and to every other language. `npm run build` fails when a key used in the code is missing from `en.ts` (`npm run check:i18n`), or when a language misses a key of `en.ts` (type check).
-- **Add a language**: copy `en.ts` to `<code>.ts` (e.g. `es.ts`), translate it, then add it to `LOCALES` and `messages` in `frontend/src/i18n.ts` (and a plural rule if it differs from English), and its flag to `frontend/src/components/nav/LanguageFlag.vue`. It then appears in the list of the languages of the title bar.
+- **Add a language**: copy `en.ts` to `<code>.ts` (e.g. `es.ts`), translate it, then add it to `LOCALES` and `TEXTS` in `frontend/src/i18n.ts` (and a plural rule if it differs from English), and its flag to `frontend/src/components/nav/LanguageFlag.vue`. It then appears in the list of the languages of the title bar.
 
-Texts sent by the backend (validation problems, device errors and hints) are not translated.
+Only the texts of the language shown are loaded by the browser. Texts sent by the backend (validation problems, device errors and hints) are not translated.
 

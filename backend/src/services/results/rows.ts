@@ -4,6 +4,7 @@ import type { EventSettings, Precision } from '../../shared/eventSettings.js';
 import type { RunResult, RunStatus } from '../../shared/messages.js';
 import { parseCsv } from '../../utils/csv.js';
 import { resultsResetAt } from './resultsReset.js';
+import { errorCode } from '../../utils/unknown.js';
 
 /** The lines of the results file of an event, <competition>-<event>-results.csv, and the results they give. */
 
@@ -156,8 +157,8 @@ export async function readRows(file: string): Promise<ResultRow[]> {
 export async function readAllRows(file: string): Promise<ResultRow[]> {
     try {
         return parseRows(await fs.promises.readFile(file, 'utf8'));
-    } catch (error: any) {
-        if (error.code === 'ENOENT') return [];
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') return [];
         throw error;
     }
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { SAMPLE, chooseLine, participantInput, pickParticipant, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
+import { chooseLine, participantInput, pickParticipant, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
 
 test.beforeEach(async ({ request }) => {
   resetWorkDir();
