@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { readFile, resetServer, resetWorkDir, writeFiles, SAMPLE } from './helpers';
+import { readFile, resetServer, resetWorkDir, writeFiles, SAMPLE, saved } from './helpers';
 
 const RESULTS_HEADER = 'bib;name;start;finish;status;updated';
 
@@ -73,7 +73,7 @@ test('shows the columns of the ranking set in the settings, the details opened f
   await page.getByTestId('results-add-column').click();
   await editor.getByLabel('Results page, column 4: title').fill('Of {count}');
   await editor.getByLabel('Results page, column 4: value').fill('{runs}');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await saved(page);
   await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('resultsColumns:');
 
   await page.goto('/CFM26/100m/results');

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { FinalsFilter } from '../../types';
+import HelpMark from '../HelpMark.vue';
 
 /**
  * A filter of participants (see FinalsFilter): a column, a kind of match and a value. None while its column is empty.
  * The column is written by its title, as the files of the participants are not always there yet, or chosen among
  * `columns`, the known ones (none for a type of event), listed under the fields. The test ids of its fields start with `testId` (e.g. filter-column).
  */
-defineProps<{ legend: string; columns: string[]; disabled?: boolean; testId: string }>();
+defineProps<{ legend: string; help: string; columns: string[]; disabled?: boolean; testId: string }>();
 const filter = defineModel<FinalsFilter>({ required: true });
 
 const FILTER_MATCHES: FinalsFilter['match'][] = ['contains', 'startsWith', 'endsWith', 'equals'];
@@ -15,7 +16,7 @@ const setFilter = (changes: Partial<FinalsFilter>) => (filter.value = { ...filte
 
 <template>
   <fieldset class="filter" :disabled="disabled" :data-testid="`finals-${testId}`">
-    <legend>{{ legend }}</legend>
+    <legend>{{ legend }} <HelpMark :text="help" /></legend>
     <input
       :value="filter.column"
       type="text"

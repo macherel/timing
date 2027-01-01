@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import { expect, test } from '@playwright/test';
-import { chooseLine, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
+import { chooseLine, notSaved, readFile, resetServer, resetWorkDir, saved, writeFiles } from './helpers';
 import { PORT, WORK_DIR } from './env';
 
 test.beforeEach(() => resetWorkDir());
@@ -10,7 +10,7 @@ test.beforeEach(() => resetWorkDir());
 test.describe('configuration page', () => {
   test('creates config.yaml with a line on a device, after the problems are fixed', async ({ page }) => {
     await page.goto('/config');
-    await expect(page.getByText('does not exist yet: saving creates it')).toBeVisible();
+    await expect(page.getByText('does not exist yet: the first change creates it')).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Lines' })).toHaveAttribute('aria-selected', 'true');
 
     await page.getByRole('tab', { name: 'Devices' }).click();
@@ -18,13 +18,14 @@ test.describe('configuration page', () => {
     await page.getByRole('button', { name: '+ Add device' }).click();
     // A new device has no IDs yet: the backend lists the problem on the device, counted on its tab
     await expect(page.getByText('vendorId and productId must be integers')).toBeVisible();
-    await expect(page.getByRole('tab', { name: /^Devices/ })).toContainText('1');
-    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await expect(page.getByRole('tab', { name: /^Devices/ })).toHaveAttribute('data-state', 'wrong');
+    await notSaved(page);
+    expect(readFile('config.yaml')).toBeNull();
 
     await page.getByLabel('Device name').fill('Receiver');
     await page.getByLabel('Vendor ID (hex)').fill('0x046d');
     await page.getByLabel('Product ID (hex)').fill('c548');
-    await expect(page.getByText('✔ valid')).toBeVisible();
+    await saved(page);
 
     // A new line uses the only device for its start and finish; its buttons are still to set
     await page.getByRole('tab', { name: 'Lines' }).click();
@@ -38,17 +39,16 @@ test.describe('configuration page', () => {
       await fieldset.getByLabel('Value').fill(mask);
     }
     await page.getByRole('group', { name: 'Finish' }).getByLabel('Crossing on').selectOption('release');
-    await expect(page.getByText('✔ valid')).toBeVisible();
+    await saved(page);
     await page.getByRole('tab', { name: 'Devices' }).click();
     await expect(page.getByText('Used by: Line 1')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText('Saved. The app applies the new configuration within a second.')).toBeVisible();
-    const saved = readFile('config.yaml')!;
-    expect(saved).toContain('vendorId: 0x046d');
-    expect(saved).toContain('productId: 0xc548');
-    expect(saved).toMatch(/lines:\n {2}- name: "Line 1"\n {4}enabled: true\n {4}start:\n {6}device: "Receiver"\n {6}byteIndex: 1\n {6}mask: 0x01/);
-    expect(saved).toMatch(/finish:\n {6}device: "Receiver"\n {6}byteIndex: 1\n {6}mask: 0x02\n {6}value: 0x02\n {6}edge: release/);
+    await saved(page);
+    const file = readFile('config.yaml')!;
+    expect(file).toContain('vendorId: 0x046d');
+    expect(file).toContain('productId: 0xc548');
+    expect(file).toMatch(/lines:\n {2}- name: "Line 1"\n {4}enabled: true\n {4}start:\n {6}device: "Receiver"\n {6}byteIndex: 1\n {6}mask: 0x01/);
+    expect(file).toMatch(/finish:\n {6}device: "Receiver"\n {6}byteIndex: 1\n {6}mask: 0x02\n {6}value: 0x02\n {6}edge: release/);
   });
 
   test('keeps the lines on their device when it is renamed, and asks before removing a used device', async ({ page }) => {
@@ -63,7 +63,7 @@ test.describe('configuration page', () => {
     await page.getByLabel('Device name').fill('Gate');
     await page.getByRole('tab', { name: 'Lines' }).click();
     await expect(page.getByRole('group', { name: 'Start' }).getByLabel('Device')).toContainText('Gate');
-    await expect(page.getByText('✔ valid')).toBeVisible();
+    await saved(page);
     await page.getByRole('tab', { name: 'Devices' }).click();
 
     page.once('dialog', (dialog) => {
@@ -81,16 +81,23 @@ test.describe('configuration page', () => {
     await page.getByRole('tab', { name: 'Network' }).click();
     await page.getByLabel('Port of the app').fill('70000');
     await expect(page.getByText('port must be a whole number from 1 to 65535')).toBeVisible();
+    await notSaved(page);
+    // The rest is saved all the same
+    await expect(page.locator('.unsaved')).toHaveAttribute('data-part', 'port');
+    await expect(page.locator('.refused')).toHaveAttribute('data-part', 'port');
+    await page.getByTestId('https-enabled').uncheck();
+    await expect.poll(() => readFile('config.yaml')).toContain('httpsPort: false');
+    expect(readFile('config.yaml')).not.toContain('70000');
+    await page.screenshot({ path: test.info().outputPath('unsaved.png') });
+    await page.getByTestId('https-enabled').check();
     await page.getByLabel('Port of the app').fill('8080');
 
     await page.getByText('Sync the competitions with the other computers').click();
     await page.getByLabel('Key', { exact: true }).fill('amber-otter-glide');
     await page.getByLabel('Name of this computer').fill('Finish line');
-    await expect(page.getByText('✔ valid')).toBeVisible();
-    await page.keyboard.press('Control+s');
-
-    await expect(page.getByText(/^Saved\./)).toBeVisible();
-    expect(readFile('config.yaml')).toMatch(/port: 8080[\s\S]*sync:\n {2}key: "amber-otter-glide"\n {2}name: "Finish line"/);
+    await page.keyboard.press('Tab');
+    await saved(page);
+    await expect.poll(() => readFile('config.yaml')).toMatch(/port: 8080[\s\S]*sync:\n {2}key: "amber-otter-glide"\n {2}name: "Finish line"/);
   });
 
   test('opens the app over HTTPS for the other computers, with the certificate of this computer to install on them', async ({ page, browser }) => {
@@ -122,8 +129,7 @@ test.describe('configuration page', () => {
 
     // Turned off: false in config.yaml, read at the next start
     await page.getByTestId('https-enabled').uncheck();
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText(/^Saved\./)).toBeVisible();
+    await saved(page);
     expect(readFile('config.yaml')).toContain('httpsPort: false');
   });
 
@@ -132,20 +138,27 @@ test.describe('configuration page', () => {
     await page.goto('/config');
     await expect(page.getByText('config.yaml cannot be shown in the form because it is invalid:')).toBeVisible();
     await expect(page.locator('pre.raw')).toHaveText('devices: [\n');
+
+    // Fixed by hand, then changed again: the page follows the file
+    writeFiles({ 'config.yaml': 'port: 8081\ndevices: []\n' });
+    await page.getByRole('tab', { name: 'Network' }).click();
+    await expect(page.getByLabel('Port of the app')).toHaveValue('8081');
+    writeFiles({ 'config.yaml': 'port: 8082\ndevices: []\n' });
+    await expect(page.getByLabel('Port of the app')).toHaveValue('8082');
   });
 
-  test('asks before leaving with unsaved changes', async ({ page }) => {
+  test('asks before leaving with a change that cannot be saved', async ({ page }) => {
     writeFiles({ 'config.yaml': 'devices: []\n' });
     await page.goto('/config/network');
-    await page.getByLabel('Port of the app').fill('8080');
-    await expect(page.getByText('unsaved changes')).toBeVisible();
+    await page.getByLabel('Port of the app').fill('80800');
+    await notSaved(page);
     // Another tab keeps them, without asking
     await page.getByRole('tab', { name: 'Access' }).click();
     await page.getByRole('tab', { name: 'Network' }).click();
-    await expect(page.getByLabel('Port of the app')).toHaveValue('8080');
+    await expect(page.getByLabel('Port of the app')).toHaveValue('80800');
 
     page.once('dialog', (dialog) => {
-      expect(dialog.message()).toBe('You have unsaved changes. Leave this page anyway?');
+      expect(dialog.message()).toBe('Some changes could not be saved. Leave this page anyway?');
       return dialog.dismiss();
     });
     await page.getByRole('button', { name: /Timing/ }).click();
@@ -199,9 +212,10 @@ test.describe('configuration page', () => {
 test('the administration password hides the administration until it is typed', async ({ page }) => {
   await page.goto('/config/access');
   await page.getByTestId('admin-password').fill('s3cret');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Saved. The app applies the new configuration within a second.')).toBeVisible();
-  expect(readFile('config.yaml')).toContain('adminPassword: "s3cret"');
+  // Saved as soon as the field is left
+  await page.keyboard.press('Tab');
+  await saved(page);
+  await expect.poll(() => readFile('config.yaml')).toContain('adminPassword: "s3cret"');
 
   // The browser that set the password stays unlocked; the padlock locks it
   await page.getByRole('button', { name: 'Lock the administration' }).click();

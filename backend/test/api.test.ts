@@ -1074,9 +1074,10 @@ describe('a distance', () => {
 });
 
 describe('device configuration', () => {
-    it('validates a config without saving it', async () => {
-        expect((await call('POST', '/config/validate', { config: { devices: [] } })).body).toEqual({ problems: [] });
-        expect((await call('POST', '/config/validate', { config: { port: 0, devices: [] } })).body.problems).toHaveLength(1);
+    it('refuses a wrong config, and says what is wrong', async () => {
+        const refused = await call('PUT', '/config', { config: { port: 0, devices: [] }, modifiedAt: null });
+        expect(refused).toMatchObject({ status: 422, body: { problems: [expect.stringContaining('port')] } });
+        expect(readFile('config.yaml')).toBeNull();
     });
 
     it('saves a new config.yaml, then refuses a save based on an outdated version', async () => {
@@ -1126,7 +1127,7 @@ describe('administration lock', () => {
     it('saves the password in config.yaml', async () => {
         await call('PUT', '/config', { config: { adminPassword: 'p@ss "x"', devices: [] }, modifiedAt: null });
         expect((await call('GET', '/config')).body.config.adminPassword).toBe('p@ss "x"');
-        expect((await call('POST', '/config/validate', { config: { adminPassword: '', devices: [] } })).body.problems).toHaveLength(1);
+        expect((await call('PUT', '/config', { config: { adminPassword: '', devices: [] }, modifiedAt: null })).body.problems).toHaveLength(1);
     });
 });
 

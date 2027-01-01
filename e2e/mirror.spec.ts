@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { resetWorkDir } from './helpers';
+import { resetWorkDir, saved } from './helpers';
 
 /**
  * A computer that publishes on a public mirror: two more servers started by this test, with their own working
@@ -125,12 +125,16 @@ test('sets the mirror on the configuration page, then publishes and withdraws a 
   await page.getByTestId('mirror-enabled').check();
   await page.getByTestId('mirror-url').fill(url(mirror, ''));
   await page.getByTestId('mirror-key').fill('short');
+  // Saved as soon as the field is left
+  await page.keyboard.press('Tab');
   await expect(page.getByText(/mirror\.key must be the key of the mirror/)).toBeVisible();
   await page.getByTestId('mirror-key').fill('another key, long enough');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.keyboard.press('Tab');
+  await saved(page);
   await expect(page.getByTestId('mirror-status')).toHaveText('The key is not that of the mirror.', { timeout: 20_000 });
   await page.getByTestId('mirror-key').fill(KEY);
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.keyboard.press('Tab');
+  await saved(page);
   await expect(page.getByTestId('mirror-status')).toHaveText('Connected, the mirror is up to date.', { timeout: 20_000 });
   await expect(page.getByTestId('mirror-published')).toHaveText('No competition is published.');
 

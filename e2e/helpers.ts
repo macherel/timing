@@ -91,3 +91,21 @@ export async function dropFile(page: Page, target: Locator, name: string, conten
   await target.dispatchEvent('dragover', { dataTransfer });
   await target.dispatchEvent('drop', { dataTransfer });
 }
+
+/** Waits until what was changed on a settings page is saved, as the dots of its tabs tell: each change is, a moment later. */
+export async function saved(page: Page): Promise<void> {
+  await expect(page.locator('[role="tab"][data-state="saved"]')).not.toHaveCount(0);
+  await expect(page.locator('[role="tab"]:is([data-state="unsaved"], [data-state="wrong"])')).toHaveCount(0);
+}
+
+/** Waits until what was changed on a settings page is known to be wrong: the dot of its tab is red. */
+export async function notSaved(page: Page): Promise<void> {
+  await expect(page.locator('[role="tab"][data-state="wrong"]')).toHaveCount(1);
+}
+
+/** Once the event settings are saved, goes back to the page of the event with the gear. */
+export async function closeSettings(page: Page): Promise<void> {
+  await saved(page);
+  await page.getByRole('link', { name: 'Event settings' }).click();
+  await expect(page).not.toHaveURL(/\/config/);
+}

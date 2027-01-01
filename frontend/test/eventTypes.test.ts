@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import EventSettingsForm from '../src/components/event/EventSettingsForm.vue';
 import NewNameForm from '../src/components/choice/NewNameForm.vue';
 import { DEFAULT_SETTINGS } from '../src/types';
@@ -34,7 +34,10 @@ function stubApi(...withRules: string[]): { method: string; url: string; body: a
   return sent;
 }
 
+beforeEach(() => vi.stubGlobal('confirm', () => true));
 afterEach(() => vi.unstubAllGlobals());
+// Before the API is no longer stubbed
+enableAutoUnmount(afterEach);
 
 describe('EventSettingsForm with the types of event', () => {
   it('applies a type to an event, but its period and access, and saves it with them', async () => {
@@ -48,7 +51,6 @@ describe('EventSettingsForm with the types of event', () => {
     await flushPromises();
     expect(wrapper.get('[data-testid="settings-applied"]').text()).toContain('Long jump');
     expect((wrapper.get('[data-testid="min-distance"]').element as HTMLInputElement).value).toBe('100');
-    expect(wrapper.vm.dirty).toBe(true);
 
     await wrapper.get('form').trigger('submit');
     await flushPromises();
@@ -60,18 +62,17 @@ describe('EventSettingsForm with the types of event', () => {
   it('copies the rules of the type once the event is saved, instead of its own only when confirmed', async () => {
     const copied = async (accepted: boolean, ...withRules: string[]) => {
       const sent = stubApi(...withRules);
-      const ask = vi.fn(() => accepted);
+      // The settings are taken, then asks for the rules
+      const ask = vi.fn(() => ask.mock.calls.length === 1 || accepted);
       vi.stubGlobal('confirm', ask);
       const wrapper = mountWithI18n(EventSettingsForm, { props: { competition: 'CFM26', event: '100m', section: 'basic' } });
       await flushPromises();
       await wrapper.get('[data-testid="settings-source"]').setValue('Long jump');
       await flushPromises();
       const isCopy = ({ url }: { url: string }) => url.endsWith('/rules/copy');
-      expect(sent.some(isCopy)).toBe(false);
       await wrapper.get('form').trigger('submit');
       await flushPromises();
-      expect(wrapper.emitted('done')).toHaveLength(1);
-      return { copy: sent.find(isCopy), asked: ask.mock.calls.length };
+      return { copy: sent.find(isCopy), asked: ask.mock.calls.length - 1 };
     };
     const type = '/api/event-types/';
     const event = '/api/competitions/';
@@ -86,7 +87,7 @@ describe('EventSettingsForm with the types of event', () => {
     const sent = stubApi();
     const wrapper = mountWithI18n(EventSettingsForm, { props: { forType: true, typeName: null, section: 'basic' } });
     await flushPromises();
-    expect(wrapper.find('[data-section="lock"]').exists()).toBe(false);
+    expect(wrapper.find('#settings-lock').exists()).toBe(false);
     const select = wrapper.get('[data-testid="settings-source"]');
     expect(select.findAll('option').map((option) => option.text())).toEqual(['Choose an event…', 'CFM26 · 100m']);
     await select.setValue('0');
@@ -104,7 +105,7 @@ describe('EventSettingsForm with the types of event', () => {
     await flushPromises();
     const created = sent.find(isCreation);
     expect(created?.body).toMatchObject({ name: 'Sprint', settings: { measure: 'time', attempts: 3 } });
-    expect(wrapper.emitted('done')).toHaveLength(1);
+    expect(wrapper.emitted('named')).toEqual([['Sprint']]);
   });
 
   it('changes a type under its name', async () => {
@@ -112,13 +113,101 @@ describe('EventSettingsForm with the types of event', () => {
     const wrapper = mountWithI18n(EventSettingsForm, { props: { forType: true, typeName: 'Long jump', section: 'basic' } });
     await flushPromises();
     expect((wrapper.get('[data-testid="type-name"]').element as HTMLInputElement).value).toBe('Long jump');
-    expect(wrapper.vm.dirty).toBe(false);
     await wrapper.get('[data-testid="attempts-per-distance"]').setValue('4');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     const saved = sent.find((request) => request.method === 'PUT');
     expect(saved?.url).toBe('/api/event-types/Long%20jump');
     expect(saved?.body).toMatchObject({ name: 'Long jump', settings: { measure: 'distance', attemptsPerDistance: 4 } });
+  });
+});
+
+describe('EventSettingsForm saving by itself', () => {
+  const open = async () => {
+    const sent = stubApi();
+    // In the page: a field left tells the form
+    const wrapper = mountWithI18n(EventSettingsForm, { props: { competition: 'CFM26', event: '100m', section: 'basic' }, attachTo: document.body });
+    await flushPromises();
+    const settings = () => sent.filter(({ method }) => method === 'PUT').map(({ body }) => body.settings as EventSettings);
+    return { wrapper, settings, saves: () => settings().map(({ attempts }) => attempts), form: wrapper.vm };
+  };
+
+  it('saves a change without a button, and keeps a wrong one unsaved, saying why', async () => {
+    const { wrapper, saves, form } = await open();
+    expect(await form.save()).toBe(true);
+    expect(saves()).toEqual([]);
+    await wrapper.get('input.attempts').setValue('5');
+    await vi.waitFor(() => expect(saves()).toEqual([5]), 2000);
+
+    await wrapper.get('input.attempts').setValue('0');
+    expect(await form.save()).toBe(false);
+    expect(saves()).toEqual([5]);
+    expect(form.sectionState('basic')).toBe('wrong');
+    expect(form.sectionState('advanced')).toBe('saved');
+    expect(wrapper.get('.status.error').text()).toContain('Attempts');
+  });
+
+  it('saves a field as soon as it is left, and the others while one is wrong, which stays highlighted', async () => {
+    const { wrapper, settings } = await open();
+    const unsaved = () => wrapper.findAll('.unsaved').map((field) => field.attributes('data-part'));
+    await wrapper.get('input.attempts').setValue('0');
+    expect(unsaved()).toEqual(['attempts']);
+    await wrapper.get('[data-testid="recent-runs-input"]').setValue('7');
+    expect(unsaved()).toEqual(['attempts', 'recentRuns']);
+    await wrapper.get('[data-testid="recent-runs-input"]').trigger('change');
+    await flushPromises();
+    // In red once known to be wrong
+    expect(wrapper.findAll('.refused').map((field) => field.attributes('data-part'))).toEqual(['attempts']);
+    // The wrong one is sent as it was saved
+    expect(settings()).toMatchObject([{ attempts: 3, recentRuns: 7 }]);
+    expect(unsaved()).toEqual(['attempts']);
+
+    await wrapper.get('input.attempts').setValue('4');
+    await wrapper.get('input.attempts').trigger('change');
+    await flushPromises();
+    expect(settings().at(-1)).toMatchObject({ attempts: 4, recentRuns: 7 });
+    expect(unsaved()).toEqual([]);
+  });
+
+  it('asks for the event that gives the finalists, in red, before it is finals', async () => {
+    const { wrapper, settings } = await open();
+    await wrapper.get('input[value="finals"]').setValue(true);
+    await wrapper.get('input.attempts').setValue('2');
+    expect(await wrapper.vm.save()).toBe(false);
+    expect(settings().at(-1)).toMatchObject({ format: 'ranking', attempts: 2 });
+    expect(wrapper.findAll('.refused').map((field) => field.attributes('data-part'))).toEqual(['finalsSource']);
+    expect(wrapper.get('.status.error').text()).toContain('finalists');
+  });
+
+  it('leaves out the setting the server refuses, and saves the others', async () => {
+    const { wrapper, settings } = await open();
+    const answer = fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      init?.method === 'PUT' && JSON.parse(String(init.body)).settings.udaSort === 'nope'
+        ? new Response(JSON.stringify({ problems: ['udaSort unknown variable "nope"'] }), { status: 422 })
+        : answer(url, init),
+    );
+    await wrapper.get('[data-testid="uda-sort"]').setValue('nope');
+    await wrapper.get('input.attempts').setValue('9');
+    expect(await wrapper.vm.save()).toBe(false);
+    expect(settings()).toMatchObject([{ attempts: 9, udaSort: 'bib' }]);
+    expect(wrapper.get('[data-testid="save-problems"]').text()).toContain('unknown variable "nope"');
+    expect(wrapper.findAll('.unsaved').map((field) => field.attributes('data-part'))).toEqual(['udaSort']);
+  });
+
+  it('follows the settings changed elsewhere, unless it has a change not saved', async () => {
+    const { wrapper, form } = await open();
+    const attempts = () => (wrapper.get('input.attempts').element as HTMLInputElement).value;
+    const update = (n: number) => form.onMessage({ type: 'SETTINGS_UPDATE', competition: 'CFM26', event: '100m', settings: { ...SETTINGS, attempts: n } });
+    await update(7);
+    expect(attempts()).toBe('7');
+    await wrapper.get('input.attempts').setValue('0');
+    await update(8);
+    expect(attempts()).toBe('0');
+    // The other settings are followed meanwhile
+    await form.onMessage({ type: 'SETTINGS_UPDATE', competition: 'CFM26', event: '100m', settings: { ...SETTINGS, recentRuns: 9 } });
+    expect((wrapper.get('[data-testid="recent-runs-input"]').element as HTMLInputElement).value).toBe('9');
+    expect(attempts()).toBe('0');
   });
 });
 

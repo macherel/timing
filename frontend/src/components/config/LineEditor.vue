@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { Gate } from '../../types';
+import { useUnsavedParts } from '../../composables/useUnsavedParts';
 import { computed } from 'vue';
 import { GATES, type DeviceForm, type GateState, type GateStatus, type LineForm } from '../../config/configForm';
+import HelpMark from '../HelpMark.vue';
 
 const line = defineModel<LineForm>({ required: true });
 const props = defineProps<{
@@ -36,17 +38,21 @@ const isReady = computed<boolean | null>(() => {
 });
 
 const deviceLabel = (device: DeviceForm, index: number) => device.name.trim() || `#${index + 1}`;
+
+// The parts of this line, by the name of their field; '' for all of it
+const unsavedPart = useUnsavedParts();
+const part = (field: string) => unsavedPart(['lines', line.value.key, field].filter(Boolean).join('.'));
 </script>
 
 <template>
-  <article class="card line" :class="{ disabled: !line.enabled, invalid: problems.length > 0 }">
+  <article class="card line" :class="{ disabled: !line.enabled, invalid: problems.length > 0 }" v-bind="part('')">
     <header class="line-header">
       <span class="line-number">#{{ index + 1 }}</span>
-      <label class="field grow">
+      <label class="field grow" v-bind="part('name')">
         <span>{{ $t('line.name') }}</span>
         <input v-model="line.name" type="text" :placeholder="$t('line.namePlaceholder')" />
       </label>
-      <label class="switch">
+      <label class="switch" v-bind="part('enabled')">
         <input v-model="line.enabled" type="checkbox" />
         {{ $t('line.enabled') }}
       </label>
@@ -81,7 +87,7 @@ const deviceLabel = (device: DeviceForm, index: number) => device.name.trim() ||
           </span>
         </legend>
         <div class="row">
-          <label class="field grow">
+          <label class="field grow" v-bind="part(`${gate}.deviceKey`)">
             <span>{{ $t('line.device') }}</span>
             <select v-model="line[gate].deviceKey">
               <option :value="null" disabled>{{ devices.length === 0 ? $t('line.noDevice') : $t('line.chooseDevice') }}</option>
@@ -102,23 +108,31 @@ const deviceLabel = (device: DeviceForm, index: number) => device.name.trim() ||
         </div>
         <p v-if="detecting === gate && detectMessage" class="alert detect" :class="detectMessage.kind">{{ detectMessage.text }}</p>
         <div class="row pattern">
-          <label class="field">
+          <label class="field" v-bind="part(`${gate}.reportId`)">
             <span>{{ $t('hid.reportId') }}</span>
             <input v-model="line[gate].reportId" type="text" inputmode="numeric" class="tiny" :placeholder="$t('common.any')" />
           </label>
-          <label class="field">
+          <label class="field" v-bind="part(`${gate}.byteIndex`)">
             <span>{{ $t('hid.byte') }}</span>
             <input v-model="line[gate].byteIndex" type="text" inputmode="numeric" class="tiny" placeholder="1" />
           </label>
-          <label class="field">
-            <span>{{ $t('hid.mask') }}</span>
+          <label class="field" v-bind="part(`${gate}.mask`)">
+            <span>
+              {{ $t('hid.mask') }}
+              <HelpMark>
+                <i18n-t keypath="line.patternHint" tag="p">
+                  <template #condition><code>(report[byte] &amp; mask) == value</code></template>
+                  <template #button><em>{{ $t('line.detect') }}</em></template>
+                </i18n-t>
+              </HelpMark>
+            </span>
             <input v-model="line[gate].mask" type="text" class="mono tiny" placeholder="0x01" />
           </label>
-          <label class="field">
+          <label class="field" v-bind="part(`${gate}.value`)">
             <span>{{ $t('hid.value') }}</span>
             <input v-model="line[gate].value" type="text" class="mono tiny" placeholder="0x01" />
           </label>
-          <label class="field">
+          <label class="field" v-bind="part(`${gate}.edge`)">
             <span>{{ $t('line.edge') }}</span>
             <select v-model="line[gate].edge">
               <option value="press">{{ $t('line.press') }}</option>
@@ -128,10 +142,6 @@ const deviceLabel = (device: DeviceForm, index: number) => device.name.trim() ||
         </div>
       </fieldset>
     </div>
-    <i18n-t keypath="line.patternHint" tag="p" class="muted small">
-      <template #condition><code>(report[byte] &amp; mask) == value</code></template>
-      <template #button><em>{{ $t('line.detect') }}</em></template>
-    </i18n-t>
 
     <ul v-if="problems.length > 0" class="alert error problems">
       <li v-for="problem in problems" :key="problem">{{ problem }}</li>

@@ -2,7 +2,7 @@ import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { PORT, WORK_DIR } from './env';
-import { chooseLine, cross, getReady, participantInput, readFile, resetServer, resetWorkDir, writeFiles } from './helpers';
+import { chooseLine, cross, getReady, participantInput, readFile, resetServer, resetWorkDir, writeFiles, notSaved, saved } from './helpers';
 
 const START = '2026-11-05T10:00:00Z';
 /** The ranking that gives the finalists: bib 1 first, and so on. */
@@ -55,7 +55,7 @@ test('makes an event finals from its settings, with a participant set aside', as
   await expect(list).toHaveCount(5);
   await expect(list.last()).toContainText('Rider 5');
   await page.screenshot({ path: test.info().outputPath('settings.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Save' }).click();
+  await saved(page);
 
   await page.goto('/CFM26/Finals/live');
   await expect(page.getByTestId('duel-semifinal-1')).toContainText(/1\s*Rider 1.*5\s*Rider 5/s);
@@ -145,7 +145,8 @@ test('runs the rounds one after the other, the live page showing the bracket', a
   await live.goto('/CFM26/Finals/config/data');
   await expect(live.getByText('CFM26-Finals-results.csv')).toBeVisible();
   await expect(live.getByText('CFM26-Finals-uda-results.csv')).toHaveCount(0);
-  await expect(live.getByRole('link', { name: 'UDA export' }).or(live.getByRole('tab', { name: 'UDA export' }))).toHaveCount(0);
+  await expect(live.getByRole('link', { name: 'UDA export' })).toHaveCount(0);
+  await expect(live.getByTestId('uda-export')).toBeHidden();
   await exportPdf('data.pdf');
   await live.screenshot({ path: test.info().outputPath('data.png'), fullPage: true });
 });
@@ -694,7 +695,7 @@ test('only takes the participants of the source whose category matches the filte
   await expect(list.nth(1)).toContainText('Rider 3');
   await expect(page.getByTestId('finals-settings')).toContainText('3 of the 6 ranked participants match.');
   await page.screenshot({ path: test.info().outputPath('filter.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Save' }).click();
+  await saved(page);
   await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('finalsFilter: {"column":"Age Group","match":"endsWith","value":"F"}');
   const { finals } = await (await request.get('/api/competitions/CFM26/Finals/finals')).json();
   expect(finals.finalists.map((finalist: { bib: string }) => finalist.bib)).toEqual(['1', '3', '5']);
@@ -747,7 +748,7 @@ test('gives a place of their own in the ranking of the finals only to the finali
   await expect(page.getByTestId('unranked')).toHaveCount(1);
   await expect(page.getByTestId('finalists').getByRole('listitem').filter({ hasText: 'Rider 2' })).toContainText('no place of their own');
   await page.screenshot({ path: test.info().outputPath('ranked-filter.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Save' }).click();
+  await saved(page);
   await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('rankedFilter: {"column":"Nation","match":"equals","value":"FRA"}');
 
   // Rider 2 shares the place of Rider 1, the next one behind, after them
@@ -895,15 +896,13 @@ test('shows the qualification places in the first round of the brackets, in ever
   await page.getByTestId('bracket-seeds').scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('settings.png') });
   await page.getByTestId('bracket-seeds').selectOption('all');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await saved(page);
   await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toContain('bracketSeeds: all');
   await expect(seeds('semifinal-1')).toHaveText(['1']);
   await expect(seeds('quarterfinal-2')).toHaveText(['4', '5']);
 
-  // Saving goes back to the race page
-  await page.goto('/CFM26/Finals/config');
   await page.getByTestId('bracket-seeds').selectOption('none');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await saved(page);
   await expect(live.locator('.seed')).toHaveCount(0);
 });
 
@@ -912,7 +911,7 @@ test('sets how long the animations of the live page last', async ({ page, reques
   await page.goto('/CFM26/Finals/config');
   await expect(page.getByTestId('duel-seconds')).toHaveValue('6.5');
   await page.getByTestId('duel-seconds').fill('2');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await notSaved(page);
   // Refused by the field itself, nothing saved
   expect(await page.getByTestId('duel-seconds').evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
   expect(readFile('CFM26/Finals/config.yaml')).not.toContain('duelSeconds');
@@ -921,12 +920,14 @@ test('sets how long the animations of the live page last', async ({ page, reques
   await page.getByTestId('podium-seconds').fill('4.5');
   await page.getByTestId('animation-seconds').scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('seconds.png') });
-  await page.getByRole('button', { name: 'Save' }).click();
+  await saved(page);
   await expect.poll(() => readFile('CFM26/Finals/config.yaml')).toMatch(/duelSeconds: 3\nwinnerSeconds: 7.5\npodiumSeconds: 4.5\n/);
   // Not shown without the announcements
   await page.goto('/CFM26/Finals/config');
   await page.getByTestId('announcements').uncheck();
   await expect(page.getByTestId('animation-seconds')).toHaveCount(0);
+  await page.getByTestId('announcements').check();
+  await saved(page);
   page.on('dialog', (dialog) => dialog.accept());
 
   const live = await page.context().newPage();

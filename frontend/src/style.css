@@ -248,6 +248,12 @@ button.danger:hover:not(:disabled) {
 .muted {
   color: var(--text-muted);
 }
+/* The help of a whole panel, in its corner */
+.help-corner {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
 .warn-text {
   color: var(--warn);
 }
@@ -300,6 +306,25 @@ button.danger:hover:not(:disabled) {
   gap: 2px;
   font-size: 0.85em;
   color: var(--text-muted);
+}
+/* A change not saved yet, or that cannot be: its field, or its group of fields (see useUnsavedParts) */
+.unsaved {
+  background: var(--warn-bg);
+  box-shadow: 0 0 0 4px var(--warn-bg);
+  border-radius: 2px;
+}
+.unsaved :is(input, select, textarea, .segmented, kbd),
+.card.unsaved {
+  border-color: var(--warn);
+}
+/* Wrong: to correct before it is saved */
+.refused {
+  background: var(--error-bg);
+  box-shadow: 0 0 0 4px var(--error-bg);
+  border-radius: 2px;
+}
+.refused :is(input, select, textarea, .segmented, kbd) {
+  border-color: var(--error);
 }
 .switch {
   display: inline-flex;

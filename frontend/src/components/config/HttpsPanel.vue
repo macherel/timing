@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useUnsavedParts } from '../../composables/useUnsavedParts';
 import { computed, onMounted, ref } from 'vue';
 import { errorText, getJson } from '../../api';
 import type { HttpsStatus } from '../../types';
+import HelpMark from '../HelpMark.vue';
 
 /**
  * HTTPS for the other computers of the network (see httpsService.ts in the backend): its setting, kept in config.yaml
@@ -25,23 +27,21 @@ onMounted(async () => {
     error.value = errorText(e);
   }
 });
+const part = useUnsavedParts();
 </script>
 
 <template>
   <section data-testid="https-panel">
-    <h2>{{ $t('config.https.title') }}</h2>
-    <p class="muted small">{{ $t('config.https.limited') }}</p>
-    <p class="muted small">{{ $t('config.https.why') }}</p>
-    <label class="switch">
+    <h2>{{ $t('config.https.title') }} <HelpMark :text="[$t('config.https.limited'), $t('config.https.why')]" /></h2>
+    <label class="switch" v-bind="part('useHttps')">
       <input v-model="useHttps" type="checkbox" data-testid="https-enabled" />
       {{ $t('config.https.enable') }}
     </label>
     <div v-if="useHttps" class="row">
-      <label class="field">
-        <span>{{ $t('config.https.port') }}</span>
+      <label class="field" v-bind="part('httpsPort')">
+        <span>{{ $t('config.https.port') }} <HelpMark :text="$t('config.https.portHint', { port: defaultPort })" /></span>
         <input v-model="port" type="text" inputmode="numeric" class="short" :placeholder="String(defaultPort)" data-testid="https-port" />
       </label>
-      <span class="muted small">{{ $t('config.https.portHint', { port: defaultPort }) }}</span>
     </div>
 
     <p v-if="insecureHere" class="alert warn small" data-testid="https-insecure-here">{{ $t('config.https.insecureHere') }}</p>

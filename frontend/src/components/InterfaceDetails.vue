@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { MonitorStatus, TriggerState } from '../types';
 import { formatTime, hexByte } from '../format';
+import HelpMark from './HelpMark.vue';
 import ReportBytes from './ReportBytes.vue';
 import ReportHistory from './ReportHistory.vue';
 
@@ -64,14 +65,13 @@ defineProps<{ status: MonitorStatus & { triggers?: TriggerState[] } }>();
       </table>
     </template>
 
-    <h5>{{ $t('deviceCard.lastReport') }}</h5>
+    <h5>{{ $t('deviceCard.lastReport') }} <HelpMark v-if="status.lastReportHex && status.triggers?.length" :text="$t('deviceCard.watchedHint')" /></h5>
     <p v-if="!status.lastReportHex" class="muted">{{ $t('deviceCard.noReport') }}</p>
     <template v-else>
-      <p v-if="status.triggers?.length" class="muted">{{ $t('deviceCard.watchedHint') }}</p>
       <ReportBytes :hex="status.lastReportHex" :triggers="status.triggers ?? []" :numbered-reports="status.numberedReports ?? false" />
     </template>
 
-    <h5>{{ $t('deviceCard.recentChanges') }}</h5>
+    <h5>{{ $t('deviceCard.recentChanges') }} <HelpMark :text="$t('deviceCard.recentHint')" /></h5>
     <ReportHistory :reports="status.recentReports ?? []" :numbered-reports="status.numberedReports ?? false" />
   </template>
 </template>

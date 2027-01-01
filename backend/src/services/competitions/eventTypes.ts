@@ -134,7 +134,7 @@ export function saveEventType(previous: string | null, name: unknown, settings: 
         if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new HttpError(422, 'settings are missing');
         const kept = withoutEventOnly(settings);
         const problems = validateEventSettings(kept);
-        if (problems.length > 0) throw new HttpError(422, problems.join('; '));
+        if (problems.length > 0) throw new HttpError(422, problems);
 
         const { types, readable } = await loadEventTypes();
         if (!readable) throw new HttpError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);

@@ -24,7 +24,6 @@ const filePath = (backup: string) => (name: string) =>
 
 <template>
   <section class="backup-files">
-    <p class="muted">{{ $t('files.backupsHint') }}</p>
     <p v-if="backups.length === 0" class="muted">{{ $t('files.noBackup') }}</p>
     <details v-for="backup in backups" :key="backup.name" class="backup">
       <summary>{{ $t('files.backupOf', { date: backup.date ? showDateTime(backup.date) : backup.name }) }}</summary>

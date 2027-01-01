@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SAMPLE, resetServer, cross, getReady, participantInput, pickParticipant, readFile, chooseLine, resetWorkDir, startRun, writeFiles } from './helpers';
+import { SAMPLE, resetServer, cross, getReady, participantInput, pickParticipant, readFile, chooseLine, resetWorkDir, startRun, writeFiles, closeSettings, notSaved, saved } from './helpers';
 
 /** Opens the settings page of the event with the gear beside the title. */
 async function openSettings(page: Page): Promise<void> {
@@ -171,9 +171,9 @@ test('locks the event from its settings, which disables runs and result changes'
   await pickParticipant(page, '7', '7 Hugo Guérin');
 
   await openSettings(page);
-  await page.getByRole('tab', { name: 'Lock' }).click();
   await page.getByText('Locked', { exact: true }).click();
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.screenshot({ path: test.info().outputPath('lock.png'), fullPage: true });
+  await closeSettings(page);
 
   // Back on the race page, on the same line
   await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
@@ -202,7 +202,7 @@ test('shows the times with the precision and rounding of the event settings', as
   await page.getByText('Thousandth', { exact: true }).click();
   await page.getByText('Truncate', { exact: true }).click();
   await expect(page.getByText('A measured time of 12.3456 s gives 12.345.')).toBeVisible();
-  await page.getByRole('button', { name: 'Save' }).click();
+  await closeSettings(page);
 
   await pickParticipant(page, '7', '7 Hugo Guérin');
   await expect(time).toHaveText('10.344');
@@ -277,7 +277,15 @@ test('times an event by hand with its trigger key, on the manual line', async ({
   await expect(page.getByRole('radio', { name: 'Gates' })).toBeChecked();
   await expect(page.getByTestId('trigger-key')).toHaveCount(0);
   await page.getByText('Manual (keyboard)', { exact: true }).click();
-  await expect(page.getByTestId('trigger-hint')).toContainText('on a manual line (“Manuel”, “Manuel 2”…, one per tab)');
+  // What a choice does shows when it is pointed at, not under it
+  await expect(page.locator('label', { hasText: 'Manual (keyboard)' })).toHaveAttribute('title', /on a manual line \(“Manuel”, “Manuel 2”…, one per tab\)/);
+  await expect(page.getByText('on a manual line (“Manuel”')).toHaveCount(0);
+  // The help of a field shows while its mark is pointed at
+  await page.locator('label', { hasText: 'Attempts per participant' }).getByTestId('help-mark').hover();
+  await expect(page.getByRole('tooltip')).toContainText('do not use up an attempt');
+  await page.screenshot({ path: test.info().outputPath('help.png') });
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
   // The space bar by default, changed by pressing the new key: any key, Tab too
   await expect(page.getByTestId('trigger-key')).toHaveText('Space');
   await page.getByRole('button', { name: 'Change the key' }).click();
@@ -288,7 +296,7 @@ test('times an event by hand with its trigger key, on the manual line', async ({
   await page.getByRole('button', { name: 'Change the key' }).click();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('trigger-key')).toHaveText('Enter');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await closeSettings(page);
   await expect.poll(() => readFile('CFM26/100m/config.yaml')).toMatch(/trigger: keyboard\n.*\ntriggerKey: Enter\n/);
 
   // No line to choose: the event runs on the manual line
@@ -324,10 +332,10 @@ test('measures a distance typed by the operator, then validated or not, on the m
   await openSettings(page);
   await expect(page.getByRole('radio', { name: 'Time' })).toBeChecked();
   await page.getByText('Distance', { exact: true }).click();
-  await expect(page.getByTestId('measure-hint')).toContainText('The longest distance is the best');
+  await expect(page.locator('label', { hasText: /^\s*Distance\s*$/ })).toHaveAttribute('title', /The longest distance is the best/);
   // No best time nor trigger for a distance
   await expect(page.getByRole('radio', { name: 'Gates' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await closeSettings(page);
   await expect.poll(() => readFile('CFM26/100m/config.yaml')).toMatch(/\nmeasure: distance\n/);
 
   // No line to choose: the distance is typed on the manual line
@@ -415,21 +423,29 @@ test('does not let a participant selected on another line be selected again', as
   await expect(participantInput(other)).toHaveValue('7 · Hugo Guérin');
 });
 
-test('closes the event settings with the gear, asking first when changes are not saved', async ({ page }) => {
+test('saves the event settings by itself, and closes them with the gear, asking first when a change cannot be saved', async ({ page }) => {
   await page.goto('/CFM26/100m/race');
   await chooseLine(page);
   const gear = page.getByRole('link', { name: 'Event settings' });
 
-  // Nothing changed: closed at once
+  // Nothing changed: closed at once, nothing written
   await openSettings(page);
   await gear.click();
   await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
+  expect(readFile('CFM26/100m/config.yaml')).toBeNull();
 
-  // A change not saved: asks, and stays when the answer is no
+  // Left right after a change: saved before
   await openSettings(page);
   await page.getByRole('tab', { name: 'Advanced settings' }).click();
   await page.getByTestId('group-measure').locator(':scope > summary').click();
   await page.getByText('Thousandth', { exact: true }).click();
+  await gear.click();
+  await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
+  expect(readFile('CFM26/100m/config.yaml')).toContain('precision: thousandth');
+
+  // A wrong change: asks, and stays when the answer is no
+  await openSettings(page);
+  await page.getByLabel('Attempts per participant').fill('0');
   const answers: string[] = [];
   page.on('dialog', (dialog) => {
     answers.push(dialog.message());
@@ -437,49 +453,51 @@ test('closes the event settings with the gear, asking first when changes are not
   });
   await gear.click();
   await expect.poll(() => answers.length).toBe(1);
-  await expect(page).toHaveURL(/\/CFM26\/100m\/config\/advanced$/);
+  await expect(page).toHaveURL(/\/CFM26\/100m\/config$/);
   await gear.click();
   await expect(page).toHaveURL(/\/CFM26\/100m\/race$/);
-  expect(answers).toEqual(Array(2).fill('You have unsaved changes. Leave this page anyway?'));
-  expect(readFile('CFM26/100m/config.yaml')).toBeNull();
+  expect(answers).toEqual(Array(2).fill('Some changes could not be saved. Leave this page anyway?'));
+  expect(readFile('CFM26/100m/config.yaml')).not.toContain('attempts: 0');
 });
 
-test('refuses invalid event settings', async ({ page }) => {
-  await page.goto('/CFM26/100m/race');
-  await chooseLine(page);
-  await openSettings(page);
-
+test('saves the event settings but the wrong ones, highlighted, and says which field is wrong', async ({ page }) => {
+  await page.goto('/CFM26/100m/config');
+  const status = page.getByTestId('save-problems');
+  const dot = (name: string) => page.getByRole('tab', { name });
+  await expect(dot('Basic settings')).toHaveAttribute('data-state', 'saved');
   await page.getByLabel('Attempts per participant').fill('0');
-  await page.getByRole('button', { name: 'Save' }).click();
-  // The browser refuses it first (min 1), so the form is not sent
-  await expect(page.getByLabel('Attempts per participant')).toHaveJSProperty('validity.valid', false);
+  await notSaved(page);
+  await expect(status).toContainText('Attempts per participant –');
+  const wrong = page.locator('.unsaved');
+  await expect(wrong).toHaveAttribute('data-part', 'attempts');
+  await expect(wrong).toHaveClass(/refused/);
+  await page.screenshot({ path: test.info().outputPath('unsaved.png') });
+  // The others are saved all the same
+  await page.getByText('Longest', { exact: true }).click();
+  await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('best: longest');
+  expect(readFile('CFM26/100m/config.yaml')).not.toContain('attempts: 0');
+  await expect(wrong).toHaveCount(1);
+  await expect(dot('Basic settings')).toHaveAttribute('data-state', 'wrong');
+  await expect(dot('Advanced settings')).toHaveAttribute('data-state', 'saved');
 
-  // An end before the start: the browser refuses it too (the end's min is the start), and shows its tab
+  // An end before the start, still said from another tab
   await page.getByLabel('Attempts per participant').fill('');
-  await page.getByRole('tab', { name: 'Lock' }).click();
   await page.getByLabel('Start').fill('2026-11-05T18:00');
+  await saved(page);
   await page.getByLabel('End').fill('2026-11-05T08:00');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('End')).toHaveJSProperty('validity.rangeUnderflow', true);
-  await page.getByRole('tab', { name: 'Basic settings' }).click();
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page).toHaveURL(/\/CFM26\/100m\/config\/lock$/);
-  await expect(page.getByLabel('End')).toBeVisible();
-
-  // An invalid field of a folded group: its tab is shown, and the group unfolded
-  await page.getByLabel('End').fill('');
+  await notSaved(page);
   await page.getByRole('tab', { name: 'Advanced settings' }).click();
-  const livePage = page.getByTestId('group-live-page');
-  await livePage.locator(':scope > summary').click();
-  await page.getByTestId('ranking-rows-input').fill('0');
-  await livePage.locator(':scope > summary').click();
-  await expect(page.getByTestId('ranking-rows-input')).toBeHidden();
+  await expect(status).toContainText('End –');
+  await expect(dot('Basic settings')).toHaveAttribute('data-state', 'wrong');
   await page.getByRole('tab', { name: 'Basic settings' }).click();
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page).toHaveURL(/\/CFM26\/100m\/config\/advanced$/);
-  await expect(page.getByTestId('ranking-rows-input')).toBeVisible();
-  await expect(page.getByTestId('ranking-rows-input')).toHaveJSProperty('validity.valid', false);
-  expect(readFile('CFM26/100m/config.yaml')).toBeNull();
+  expect(readFile('CFM26/100m/config.yaml')).not.toMatch(/^end:/m);
+
+  // Corrected: saved
+  await page.getByLabel('End').fill('2026-11-05T19:00');
+  await saved(page);
+  await expect(status).toHaveCount(0);
+  await expect(wrong).toHaveCount(0);
+  expect(readFile('CFM26/100m/config.yaml')).toMatch(/^end:/m);
 });
 
 test('lists the problems of the participant files', async ({ page }) => {

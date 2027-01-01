@@ -42,7 +42,7 @@ export const router = createRouter({
     { path: '/:competition/:event/live', name: 'live', component: LivePage, meta: { page: 'live', section: 'race', selection: true } },
     { path: '/:competition/:event/results', name: 'results', component: ResultsPage, meta: { page: 'results', section: 'race', selection: true } },
     {
-      // Its tabs: …/config (settings), …/config/advanced, …/config/lock, …/config/export, …/config/data, …/config/rules, …/config/sponsors, …/config/theme
+      // Its tabs: …/config (settings), …/config/advanced, …/config/data, …/config/rules, …/config/sponsors, …/config/theme
       path: '/:competition/:event/config/:tab(advanced|lock|export|data|rules|sponsors|theme)?',
       name: 'eventConfig',
       component: EventConfigPage,

@@ -4,9 +4,11 @@ import { useI18n } from 'vue-i18n';
 import { errorText, eventPath, getJson, postJson, putFile, remove } from '../../api';
 import { usePortraits } from '../../composables/usePortraits';
 import { useRaceSocket } from '../../composables/useRaceSocket';
+import { useUnsavedParts } from '../../composables/useUnsavedParts';
 import { genericPortrait } from '../../race/genericPortrait';
 import { portraitImage } from '../../race/portrait';
 import { BRACKET_SEEDS, DEFAULT_SETTINGS, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, passesFinalsFilter, PORTRAIT_STYLES } from '../../types';
+import HelpMark from '../HelpMark.vue';
 import ParticipantFilter from './ParticipantFilter.vue';
 import { ANIMATION_SETTINGS, filterOf, type SettingsForm } from '../../event/settingsForm';
 import type { CompetitionsResponse, Finals, FinalsResponse, StandingsResponse } from '../../types';
@@ -27,6 +29,7 @@ const props = defineProps<{ competition: string | null; event: string | null }>(
 const form = defineModel<SettingsForm>({ required: true });
 
 const { t } = useI18n();
+const part = useUnsavedParts();
 const events = ref<string[]>([]);
 const sourcesId = useId();
 const current = ref<Finals | null>(null);
@@ -162,7 +165,7 @@ async function restart(): Promise<void> {
 
 <template>
   <div class="finals-settings" data-testid="finals-settings">
-    <label v-if="competition !== null" class="field">
+    <label v-if="competition !== null" class="field" v-bind="part('finalsSource')">
       {{ $t('finals.settings.source') }}
       <select v-model="form.finalsSource" required :disabled="started" data-testid="finals-source">
         <option value="">{{ $t('finals.settings.choose') }}</option>
@@ -172,51 +175,43 @@ async function restart(): Promise<void> {
       </select>
     </label>
     <template v-else>
-      <label class="field">
-        {{ $t('finals.settings.source') }}
+      <label class="field" v-bind="part('finalsSource')">
+        <span>{{ $t('finals.settings.source') }} <HelpMark :text="$t('finals.settings.sourceNameHint')" /></span>
         <input v-model="form.finalsSource" type="text" class="source-name" :list="sourcesId" autocomplete="off" data-testid="finals-source-name" />
         <datalist :id="sourcesId">
           <option v-for="name in events" :key="name" :value="name" />
         </datalist>
       </label>
-      <p class="muted small">{{ $t('finals.settings.sourceNameHint') }}</p>
     </template>
-    <label class="field">
-      {{ $t('finals.settings.count') }}
+    <label class="field" v-bind="part('finalists')">
+      <span>{{ $t('finals.settings.count') }} <HelpMark :text="$t('finals.settings.countHint')" /></span>
       <input v-model="form.finalists" type="number" min="2" max="64" step="1" required class="count" :disabled="started" data-testid="finalists-input" />
     </label>
-    <p class="muted small">{{ $t('finals.settings.countHint') }}</p>
-    <ParticipantFilter v-model="form.finalsFilter" :legend="$t('finals.settings.filter')" :columns="columns" :disabled="started" test-id="filter" />
-    <p class="muted small">
-      {{ $t('finals.settings.filterHint') }}
-      <template v-if="activeFilter && loaded && !started"> {{ $t('finals.settings.filterCount', { count: eligible.length, total: ranking.length }) }}</template>
+    <ParticipantFilter v-model="form.finalsFilter" v-bind="part('finalsFilter')" :legend="$t('finals.settings.filter')" :help="$t('finals.settings.filterHint')" :columns="columns" :disabled="started" test-id="filter" />
+    <p v-if="activeFilter && loaded && !started" class="muted small">{{ $t('finals.settings.filterCount', { count: eligible.length, total: ranking.length }) }}</p>
+    <ParticipantFilter v-model="form.rankedFilter" v-bind="part('rankedFilter')" :legend="$t('finals.settings.rankedFilter')" :help="$t('finals.settings.rankedFilterHint')" :columns="columns" test-id="ranked-filter" />
+    <p v-if="activeRankedFilter && rows.length > 0" class="muted small">
+      {{ $t('finals.settings.rankedFilterCount', { count: rows.filter((row) => isRanked(row.bib)).length, total: rows.length }) }}
     </p>
-    <ParticipantFilter v-model="form.rankedFilter" :legend="$t('finals.settings.rankedFilter')" :columns="columns" test-id="ranked-filter" />
-    <p class="muted small">
-      {{ $t('finals.settings.rankedFilterHint') }}
-      <template v-if="activeRankedFilter && rows.length > 0">
-        {{ $t('finals.settings.rankedFilterCount', { count: rows.filter((row) => isRanked(row.bib)).length, total: rows.length }) }}
-      </template>
-    </p>
-    <label class="check">
+    <label class="check" v-bind="part('smallFinal')">
       <input v-model="form.smallFinal" type="checkbox" data-testid="small-final" />
       {{ $t('finals.settings.smallFinal') }}
     </label>
     <template v-if="form.measure === 'time'">
-      <label class="check">
+      <label class="check" v-bind="part('waitForOpponent')">
         <input v-model="form.waitForOpponent" type="checkbox" data-testid="wait-for-opponent" />
         {{ $t('finals.settings.waitForOpponent') }}
+        <HelpMark :text="$t('finals.settings.waitForOpponentHint')" />
       </label>
-      <p class="muted small">{{ $t('finals.settings.waitForOpponentHint') }}</p>
     </template>
-    <label class="check">
+    <label class="check" v-bind="part('announcements')">
       <input v-model="form.announcements" type="checkbox" data-testid="announcements" />
       {{ $t('finals.settings.announcements') }}
+      <HelpMark :text="$t('finals.settings.announcementsHint')" />
     </label>
-    <p class="muted small">{{ $t('finals.settings.announcementsHint') }}</p>
     <fieldset v-if="form.announcements" class="durations" data-testid="animation-seconds">
-      <legend>{{ $t('finals.settings.seconds.label') }}</legend>
-      <label v-for="name in ANIMATION_SETTINGS" :key="name">
+      <legend>{{ $t('finals.settings.seconds.label') }} <HelpMark :text="$t('finals.settings.seconds.hint', { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS })" /></legend>
+      <label v-for="name in ANIMATION_SETTINGS" :key="name" v-bind="part(name)">
         {{ $t(`finals.settings.seconds.${name.replace('Seconds', '')}`) }}
         <span>
           <input
@@ -232,13 +227,12 @@ async function restart(): Promise<void> {
         </span>
       </label>
     </fieldset>
-    <p v-if="form.announcements" class="muted small">{{ $t('finals.settings.seconds.hint', { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS }) }}</p>
-    <label class="check">
+    <label class="check" v-bind="part('livePortraits')">
       <input v-model="form.livePortraits" type="checkbox" data-testid="live-portraits" />
       {{ $t('finals.settings.livePortraits') }}
     </label>
-    <label class="field">
-      {{ $t('finals.settings.portraitStyle') }}
+    <label class="field" v-bind="part('portraitStyle')">
+      <span>{{ $t('finals.settings.portraitStyle') }} <HelpMark :text="$t('finals.settings.portraitStyleHint')" /></span>
       <select v-model="form.portraitStyle" data-testid="portrait-style">
         <option v-for="style in PORTRAIT_STYLES" :key="style" :value="style">{{ $t(`finals.settings.portraitStyles.${style}`) }}</option>
       </select>
@@ -246,15 +240,16 @@ async function restart(): Promise<void> {
     <div class="style-preview" aria-hidden="true" data-testid="portrait-style-preview">
       <img v-for="bib in PREVIEW_BIBS" :key="bib" :src="generic(bib)" alt="" />
     </div>
-    <p class="muted small">{{ $t('finals.settings.portraitStyleHint') }}</p>
     <p v-if="error" class="alert error">{{ error }}</p>
     <template v-if="started || (competition !== null && loaded)">
-      <h6>{{ $t('finals.settings.list') }}</h6>
+      <h6>
+        {{ $t('finals.settings.list') }}
+        <HelpMark v-if="rows.length > 0 && !(started && event === null)" :text="[...(started ? [] : [$t('finals.settings.listHint')]), ...(event !== null ? [$t('finals.settings.portraitsHint')] : [])]" />
+      </h6>
       <p v-if="rows.length === 0" class="muted small">{{ $t('finals.settings.none') }}</p>
       <template v-else>
-        <p class="muted small">{{ $t(started ? 'finals.settings.startedHint' : 'finals.settings.listHint') }}</p>
-        <p v-if="event !== null" class="muted small">{{ $t('finals.settings.portraitsHint') }}</p>
-        <ol class="list" data-testid="finalists">
+        <p v-if="started" class="muted small">{{ $t('finals.settings.startedHint') }}</p>
+        <ol class="list" v-bind="part('finalsExcluded')" data-testid="finalists">
           <li v-for="row in rows" :key="row.bib" :class="{ aside: form.finalsExcluded.includes(row.bib) }">
             <span class="seed">{{ row.seed ?? '–' }}</span>
             <span v-if="event !== null" class="portrait" :class="{ busy: portraitBusy === row.bib }">
@@ -284,13 +279,12 @@ async function restart(): Promise<void> {
       </template>
     </template>
     <!-- After the list of the finalists, their places in it -->
-    <label class="field">
-      {{ $t('finals.settings.bracketSeeds') }}
+    <label class="field" v-bind="part('bracketSeeds')">
+      <span>{{ $t('finals.settings.bracketSeeds') }} <HelpMark :text="$t('finals.settings.bracketSeedsHint')" /></span>
       <select v-model="form.bracketSeeds" data-testid="bracket-seeds">
         <option v-for="choice in BRACKET_SEEDS" :key="choice" :value="choice">{{ $t(`finals.settings.bracketSeedsChoices.${choice}`) }}</option>
       </select>
     </label>
-    <p class="muted small">{{ $t('finals.settings.bracketSeedsHint') }}</p>
     <button v-if="started" type="button" class="danger" :disabled="restarting" data-testid="finals-restart" @click="restart">
       {{ $t('finals.settings.restart') }}
     </button>
@@ -298,6 +292,9 @@ async function restart(): Promise<void> {
 </template>
 
 <style scoped>
+.finals-settings > .field:not(:first-child) {
+  margin-top: 12px;
+}
 .durations {
   display: flex;
   flex-wrap: wrap;

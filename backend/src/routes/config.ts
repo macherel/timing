@@ -22,11 +22,6 @@ router.get('/config', async (req: Request, res: Response) => {
     res.json({ path: configPath(), modifiedAt, config, problems, content: config ? undefined : content });
 });
 
-// Config page: check a config object without saving it
-router.post('/config/validate', (req: Request, res: Response) => {
-    res.json({ problems: validateDevicesConfig(req.body?.config) });
-});
-
 // Config page: save a config object as config.yaml. The hardware service picks the change up through its
 // file watcher. `modifiedAt` is the modification time the page loaded (null for a new file), to detect
 // concurrent changes.

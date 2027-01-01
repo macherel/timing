@@ -2,10 +2,12 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { errorText, eventPath, postJson } from '../../api';
+import { useUnsavedParts } from '../../composables/useUnsavedParts';
 import { wholeNumberOf, type SettingsForm } from '../../event/settingsForm';
 import type { Measure, UdaColumn, UdaFormat } from '../../types';
 import { exportOf, isCustom, isDefault, loadUdaFormats } from '../../udaColumns';
 import { DEFAULT_SORT, defaultColumns, MAX_UDA_COLUMNS } from '@shared/udaTemplate';
+import HelpMark from '../HelpMark.vue';
 
 /**
  * The export section of the settings of an event: whether the UDA export has a header line, its columns, one by
@@ -20,6 +22,7 @@ const props = defineProps<{ competition: string | null; event: string | null }>(
 const form = defineModel<SettingsForm>({ required: true });
 
 const { t } = useI18n();
+const part = useUnsavedParts();
 
 function addColumn(): void {
   form.value.udaColumns = [...form.value.udaColumns, { title: '', value: '' }];
@@ -207,15 +210,14 @@ const visible = (text: string) => text.replace(/\t/g, '→');
     </select>
   </label>
 
-  <label class="check">
+  <label class="check" v-bind="part('udaHeader')">
     <input v-model="form.udaHeader" type="checkbox" data-testid="uda-header" />
     {{ $t('settings.uda.header') }}
+    <HelpMark :text="$t('settings.uda.headerHint')" />
   </label>
-  <p class="muted small">{{ $t('settings.uda.headerHint') }}</p>
 
-  <h4>{{ $t('settings.uda.columns') }}</h4>
-  <p class="muted small">{{ $t('settings.uda.columnsHint') }}</p>
-  <ol class="columns" :class="{ 'with-titles': form.udaHeader }" data-testid="uda-columns">
+  <h4>{{ $t('settings.uda.columns') }} <HelpMark :text="$t('settings.uda.columnsHint')" /></h4>
+  <ol class="columns" :class="{ 'with-titles': form.udaHeader }" v-bind="part('udaColumns')" data-testid="uda-columns">
     <li class="column-head" aria-hidden="true">
       <span></span>
       <span v-if="form.udaHeader">{{ $t('settings.uda.columnTitle') }}</span>
@@ -290,18 +292,17 @@ const visible = (text: string) => text.replace(/\t/g, '→');
   </div>
 
   <div class="row">
-    <label class="field">
+    <label class="field" v-bind="part('udaSeparator')">
       {{ $t('settings.uda.separator') }}
       <select v-model="form.udaSeparator" data-testid="uda-separator">
         <option v-for="option in separatorOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
     </label>
-    <label class="field">
-      {{ $t('settings.uda.sort') }}
+    <label class="field" v-bind="part('udaSort')">
+      <span>{{ $t('settings.uda.sort') }} <HelpMark :text="$t('settings.uda.sortHint')" /></span>
       <input v-model="form.udaSort" type="text" class="mono" placeholder="bib" spellcheck="false" data-testid="uda-sort" />
     </label>
   </div>
-  <p class="muted small">{{ $t('settings.uda.sortHint') }}</p>
 
   <h4>{{ $t('settings.uda.preview') }}</h4>
   <label v-if="competition === null && previewOptions.length > 0" class="field">

@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Value extends string">
-/** A setting with a few values, side by side; what the one chosen does is said below (and the slot after it). */
-defineProps<{ name: string; legend: string; options: { value: Value; label: string; hint?: string }[]; hintTestId?: string }>();
+/** A setting with a few values, side by side; what each one does shows when it is pointed at. The slot is under them. */
+defineProps<{ name: string; legend: string; options: { value: Value; label: string; hint?: string }[] }>();
 const chosen = defineModel<Value>({ required: true });
 const emit = defineEmits<{ change: [] }>();
 </script>
@@ -10,11 +10,11 @@ const emit = defineEmits<{ change: [] }>();
     <legend>{{ legend }}</legend>
     <div class="segmented" role="radiogroup">
       <label v-for="option in options" :key="option.value" :class="[option.value, { checked: chosen === option.value }]" :title="option.hint">
-        <input v-model="chosen" type="radio" :name="name" :value="option.value" @change="emit('change')" />
+        <input v-model="chosen" type="radio" :name="name" :value="option.value" :aria-description="option.hint" @change="emit('change')" />
         {{ option.label }}
       </label>
     </div>
-    <p v-if="options[0].hint" class="muted small" :data-testid="hintTestId">{{ options.find((option) => option.value === chosen)?.hint }}<slot /></p>
+    <p v-if="$slots.default" class="muted small"><slot /></p>
   </fieldset>
 </template>
 

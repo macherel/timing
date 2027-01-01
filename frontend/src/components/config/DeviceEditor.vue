@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useUnsavedParts } from '../../composables/useUnsavedParts';
 import { computed } from 'vue';
 import type { HidInterface } from '../../types';
 import { parseHex, type DeviceForm } from '../../config/configForm';
+import HelpMark from '../HelpMark.vue';
 
 const device = defineModel<DeviceForm>({ required: true });
 const props = defineProps<{
@@ -48,13 +50,17 @@ const hasAdvanced = computed(
     device.value.usbPort !== '' ||
     device.value.logReports,
 );
+
+// The parts of this device, by the name of their field; '' for all of it
+const unsavedPart = useUnsavedParts();
+const part = (field: string) => unsavedPart(['devices', device.value.key, field].filter(Boolean).join('.'));
 </script>
 
 <template>
-  <article class="card device" :class="{ unused: usedBy.length === 0, invalid: problems.length > 0 }">
+  <article class="card device" :class="{ unused: usedBy.length === 0, invalid: problems.length > 0 }" v-bind="part('')">
     <header class="device-header">
       <span class="device-number">#{{ index + 1 }}</span>
-      <label class="field grow">
+      <label class="field grow" v-bind="part('name')">
         <span>{{ $t('device.name') }}</span>
         <input v-model="device.name" type="text" :placeholder="$t('device.namePlaceholder')" />
       </label>
@@ -67,11 +73,11 @@ const hasAdvanced = computed(
     </header>
 
     <div class="row">
-      <label class="field">
+      <label class="field" v-bind="part('vendorId')">
         <span>{{ $t('device.vendorId') }}</span>
         <input v-model="device.vendorId" type="text" class="mono short" placeholder="0x046d" />
       </label>
-      <label class="field">
+      <label class="field" v-bind="part('productId')">
         <span>{{ $t('device.productId') }}</span>
         <input v-model="device.productId" type="text" class="mono short" placeholder="0xc548" />
       </label>
@@ -87,30 +93,29 @@ const hasAdvanced = computed(
     </div>
 
     <details class="advanced" :open="hasAdvanced">
-      <summary>{{ $t('device.advanced') }}</summary>
+      <summary>{{ $t('device.advanced') }} <HelpMark :text="$t('device.advancedHint')" /></summary>
       <div class="row">
-        <label class="field">
+        <label class="field" v-bind="part('usagePage')">
           <span>{{ $t('hid.usagePage') }}</span>
           <input v-model="device.usagePage" type="text" inputmode="numeric" class="short" :placeholder="$t('device.default')" />
         </label>
-        <label class="field">
+        <label class="field" v-bind="part('usage')">
           <span>{{ $t('hid.usage') }}</span>
           <input v-model="device.usage" type="text" inputmode="numeric" class="short" :placeholder="$t('device.default')" />
         </label>
-        <label class="field">
+        <label class="field" v-bind="part('serialNumber')">
           <span>{{ $t('device.serialNumber') }}</span>
           <input v-model="device.serialNumber" type="text" :placeholder="$t('common.any')" />
         </label>
-        <label class="field">
+        <label class="field" v-bind="part('usbPort')">
           <span>{{ $t('device.usbPort') }}</span>
           <input v-model="device.usbPort" type="text" class="mono short" :placeholder="$t('device.usbPortPlaceholder')" />
         </label>
-        <label class="switch">
+        <label class="switch" v-bind="part('logReports')">
           <input v-model="device.logReports" type="checkbox" />
           {{ $t('device.logReports') }}
         </label>
       </div>
-      <p class="muted small">{{ $t('device.advancedHint') }}</p>
     </details>
 
     <ul v-if="problems.length > 0" class="alert error problems">

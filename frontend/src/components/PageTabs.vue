@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router';
+import type { TabState } from '../composables/useAutoSave';
 
 /**
  * Tabs of a page, each a link to its URL (switching tabs replaces the history entry, so Back leaves the page). The
  * panels are the page's: each has the id panel-<key> and aria-labelledby tab-<key>, and sits right below, in a .card
- * whose top left corner joins the current tab.
+ * whose top left corner joins the current tab. A tab whose changes are saved by themselves has a dot that tells whether
+ * they are: orange (not yet), red (something to correct), or not seen; it always takes its place, so the tabs do not move.
  */
 defineProps<{
-  tabs: { key: string; label: string; to: RouteLocationRaw; count?: number }[];
+  tabs: { key: string; label: string; to: RouteLocationRaw; state?: TabState | null }[];
   current: string;
   label: string;
 }>();
@@ -26,9 +28,11 @@ defineProps<{
       :class="{ current: current === tab.key }"
       :aria-selected="current === tab.key"
       :aria-controls="`panel-${tab.key}`"
+      :data-state="tab.state"
     >
       {{ tab.label }}
-      <span v-if="tab.count" class="count" :aria-label="$t('tabs.problems', { n: tab.count }, tab.count)">{{ tab.count }}</span>
+      <span v-if="tab.state" class="state" :class="tab.state" role="img" :aria-label="$t(`autoSave.${tab.state}`)" :title="$t(`autoSave.${tab.state}`)"></span>
+      <span v-else class="state"></span>
     </RouterLink>
   </nav>
 </template>
@@ -64,16 +68,17 @@ defineProps<{
   background: var(--surface);
   border-color: var(--border);
 }
-/* Problems found in the panel of a tab */
-.count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
+/* Whether the changes of a tab are saved */
+.state {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.state.unsaved {
+  background: var(--warn);
+}
+.state.wrong {
   background: var(--error);
-  color: var(--bg);
-  font-size: 0.75em;
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
 }
 </style>

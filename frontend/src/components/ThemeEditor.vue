@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { reportTabState, worstState } from '../composables/useTabStates';
+import { useTypedFields } from '../composables/useTypedFields';
 import { errorText, getJson, putJson, remove } from '../api';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { competitions, competitionsLoaded, loadCompetitions } from '../selection';
@@ -23,6 +25,7 @@ import {
 } from '../theme';
 import type { CompetitionThemeResponse, ThemeResponse } from '@shared/api';
 import { DEFAULT_THEME, OPTIONAL_COLORS, THEME_MODES, type ModeColors, type OptionalColor, type Theme } from '@shared/theme';
+import HelpMark from './HelpMark.vue';
 
 /**
  * A theme: its colours, from a ready-made theme or chosen one by one, its mode, light, dark or that of the system, and
@@ -42,26 +45,15 @@ const theme = ref<Theme>({ ...DEFAULT_THEME });
 const problems = ref<string[]>([]);
 const error = ref<string | null>(null);
 const saving = ref(false);
-const saved = ref(false);
 // For a competition: whether it has its own theme, else it is the general one
 const own = ref(false);
-// The colours typed in their text fields, saved once they are colours: the two colours, and those of each mode of the
-// colours of the page
 type MainColor = 'primary' | 'secondary';
 // The colours chosen for each mode: those of the page, and the highlight when it is not a colour of the theme
 type ModeColor = OptionalColor | 'highlight';
 const MODE_KEYS: ModeColor[] = [...OPTIONAL_COLORS, 'highlight'];
-type Typed = Record<MainColor, string> & Record<ModeColor, Record<PageMode, string>>;
 /** The colours of a mode chosen in a theme, null when it is auto (or a colour of the theme for the highlight). */
 const chosen = (value: Theme, key: ModeColor): ModeColors | null =>
   key === 'highlight' ? (typeof value.highlight === 'string' ? null : value.highlight) : value[key];
-const typedOf = (value: Theme): Typed => ({
-  primary: value.primary,
-  secondary: value.secondary,
-  ...(Object.fromEntries(MODE_KEYS.map((key) => [key, { light: chosen(value, key)?.light ?? '', dark: chosen(value, key)?.dark ?? '' }])) as Record<ModeColor, Record<PageMode, string>>),
-});
-const typed = ref(typedOf(theme.value));
-
 const url = computed(() => themeUrl(props.competition));
 
 /** The answer of the server: the theme, and for a competition whether it has its own. */
@@ -85,15 +77,6 @@ onMounted(() => {
   if (!competitionsLoaded.value) loadCompetitions();
 });
 watch(() => props.competition, load);
-// Only the fields whose colour changed: not one being typed in meanwhile
-watch(theme, (value, previous) => {
-  const [next, before] = [typedOf(value), typedOf(previous)];
-  for (const key of ['primary', 'secondary'] as const) if (next[key] !== before[key]) typed.value[key] = next[key];
-  for (const key of MODE_KEYS) {
-    for (const mode of PAGE_MODES) if (next[key][mode] !== before[key][mode]) typed.value[key][mode] = next[key][mode];
-  }
-});
-
 /** Saves a theme, shown at once; null: a competition back to the general theme. */
 async function save(next: Theme | null): Promise<void> {
   if (next) {
@@ -101,11 +84,9 @@ async function save(next: Theme | null): Promise<void> {
     applyTheme(next);
   }
   saving.value = true;
-  saved.value = false;
   try {
     received(await (next ? putJson<ThemeResponse>(url.value, next) : remove<ThemeResponse>(url.value)));
     applyTheme(theme.value);
-    saved.value = true;
   } catch (e) {
     error.value = t('theme.saveError', { error: errorText(e) });
   } finally {
@@ -121,14 +102,32 @@ function withColor(key: MainColor | ModeColor, value: string, mode?: PageMode): 
 
 /** A colour moved in its picker: shown at once, saved once chosen (change). */
 const preview = (key: MainColor | ModeColor, value: string, mode?: PageMode) => applyTheme(withColor(key, value, mode));
-const setColor = (key: MainColor | ModeColor, value: string, mode?: PageMode) => isColor(value) && save(withColor(key, value, mode));
-/** A colour typed: saved when it is one, else back to the one saved. */
-function typedColor(key: MainColor | ModeColor, mode?: PageMode): void {
-  const value = (key === 'primary' || key === 'secondary' ? typed.value[key] : typed.value[key][mode!]).trim();
-  const color = value.startsWith('#') ? value : `#${value}`;
-  if (isColor(color)) save(withColor(key, color, mode));
-  else typed.value = typedOf(theme.value);
+function setColor(key: MainColor | ModeColor, value: string, mode?: PageMode): void {
+  fields.discard(fieldOf(key, mode));
+  save(withColor(key, value, mode));
 }
+
+// The colours typed in their text fields: shown and saved once they are colours
+const fieldOf = (key: MainColor | ModeColor, mode?: PageMode) => [key, mode].filter(Boolean).join('.');
+const savedColor = (key: MainColor | ModeColor, mode?: PageMode) => (key === 'primary' || key === 'secondary' ? theme.value[key] : (chosen(theme.value, key)?.[mode!] ?? ''));
+const fields = useTypedFields(async (field, text) => {
+  const [key, mode] = field.split('.') as [MainColor | ModeColor, PageMode | undefined];
+  // Back to the colour of the mode meanwhile: no longer there
+  if (mode && !isChosen(key as ModeColor)) return null;
+  const value = text.trim();
+  const color = value.startsWith('#') ? value : `#${value}`;
+  if (!isColor(color)) return t('theme.colorInvalid');
+  await save(withColor(key, color, mode));
+  return null;
+});
+/** What to bind on the text field of a colour. */
+const typedField = (key: MainColor | ModeColor, mode?: PageMode) => ({
+  value: fields.textOf(fieldOf(key, mode), savedColor(key, mode)),
+  onInput: (event: Event) => fields.type(fieldOf(key, mode), (event.target as HTMLInputElement).value, savedColor(key, mode)),
+  onChange: () => fields.leave(fieldOf(key, mode)),
+});
+// For the tab of the editor: each change is saved at once
+reportTabState(() => worstState([error.value ? 'wrong' : saving.value ? 'unsaved' : 'saved', fields.state.value]));
 
 const isPreset = (preset: ThemePreset) => hasPreset(theme.value, preset);
 const applyPreset = ({ primary, secondary, titleBar, background, mode }: ThemePreset) =>
@@ -167,7 +166,7 @@ function propose(key: ModeColor, mode: PageMode): void {
   const other = colorOf(key, mode === 'light' ? 'dark' : 'light');
   const color =
     key === 'titleBarText' ? readableOn(other, barOf(mode)) : key === 'highlight' ? readableOn(other, colorOf('background', mode), 3) : counterpart(key, other, mode);
-  save(withColor(key, color, mode));
+  setColor(key, color, mode);
 }
 // The mode shown on the page now, that of the preview
 const previewMode = computed(() => shownMode(theme.value));
@@ -200,7 +199,6 @@ useRaceSocket({
 
 <template>
   <div class="theme-editor" data-testid="theme-editor">
-    <p class="muted small">{{ general ? $t('theme.generalHint') : $t('theme.competitionHint', { competition }) }}</p>
     <p v-if="!general" class="alert hint" data-testid="theme-source">
       <template v-if="own">{{ $t('theme.own', { competition }) }}</template>
       <i18n-t v-else keypath="theme.usesGeneral" tag="span">
@@ -208,14 +206,17 @@ useRaceSocket({
           <RouterLink :to="{ name: 'config', params: { tab: 'theme' } }">{{ $t('pages.config') }} › {{ $t('config.tabs.theme') }}</RouterLink>
         </template>
       </i18n-t>
+      <HelpMark :text="$t('theme.competitionHint', { competition })" />
     </p>
-    <p v-if="error" class="alert error">{{ error }}</p>
+    <div v-if="error || fields.problems.value.length > 0" class="alert error" role="alert">
+      <div v-for="problem in [error, ...fields.problems.value].filter(Boolean)" :key="problem!">{{ problem }}</div>
+    </div>
     <div v-if="problems.length > 0" class="alert warn">
       <div v-for="problem in problems" :key="problem">{{ problem }}</div>
     </div>
 
     <section aria-labelledby="theme-presets">
-      <h3 id="theme-presets">{{ $t('theme.presets.title') }}</h3>
+      <h3 id="theme-presets">{{ $t('theme.presets.title') }} <HelpMark v-if="general" :text="$t('theme.generalHint')" /></h3>
       <div class="presets">
         <button
           v-for="preset in THEME_PRESETS"
@@ -240,8 +241,8 @@ useRaceSocket({
     <section aria-labelledby="theme-colors">
       <h3 id="theme-colors">{{ $t('theme.colors') }}</h3>
       <div class="colors">
-        <label v-for="key in ['primary', 'secondary'] as const" :key="key" class="field">
-          <span>{{ $t(`theme.${key}`) }}</span>
+        <label v-for="key in ['primary', 'secondary'] as const" :key="key" class="field" :class="fields.highlight(key)">
+          <span>{{ $t(`theme.${key}`) }} <HelpMark :text="$t(`theme.${key}Hint`)" /></span>
           <span class="color">
             <input
               type="color"
@@ -251,9 +252,8 @@ useRaceSocket({
               @input="preview(key, ($event.target as HTMLInputElement).value)"
               @change="setColor(key, ($event.target as HTMLInputElement).value)"
             />
-            <input v-model="typed[key]" type="text" class="mono short" spellcheck="false" :data-testid="`theme-${key}-text`" @change="typedColor(key)" />
+            <input v-bind="typedField(key)" type="text" class="mono short" spellcheck="false" :data-testid="`theme-${key}-text`" />
           </span>
-          <span class="muted small">{{ $t(`theme.${key}Hint`) }}</span>
         </label>
       </div>
       <p v-if="actionSource !== 'primary'" class="alert hint" data-testid="theme-red">{{ $t(`theme.redReserved.${actionSource}`) }}</p>
@@ -265,7 +265,7 @@ useRaceSocket({
       <div class="page-colors">
         <div v-for="key in MODE_KEYS" :key="key" class="page-color" :data-testid="`theme-${key}-field`">
           <div class="page-color-head">
-            <strong :id="`theme-${key}-label`">{{ $t(`theme.${key}`) }}</strong>
+            <span><strong :id="`theme-${key}-label`">{{ $t(`theme.${key}`) }}</strong> <HelpMark :text="$t(`theme.${key}Hint`)" /></span>
             <!-- The highlight: a colour of the theme, or one for each mode -->
             <span v-if="key === 'highlight'" class="highlight-choices" role="radiogroup" aria-labelledby="theme-highlight-label">
               <label v-for="choice in ['secondary', 'primary', 'custom'] as const" :key="choice" class="switch auto">
@@ -283,11 +283,10 @@ useRaceSocket({
               <input type="checkbox" :checked="theme[key] === null" :data-testid="`theme-${key}-auto`" @change="setAuto(key, ($event.target as HTMLInputElement).checked)" />
               {{ $t('theme.auto') }}
             </label>
-            <span class="muted small">{{ $t(`theme.${key}Hint`) }}</span>
           </div>
           <!-- Chosen: a colour for the light pages and one for the dark pages, each proposed from the other -->
           <div v-if="isChosen(key)" class="modes-colors">
-            <div v-for="mode in PAGE_MODES" :key="mode" class="color" :class="{ shown: mode === previewMode }">
+            <div v-for="mode in PAGE_MODES" :key="mode" class="color" :class="[{ shown: mode === previewMode }, fields.highlight(fieldOf(key, mode))]">
               <span class="mode-name">{{ $t(`theme.modes.${mode}`) }}</span>
               <input
                 type="color"
@@ -298,13 +297,12 @@ useRaceSocket({
                 @change="setColor(key, ($event.target as HTMLInputElement).value, mode)"
               />
               <input
-                v-model="typed[key][mode]"
+                v-bind="typedField(key, mode)"
                 type="text"
                 class="mono short"
                 spellcheck="false"
                 :aria-label="`${$t(`theme.${key}`)} · ${$t(`theme.modes.${mode}`)}`"
                 :data-testid="`theme-${key}-${mode}-text`"
-                @change="typedColor(key, mode)"
               />
               <button
                 type="button"
@@ -362,7 +360,6 @@ useRaceSocket({
       <button v-else type="button" class="secondary" :disabled="isDefault || saving" data-testid="theme-reset" @click="save({ ...DEFAULT_THEME })">
         {{ $t('theme.reset') }}
       </button>
-      <span v-if="saved" class="muted small" role="status">{{ $t('theme.saved') }}</span>
     </div>
   </div>
 </template>

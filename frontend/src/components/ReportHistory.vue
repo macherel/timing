@@ -10,7 +10,6 @@ const newestFirst = computed(() => [...props.reports].reverse());
 </script>
 
 <template>
-  <p class="muted">{{ $t('deviceCard.recentHint') }}</p>
   <p v-if="newestFirst.length === 0" class="muted">{{ $t('deviceCard.noChange') }}</p>
   <div v-else class="scroll">
     <table>

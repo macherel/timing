@@ -2394,28 +2394,6 @@ paths:
               schema: { $ref: '#/components/schemas/Problems' }
         '422': { $ref: '#/components/responses/Invalid' }
 
-  /config/validate:
-    post:
-      tags: [Device configuration]
-      summary: Checks a config without saving it
-      description: Always 200; `problems` is empty when the config is valid. Problems of a line start with `lines[<index>]`, of a device with `devices[<index>]`.
-      operationId: validateConfig
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [config]
-              properties:
-                config: { $ref: '#/components/schemas/DevicesConfig' }
-      responses:
-        '200':
-          description: The problems found
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Problems' }
-
   /work-dir:
     get:
       tags: [Working directory]

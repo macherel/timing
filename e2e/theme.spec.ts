@@ -17,7 +17,7 @@ test('changes the general theme on the configuration page: every page takes it',
   await page.goto('/config/theme');
   const editor = page.getByTestId('theme-editor');
   await editor.getByTestId('preset-ocean').click();
-  await expect(editor.getByRole('status')).toHaveText('Saved');
+  await expect(page.getByRole('tab', { name: 'Theme' })).toHaveAttribute('data-state', 'saved');
   await expect.poll(() => accent(page)).toBe('#0b6bcb');
   // The icon in its main colour
   const [tab, menu] = await icons(page);
@@ -28,6 +28,15 @@ test('changes the general theme on the configuration page: every page takes it',
   await editor.getByTestId('theme-mode-dark').check();
   await expect.poll(() => mode(page)).toBe('dark');
   expect(readFile('theme.yaml')).toContain("primary: '#0b6bcb'");
+  // Not a colour: kept in its field, in red, and not saved
+  const tabDot = page.getByRole('tab', { name: 'Theme' });
+  await editor.getByTestId('theme-primary-text').fill('nope');
+  await expect(tabDot).toHaveAttribute('data-state', 'unsaved');
+  await editor.getByTestId('theme-primary-text').press('Enter');
+  await expect(tabDot).toHaveAttribute('data-state', 'wrong');
+  await expect(editor.locator('.refused')).toHaveCount(1);
+  await expect(editor.getByTestId('theme-primary-text')).toHaveValue('nope');
+  await expect(editor.getByRole('alert')).toHaveText('A colour is written like #7a1fd1.');
   // Too light for text: darker on a light page
   await editor.getByTestId('theme-mode-light').check();
   await editor.getByTestId('theme-primary-text').fill('#ffee00');

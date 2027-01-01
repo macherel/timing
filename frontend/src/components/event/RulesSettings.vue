@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { errorText, putFile, remove } from '../../api';
+import { ApiError, errorText, putFile, remove } from '../../api';
+import { useAutoSave, type Parts } from '../../composables/useAutoSave';
 import { useRaceSocket } from '../../composables/useRaceSocket';
+import { reportTabState } from '../../composables/useTabStates';
 import { eventRulesUrl, typeRulesUrl, useRules, useRulesAt } from '../../composables/useRules';
+import HelpMark from '../HelpMark.vue';
 import RulesView from '../race/RulesView.vue';
 import MarkdownEditor from './MarkdownEditor.vue';
 
 /**
  * The rules of an event, which its race page shows, or of an event type (`eventType`), copied to the events that take its
- * settings: a text written in Markdown (see MarkdownEditor.vue), saved with
- * its button; or a PDF, saved as soon as it is chosen. Saving one kind replaces the other. Followed when they change on
+ * settings: a text written in Markdown (see MarkdownEditor.vue), saved when
+ * it is left, or a moment after each change; or a PDF, saved as soon as it is chosen. Saving one kind replaces the other, a PDF once confirmed. Followed when they change on
  * another page or computer, unless the text is being changed here.
  */
 const props = defineProps<{ competition?: string; event?: string; eventType?: string }>();
@@ -25,23 +28,43 @@ if (onRulesMessage) useRaceSocket({ onMessage: onRulesMessage });
 
 const kind = ref<'markdown' | 'pdf'>('markdown');
 const text = ref('');
-const saved = computed(() => (rules.value?.kind === 'markdown' ? rules.value.text : ''));
-const changed = computed(() => text.value !== saved.value);
+const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const status = ref<string | null>(null);
 const pdfInput = ref<HTMLInputElement | null>(null);
 
+// Before the last save of useAutoSave: the WYSIWYG editor gives its text a little after each change
+onBeforeUnmount(() => editor.value?.commit());
+const { dirty, flush, fieldLeft, markSaved } = useAutoSave(() => ({ text: text.value }), saveText);
+
+// Back to what is saved: nothing wrong any more
+watch(dirty, (changed) => changed || (error.value = null));
+
+/** Shows a text that is the one saved. */
+function showSaved(markdown: string): void {
+  markSaved({ text: markdown });
+  text.value = markdown;
+}
+
 // The rules as saved: their kind, and their text unless it is being changed
 watch(
   rules,
-  (current, before) => {
+  (current) => {
     if (current) kind.value = current.kind;
-    const textBefore = before?.kind === 'markdown' ? before.text : '';
-    if (!changed.value || text.value === textBefore) text.value = current?.kind === 'markdown' ? current.text : '';
+    const markdown = current?.kind === 'markdown' ? current.text : '';
+    if (!dirty.value) showSaved(markdown);
   },
   { immediate: true },
 );
+
+/** Before leaving the page: whether everything is saved. */
+function save(): Promise<boolean> {
+  editor.value?.commit();
+  return flush();
+}
+reportTabState(() => (error.value ? 'wrong' : dirty.value || busy.value ? 'unsaved' : 'saved'));
+defineExpose({ save });
 
 async function send(change: () => Promise<unknown>): Promise<boolean> {
   busy.value = true;
@@ -60,9 +83,32 @@ async function send(change: () => Promise<unknown>): Promise<boolean> {
   }
 }
 
-async function saveText(): Promise<void> {
-  if (await send(() => putFile(`${base.value}/markdown`, text.value, 'text/markdown; charset=utf-8'))) {
-    status.value = t(text.value.trim() ? 'rules.saved' : 'rules.removed');
+async function saveText(): Promise<Parts | 'retry'> {
+  const sent = text.value;
+  const before = { text: rules.value?.kind === 'markdown' ? rules.value.text : '' };
+  if (rules.value?.kind === 'pdf' && !confirm(t('rules.replacePdfConfirm'))) {
+    showSaved('');
+    kind.value = 'pdf';
+    return before;
+  }
+  try {
+    await putFile(`${base.value}/markdown`, sent, 'text/markdown; charset=utf-8');
+    error.value = null;
+    status.value = null;
+    // No message says that those of a type changed
+    if (!onRulesMessage) loadRules();
+    return { text: sent };
+  } catch (e) {
+    error.value = t('rules.error', { error: errorText(e) });
+    return e instanceof ApiError ? before : 'retry';
+  }
+}
+
+/** The editor is left, not for one of its own buttons. */
+function onFocusOut({ currentTarget, relatedTarget }: FocusEvent): void {
+  if (!(relatedTarget instanceof Node && (currentTarget as HTMLElement).contains(relatedTarget))) {
+    editor.value?.commit();
+    fieldLeft();
   }
 }
 
@@ -70,13 +116,13 @@ async function choosePdf(input: HTMLInputElement): Promise<void> {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
-  if (await send(() => putFile(`${base.value}/pdf`, file, 'application/pdf'))) status.value = t('rules.saved');
+  if (await send(() => putFile(`${base.value}/pdf`, file, 'application/pdf'))) showSaved('');
 }
 
 async function removeRules(): Promise<void> {
   if (!confirm(t(props.eventType === undefined ? 'rules.removeConfirm' : 'rules.removeConfirmType'))) return;
   if (await send(() => remove(base.value))) {
-    text.value = '';
+    showSaved('');
     status.value = t('rules.removed');
   }
 }
@@ -86,9 +132,8 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
 
 <template>
   <div class="rules-settings" data-testid="rules-settings">
-    <p class="muted small">{{ $t(eventType === undefined ? 'rules.hint' : 'rules.hintType') }}</p>
     <fieldset class="choice">
-      <legend>{{ $t('rules.kind') }}</legend>
+      <legend>{{ $t('rules.kind') }} <HelpMark :text="$t(eventType === undefined ? 'rules.hint' : 'rules.hintType')" /></legend>
       <div class="segmented" role="radiogroup">
         <label v-for="option in ['markdown', 'pdf'] as const" :key="option" :class="{ checked: kind === option }">
           <input v-model="kind" type="radio" name="rules-kind" :value="option" :data-testid="`rules-kind-${option}`" />
@@ -101,11 +146,9 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
 
     <template v-if="kind === 'markdown'">
       <p v-if="rules?.kind === 'pdf'" class="alert hint small">{{ $t('rules.replacesPdf') }}</p>
-      <MarkdownEditor v-model="text" :label="$t('rules.text')" :placeholder="$t('rules.placeholder')" />
-      <div class="actions">
-        <button type="button" :disabled="busy || !changed" data-testid="rules-save" @click="saveText">{{ $t('rules.save') }}</button>
-        <button type="button" class="secondary" :disabled="busy || !changed" @click="text = saved">{{ $t('common.cancel') }}</button>
-        <button v-if="rules" type="button" class="secondary danger" :disabled="busy" data-testid="rules-remove" @click="removeRules">{{ $t('rules.remove') }}</button>
+      <MarkdownEditor ref="editor" v-model="text" :label="$t('rules.text')" :placeholder="$t('rules.placeholder')" :class="{ unsaved: dirty, refused: dirty && error !== null }" @focusout="onFocusOut" />
+      <div v-if="rules" class="actions">
+        <button type="button" class="secondary danger" :disabled="busy" data-testid="rules-remove" @click="removeRules">{{ $t('rules.remove') }}</button>
       </div>
     </template>
 
@@ -171,6 +214,7 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-top: 12px;
 }

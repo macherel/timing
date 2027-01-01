@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { errorText, eventTypePath, remove } from '../api';
 import type { EventType } from '../types';
 import { loadEventTypes } from '../eventTypes';
+import HelpMark from '../components/HelpMark.vue';
 
 /**
  * The types of event (/types, administration): named settings to give an event, when it is created on the
@@ -51,12 +52,12 @@ async function removeType(type: EventType): Promise<void> {
 
 <template>
   <main class="page types-page">
-    <p class="muted">{{ $t('eventTypes.intro') }}</p>
     <p v-if="error" class="alert error">{{ error }}</p>
     <ul v-if="problems.length > 0" class="alert warn problems" data-testid="type-problems">
       <li v-for="problem in problems" :key="problem">{{ problem }}</li>
     </ul>
     <section v-if="loaded" class="card">
+      <div class="help-corner"><HelpMark :text="$t('eventTypes.intro')" /></div>
       <p v-if="types.length === 0" class="muted">{{ $t('eventTypes.none') }}</p>
       <ul v-else class="types" data-testid="types">
         <li v-for="type in types" :key="type.name" class="type">

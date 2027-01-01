@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watchEffect } from 'vue';
 import { useHardwareStatus } from '../composables/useHardwareStatus';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { formatTime } from '../format';
+import HelpMark from '../components/HelpMark.vue';
 import InterfacesTable from '../components/InterfacesTable.vue';
 import DeviceCard from '../components/DeviceCard.vue';
 import RaceEventLog from '../components/RaceEventLog.vue';
@@ -118,11 +119,15 @@ async function onTabKeydown(event: KeyboardEvent, index: number): Promise<void> 
 
     <template v-if="status">
       <section>
-        <h2>{{ $t('diagnostics.hidTitle') }}</h2>
-        <i18n-t keypath="diagnostics.hidHint" tag="p" class="muted">
-          <template #config><code>config.yaml</code></template>
-          <template #command><code>npm run diagnose -- --listen &lt;vid:pid&gt;</code></template>
-        </i18n-t>
+        <h2>
+          {{ $t('diagnostics.hidTitle') }}
+          <HelpMark>
+            <i18n-t keypath="diagnostics.hidHint" tag="p">
+              <template #config><code>config.yaml</code></template>
+              <template #command><code>npm run diagnose -- --listen &lt;vid:pid&gt;</code></template>
+            </i18n-t>
+          </HelpMark>
+        </h2>
         <InterfacesTable :interfaces="status.interfaces" :platform="status.platform" />
       </section>
 

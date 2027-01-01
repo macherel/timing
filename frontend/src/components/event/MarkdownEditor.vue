@@ -32,6 +32,9 @@ const host = ref<HTMLElement | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 let wysiwyg: WysiwygEditor | null = null;
+// Whether the user did something in the WYSIWYG editor since it was given its text: the editor may write the same Markdown
+// another way, which is not a change to save
+let touched = false;
 // The text the WYSIWYG editor has, to tell its changes from those made outside it
 let shown = '';
 
@@ -54,11 +57,10 @@ async function openWysiwyg(): Promise<void> {
     if (mode.value !== 'wysiwyg' || !host.value) return;
     shown = text.value;
     wysiwyg = await createWysiwygEditor(host.value, text.value, locale.value, t('markdownEditor.wysiwyg'), (markdown) => {
-      shown = markdown;
-      text.value = markdown;
+      if (touched) take(markdown);
     });
     // Changed while it was being made
-    if (text.value !== shown) wysiwyg.setMarkdown((shown = text.value));
+    if (text.value !== shown) give(text.value);
   } catch (e) {
     error.value = t('markdownEditor.error', { error: errorText(e) });
     setMode('text');
@@ -67,7 +69,27 @@ async function openWysiwyg(): Promise<void> {
   }
 }
 
+/** Gives a text to the WYSIWYG editor. */
+function give(markdown: string): void {
+  touched = false;
+  shown = markdown;
+  wysiwyg?.setMarkdown(markdown);
+}
+
+/** Takes the text of the WYSIWYG editor, changed by the user. */
+function take(markdown: string): void {
+  shown = markdown;
+  text.value = markdown;
+}
+
+/** Takes now what the user just typed, which the WYSIWYG editor tells a little later. */
+function commit(): void {
+  if (wysiwyg && touched) take(wysiwyg.markdown());
+}
+defineExpose({ commit });
+
 async function closeWysiwyg(): Promise<void> {
+  commit();
   const editor = wysiwyg;
   wysiwyg = null;
   await editor?.destroy();
@@ -81,9 +103,9 @@ watch(
   },
   { immediate: true },
 );
-// A text changed outside the WYSIWYG editor (e.g. cancelled, or changed on another computer)
+// A text changed outside the WYSIWYG editor (e.g. on another computer)
 watch(text, (current) => {
-  if (wysiwyg && current !== shown) wysiwyg.setMarkdown((shown = current));
+  if (wysiwyg && current !== shown) give(current);
 });
 onBeforeUnmount(closeWysiwyg);
 
@@ -127,7 +149,16 @@ const TOOLS = ['title', 'bold', 'italic', 'list', 'numbered', 'link', 'table'] a
 
     <template v-if="mode === 'wysiwyg'">
       <p v-if="loading" class="muted small">{{ $t('markdownEditor.loading') }}</p>
-      <div ref="host" class="wysiwyg" data-testid="markdown-wysiwyg"></div>
+      <div
+        ref="host"
+        class="wysiwyg"
+        data-testid="markdown-wysiwyg"
+        @keydown.capture="touched = true"
+        @beforeinput.capture="touched = true"
+        @pointerdown.capture="touched = true"
+        @paste.capture="touched = true"
+        @drop.capture="touched = true"
+      ></div>
     </template>
     <template v-else>
       <div class="toolbar" role="toolbar" :aria-label="$t('markdownEditor.toolbar.label')">

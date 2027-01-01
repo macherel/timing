@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { apiPath, errorText, getJson, patchJson, putFile, remove } from '../api';
 import { PLACEMENTS, SCROLL_DIRECTIONS, SPONSOR_SIZE_LIMITS, SPONSOR_SPEED_LIMITS, type Placement, type ScrollDirection, type SponsorFolderContent, type SponsorImage } from '../types';
+import { reportTabState, worstState } from '../composables/useTabStates';
+import { useTypedFields } from '../composables/useTypedFields';
 import { useRaceSocket } from '../composables/useRaceSocket';
 
 /**
@@ -64,9 +66,17 @@ const baseName = (file: string) => file.replace(/\.[^.]+$/, '');
 const extension = (file: string) => file.slice(baseName(file).length);
 const zoneLabel = (placement: Placement) => t(`sponsors.placements.${placement}`);
 
+// The image just renamed: still the one chosen under its new name, once the folder is read again
+let renamed: { from: string; to: string } | null = null;
 async function load(): Promise<void> {
   try {
     content.value = await getJson(folderPath.value);
+    if (renamed) {
+      const { from, to } = renamed;
+      renamed = null;
+      if (selectedFile.value === from) selectedFile.value = to;
+      fields.move(`name/${from}`, `name/${to}`);
+    }
   } catch (e) {
     error.value = t('sponsors.loadError', { error: errorText(e) });
   }
@@ -86,10 +96,10 @@ useRaceSocket({
 });
 
 /**
- * Runs a change: the message says what was done, or the error why not; the folder is read again. Returns its answer, null
+ * Runs a change: the message says what was done, when it is not seen at once, or the error why not; the folder is read again. Returns its answer, null
  * when it was refused.
  */
-async function change<T>(action: () => Promise<T>, done: string): Promise<{ answer: T } | null> {
+async function change<T>(action: () => Promise<T>, done: string | null = null): Promise<{ answer: T } | null> {
   message.value = null;
   error.value = null;
   busy.value = true;
@@ -147,7 +157,7 @@ function move(file: string, placement: Placement): void {
   if (!image || image.placement === placement) return;
   selectedFile.value = file;
   selectedZone.value = placement;
-  change(() => patch(file, { placement }), t('sponsors.placed', { name: file, zone: zoneLabel(placement) }));
+  change(() => patch(file, { placement }));
 }
 
 // Dragging: an image of this editor, or files of the computer
@@ -194,66 +204,66 @@ function onPlacement(event: Event): void {
   move(selected.value.file, (event.target as HTMLSelectElement).value as Placement);
 }
 
-async function onRename(event: Event): Promise<void> {
-  const image = selected.value;
-  if (!image) return;
-  const input = event.target as HTMLInputElement;
-  const name = input.value.trim();
-  if (name === baseName(image.file)) return;
-  if (name === '') {
-    input.value = baseName(image.file);
-    return;
-  }
-  const renamed = await change(() => patch(image.file, { name }), t('sponsors.renamed', { name: image.file, to: `${name}${extension(image.file)}` }));
-  if (renamed) selectedFile.value = renamed.answer.file;
-  else input.value = baseName(image.file);
-}
-
 async function onDelete(image: SponsorImage): Promise<void> {
   if (!confirm(t('sponsors.confirmDelete', { name: image.file }))) return;
   if (await change(() => remove(imagePath(image.file)), t('sponsors.deleted', { name: image.file }))) {
+    fields.discard(`name/${image.file}`);
     if (selectedFile.value === image.file) selectedFile.value = null;
     selectedZone.value = image.placement;
   }
 }
 
-/** Saves settings of the zone edited (null: the inherited one again). */
-function saveZone(changes: { size?: number | null; speed?: number | null; direction?: ScrollDirection | null }): void {
-  const placement = zone.value;
-  change(
-    () => patchJson(folderPath.value, { zones: { [placement]: changes } }),
-    t('sponsors.zoneSaved', { zone: zoneLabel(placement) }),
-  );
+/** Saves settings of a zone (null: the inherited one again). */
+const saveZone = (placement: Placement, changes: { size?: number | null; speed?: number | null; direction?: ScrollDirection | null }) =>
+  change(() => patchJson(folderPath.value, { zones: { [placement]: changes } }));
+
+// The fields typed in: name/<file>, size/<zone> and speed/<zone>
+const fields = useTypedFields(async (field, text) => {
+  const [kind, target] = [field.slice(0, field.indexOf('/')), field.slice(field.indexOf('/') + 1)];
+  return kind === 'name' ? rename(target, text.trim()) : saveNumber(kind as 'size' | 'speed', target as Placement, text.trim());
+});
+// Said with what is wrong in the fields, while it is typed in one
+const takeError = () => {
+  const problem = error.value;
+  error.value = null;
+  return problem ?? '';
+};
+
+async function rename(file: string, name: string): Promise<string | null> {
+  // Deleted meanwhile
+  if (!images.value.some((image) => image.file === file) || name === baseName(file)) return null;
+  if (name === '') return t('sponsors.nameMissing');
+  const done = await change(async () => {
+    renamed = { from: file, to: (await patch(file, { name })).file };
+  });
+  return done ? null : takeError();
 }
 
 /** A size or a speed typed: a whole number in its limits, or nothing for the inherited one. */
-function onNumber(name: 'size' | 'speed', event: Event): void {
-  const input = event.target as HTMLInputElement;
-  const text = input.value.trim();
+async function saveNumber(name: 'size' | 'speed', placement: Placement, text: string): Promise<string | null> {
   const value = text === '' ? null : Number(text);
-  const { min, max } = limitsOf(name);
-  const current = own.value[name] ?? null;
-  if (value !== null && !(Number.isInteger(value) && value >= min && value <= max)) {
-    message.value = null;
-    error.value = t('sponsors.valueInvalid', { min, max });
-    input.value = current === null ? '' : String(current);
-    return;
-  }
-  if (value !== current) saveZone({ [name]: value });
+  const { min, max } = name === 'size' ? SPONSOR_SIZE_LIMITS[placement] : SPONSOR_SPEED_LIMITS;
+  if (value !== null && !(Number.isInteger(value) && value >= min && value <= max)) return t('sponsors.valueInvalid', { min, max });
+  return (await saveZone(placement, { [name]: value })) ? null : takeError();
 }
+
+/** What to bind on a field; `saved`: its text as it is saved. */
+const typedField = (field: string, saved: string) => ({
+  value: fields.textOf(field, saved),
+  onInput: (event: Event) => fields.type(field, (event.target as HTMLInputElement).value, saved),
+  onChange: () => fields.leave(field),
+});
+// For the tab of the editor: each change is saved at once
+reportTabState(() => worstState([error.value ? 'wrong' : busy.value ? 'unsaved' : 'saved', fields.state.value]));
 
 function onDirection(event: Event): void {
   const value = (event.target as HTMLSelectElement).value;
-  saveZone({ direction: value === '' ? null : (value as ScrollDirection) });
+  saveZone(zone.value, { direction: value === '' ? null : (value as ScrollDirection) });
 }
 </script>
 
 <template>
   <div class="sponsor-editor" :data-testid="`sponsor-editor-${scope}`">
-    <p class="muted small">
-      {{ $t('sponsors.dragHint') }}
-      <template v-if="scope !== 'all'">{{ $t('sponsors.inheritedHint') }}</template>
-    </p>
     <div class="board">
       <section
         v-for="placement in PLACEMENTS"
@@ -308,15 +318,13 @@ function onDirection(event: Event): void {
       <section class="centre" :aria-label="$t('sponsors.editing')">
         <template v-if="selected">
           <img class="preview" :src="selected.url" :alt="baseName(selected.file)" />
-          <label class="field">
+          <label class="field" :class="fields.highlight(`name/${selected.file}`)">
             <span>{{ $t('sponsors.name') }}</span>
             <span class="name">
               <input
+                v-bind="typedField(`name/${selected.file}`, baseName(selected.file))"
                 type="text"
-                :value="baseName(selected.file)"
-                :disabled="busy"
                 :aria-label="$t('sponsors.nameOf', { name: selected.file })"
-                @change="onRename"
                 @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
               />
               <span class="muted mono">{{ extension(selected.file) }}</span>
@@ -336,20 +344,18 @@ function onDirection(event: Event): void {
 
         <div class="zone-settings">
           <h4>{{ $t('sponsors.zone', { zone: zoneLabel(zone) }) }}</h4>
-          <label v-for="name in ['size', 'speed'] as const" :key="name" class="field">
+          <label v-for="name in ['size', 'speed'] as const" :key="name" class="field" :class="fields.highlight(`${name}/${zone}`)">
             <span>{{ $t(name === 'speed' ? 'sponsors.speed' : isRow ? 'sponsors.height' : 'sponsors.width', limitsOf(name)) }}</span>
             <span class="number">
               <input
-                :key="`${zone}-${own[name]}`"
+                :key="zone"
+                v-bind="typedField(`${name}/${zone}`, String(own[name] ?? ''))"
                 type="number"
                 :min="limitsOf(name).min"
                 :max="limitsOf(name).max"
                 step="1"
-                :value="own[name] ?? ''"
                 :placeholder="inherited ? String(inherited[name]) : ''"
-                :disabled="busy"
                 :aria-label="$t(name === 'size' ? 'sponsors.sizeOf' : 'sponsors.speedOf', { zone: zoneLabel(zone) })"
-                @change="onNumber(name, $event)"
                 @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
               />
               <span class="muted">{{ name === 'size' ? 'px' : 'px/s' }}</span>
@@ -371,7 +377,9 @@ function onDirection(event: Event): void {
       </section>
     </div>
     <p v-if="message" class="alert hint" role="status">{{ message }}</p>
-    <p v-if="error" class="alert error" role="alert">{{ error }}</p>
+    <div v-if="error || fields.problems.value.length > 0" class="alert error" role="alert">
+      <div v-for="problem in [error, ...fields.problems.value].filter(Boolean)" :key="problem!">{{ problem }}</div>
+    </div>
   </div>
 </template>
 

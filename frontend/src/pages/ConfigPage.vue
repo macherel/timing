@@ -2,9 +2,13 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { ApiError, errorText, getJson, postJson, putJson } from '../api';
+import { ApiError, errorText, getJson, putJson } from '../api';
 import type { ConfigFileResponse, Gate, HidInterface, RecentReport } from '../types';
+import { changedParts, useAutoSave, type Parts, type TabState } from '../composables/useAutoSave';
+import { collectTabStates } from '../composables/useTabStates';
 import { useHardwareStatus } from '../composables/useHardwareStatus';
+import { provideUnsavedParts } from '../composables/useUnsavedParts';
+import { configParts, refusedUnits, unitsOf, withSavedUnits, wrongParts } from '../config/partialConfig';
 import {
   emptyForm,
   emptyDevice,
@@ -22,7 +26,9 @@ import {
   type ConfigForm,
   type DeviceForm,
   type GateStatus,
+  type LineForm,
 } from '../config/configForm';
+import HelpMark from '../components/HelpMark.vue';
 import DeviceEditor from '../components/config/DeviceEditor.vue';
 import LineEditor from '../components/config/LineEditor.vue';
 import WorkDirPanel from '../components/config/WorkDirPanel.vue';
@@ -34,10 +40,8 @@ import ToastMessage from '../components/ToastMessage.vue';
 import PageTabs from '../components/PageTabs.vue';
 import { checkLock, unlockAdmin } from '../adminLock';
 
-// Delay between the last change and the server-side validation
-const VALIDATE_DELAY_MS = 300;
-// How long the "Saved" confirmation stays visible; errors and warnings stay until the next action
-const SAVED_MESSAGE_MS = 4000;
+// How often the page looks whether config.yaml was changed outside it (by hand, or from another page)
+const FOLLOW_MS = 2000;
 // How long the detection of a button waits for a press
 const DETECT_TIMEOUT_MS = 20_000;
 
@@ -45,8 +49,6 @@ const { t } = useI18n();
 
 const path = ref('');
 const form = ref<ConfigForm>(emptyForm());
-// The config as last loaded or saved, to know whether the form has unsaved changes
-const savedSnapshot = ref('');
 // Modification time of the file the page loaded, sent back on save to detect concurrent changes
 const modifiedAt = ref<number | null>(null);
 const fileExists = ref(false);
@@ -58,15 +60,7 @@ const showPassword = ref(false);
 const loadError = ref<string | null>(null);
 
 const problems = ref<string[]>([]);
-const validating = ref(false);
-const saving = ref(false);
-const message = ref<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
-let messageTimer: ReturnType<typeof setTimeout> | undefined;
-watch(message, (current) => {
-  clearTimeout(messageTimer);
-  if (current?.kind === 'ok') messageTimer = setTimeout(() => (message.value = null), SAVED_MESSAGE_MS);
-});
-const conflict = ref(false);
+const message = ref<{ kind: 'error' | 'warn'; text: string } | null>(null);
 // The gate waiting for a button press (see startDetection)
 const detection = ref<{
   lineKey: number;
@@ -102,22 +96,43 @@ watch(hardwareStatus, (current) => {
   if (describe(sorted) !== describe(connectedModels.value)) connectedModels.value = sorted;
 });
 
-const config = computed(() => toConfig(form.value));
-const isDirty = computed(() => loaded.value && JSON.stringify(config.value) !== savedSnapshot.value);
+// The form of config.yaml as it is saved
+let savedForm = emptyForm();
+const copyOf = (edited: ConfigForm): ConfigForm => JSON.parse(JSON.stringify(edited));
+const { state: saveState, dirty: isDirty, saved: savedParts, unsaved, stateOf, wrong, setWrong, flush, fieldLeft, markSaved } = useAutoSave(() => configParts(form.value), save);
+/** Whether a part is to be highlighted: of a new line or device, all of it rather than each of its fields. */
+function isUnsaved(name: string): boolean {
+  const item = name.split('.').slice(0, 2).join('.');
+  return unsaved.value.has(name) && (item === name || !unsaved.value.has(item));
+}
+const part = provideUnsavedParts(isUnsaved, (name) => wrong.value.has(name));
+/** Whether the line and the device of a gate are not saved as they are shown: the app does not listen to it yet. */
+function isGateUnsaved(line: LineForm, gate: Gate): boolean {
+  const places = [`lines.${line.key}.${gate}.`, `lines.${line.key}.enabled`, `devices.${line[gate].deviceKey}.`];
+  return [...unsaved.value].some((name) => places.some((place) => name.startsWith(place)));
+}
+// Back to what is saved: nothing wrong any more
+watch(isDirty, (changed) => {
+  if (changed) return;
+  problems.value = [];
+  if (message.value?.kind === 'error') message.value = null;
+});
+// The problems of the form are those the server found on the last save: not shown while it is being changed
+const checking = computed(() => saveState.value === 'pending' || saveState.value === 'saving');
 
 // Whether the devices of each line can record its crossings right now, by line key. Replaced only when it changes,
 // for the same reason as connectedModels
 type LineStatus = Record<Gate, GateStatus>;
 const lineStatuses = shallowRef(new Map<number, LineStatus>());
 watch(
-  [hardwareStatus, form, isDirty],
+  [hardwareStatus, form, unsaved],
   () => {
     const next = new Map<number, LineStatus>(
       form.value.lines.map((line) => [
         line.key,
         {
-          start: gateStatus(line, 'start', form.value.devices, hardwareStatus.value, isDirty.value),
-          finish: gateStatus(line, 'finish', form.value.devices, hardwareStatus.value, isDirty.value),
+          start: gateStatus(line, 'start', form.value.devices, hardwareStatus.value, isGateUnsaved(line, 'start')),
+          finish: gateStatus(line, 'finish', form.value.devices, hardwareStatus.value, isGateUnsaved(line, 'finish')),
         },
       ]),
     );
@@ -131,71 +146,101 @@ const readyLines = computed(
 );
 const hardwareChecked = computed(() => hardwareStatus.value !== null);
 const groupedProblems = computed(() => groupProblems(problems.value));
-const canSave = computed(
-  () =>
-    loaded.value &&
-    !invalidFile.value &&
-    (isDirty.value || !fileExists.value) &&
-    problems.value.length === 0 &&
-    !validating.value &&
-    !saving.value,
-);
-
 async function load(): Promise<void> {
-  if (isDirty.value && !confirm(t('config.confirmDiscard'))) return;
-  stopDetection();
   try {
-    const file = await getJson<ConfigFileResponse>('/api/config');
-
-    path.value = file.path;
-    modifiedAt.value = file.modifiedAt;
-    fileExists.value = file.modifiedAt !== null;
-    invalidFile.value = file.config === null && file.content ? { content: file.content, problems: file.problems } : null;
-    setForm(file.config ? toForm(file.config) : emptyForm());
-    loadError.value = null;
-    conflict.value = false;
-    message.value = null;
+    show(await getJson<ConfigFileResponse>('/api/config'));
   } catch (e) {
     loadError.value = errorText(e);
   }
 }
 
-function setForm(newForm: ConfigForm): void {
-  form.value = newForm;
-  savedSnapshot.value = JSON.stringify(toConfig(newForm));
+/** Shows config.yaml as it is on the disk. */
+function show(file: ConfigFileResponse): void {
+  stopDetection();
+  path.value = file.path;
+  modifiedAt.value = file.modifiedAt;
+  fileExists.value = file.modifiedAt !== null;
+  invalidFile.value = file.config === null && file.content ? { content: file.content, problems: file.problems } : null;
+  form.value = file.config ? toForm(file.config) : emptyForm();
+  savedForm = copyOf(form.value);
+  markSaved();
+  problems.value = [];
   loaded.value = true;
+  loadError.value = null;
 }
 
-/** The file on disk is invalid: edit it in the form from scratch, overwriting it on save. */
+/** Follows config.yaml when it is changed outside this page, unless the form has changes not saved yet. */
+async function follow(): Promise<void> {
+  if (document.visibilityState !== 'visible' || isDirty.value) return;
+  const before = modifiedAt.value;
+  const file = await getJson<ConfigFileResponse>('/api/config').catch(() => null);
+  // Not an answer from before a change made, or saved, meanwhile
+  if (!file || isDirty.value || modifiedAt.value !== before) return;
+  if (!loaded.value || file.modifiedAt !== before) show(file);
+}
+const followTimer = setInterval(follow, FOLLOW_MS);
+
+/** The file on disk is invalid: edit it in the form from scratch, which replaces it. */
 function startOver(): void {
   if (!confirm(t('config.confirmStartOver'))) return;
   invalidFile.value = null;
-  savedSnapshot.value = '';
+  // Nothing of the form is in the file
+  savedForm = emptyForm();
+  markSaved({});
 }
 
-async function save(): Promise<void> {
-  saving.value = true;
-  message.value = null;
-  try {
-    ({ modifiedAt: modifiedAt.value } = await putJson<{ modifiedAt: number }>('/api/config', { config: config.value, modifiedAt: modifiedAt.value }));
-    fileExists.value = true;
-    savedSnapshot.value = JSON.stringify(config.value);
-    message.value = { kind: 'ok', text: t('config.saved') };
-    // The browser that sets the password stays unlocked; the others are locked
-    if (config.value.adminPassword !== undefined) await unlockAdmin(config.value.adminPassword);
-    else await checkLock();
-  } catch (e) {
-    if (!(e instanceof ApiError)) {
-      message.value = { kind: 'error', text: t('config.notSaved', { error: errorText(e) }) };
-    } else if (e.status === 409) {
-      conflict.value = true;
-      message.value = { kind: 'warn', text: t('config.conflict') };
-    } else {
-      problems.value = e.problems;
-      message.value = { kind: 'error', text: t('config.notSavedHttp', { status: e.status }) };
+/** Saves the changes that can be: what the server finds wrong is sent as it is saved, and why is shown. */
+async function save(): Promise<Parts | 'retry'> {
+  const typed = copyOf(form.value);
+  const before = savedParts.value!;
+  const changed = unitsOf(changedParts(configParts(typed), before));
+  const refused = new Set<string>();
+  // The problems of the form as it is: those found next come from what was left out
+  let found: string[] | null = null;
+  setWrong([], {});
+  for (;;) {
+    const kept = withSavedUnits(typed, savedForm, refused);
+    const parts = configParts(kept);
+    if (changedParts(parts, before).size === 0) {
+      problems.value = found ?? [];
+      return before;
     }
-  } finally {
-    saving.value = false;
+    const config = toConfig(kept);
+    try {
+      ({ modifiedAt: modifiedAt.value } = await putJson<{ modifiedAt: number }>('/api/config', { config, modifiedAt: modifiedAt.value }));
+    } catch (e) {
+      if (!(e instanceof ApiError)) {
+        message.value = { kind: 'error', text: t('config.notSaved', { error: errorText(e) }) };
+        return 'retry';
+      }
+      if (e.status === 409) {
+        await load();
+        message.value = { kind: 'warn', text: t('config.conflict') };
+        return savedParts.value!;
+      }
+      const left = new Set([...changed].filter((unit) => !refused.has(unit)));
+      if (e.status !== 422 || left.size === 0) {
+        message.value = { kind: 'error', text: t('config.notSaved', { error: errorText(e) }) };
+        problems.value = found ?? [];
+        return before;
+      }
+      if (!found) {
+        found = e.problems;
+        setWrong(wrongParts(found, typed), configParts(typed));
+      }
+      for (const unit of refusedUnits(e.problems, kept, left)) refused.add(unit);
+      continue;
+    }
+    const passwordChanged = kept.adminPassword !== savedForm.adminPassword;
+    savedForm = kept;
+    fileExists.value = true;
+    problems.value = found ?? [];
+    message.value = null;
+    if (passwordChanged) {
+      // The browser that sets the password stays unlocked; the others are locked
+      await (config.adminPassword === undefined ? checkLock() : unlockAdmin(config.adminPassword)).catch(() => checkLock());
+    }
+    return parts;
   }
 }
 
@@ -303,7 +348,7 @@ const route = useRoute();
 const router = useRouter();
 
 // Tabs, each with its URL: /config (lines), /config/devices, /config/network, /config/access, /config/folder,
-// /config/sponsors, /config/theme. The form stays whole across them: one save writes every tab. The folder tab is not
+// /config/sponsors, /config/theme. The form stays whole across them: a save writes every tab, but what is wrong. The folder tab is not
 // part of the form: the working directory holds config.yaml, so another one is chosen there even when config.yaml is
 // invalid. Nor are the sponsors tab (the sponsor images of every competition) and the theme tab (the general theme),
 // each change saved at once
@@ -312,19 +357,32 @@ const TABS = ['lines', 'devices', 'network', 'access', 'folder', 'sponsors', 'th
 const OWN_TABS: readonly Tab[] = ['folder', 'sponsors', 'theme'];
 type Tab = (typeof TABS)[number];
 const tab = computed<Tab>(() => (TABS.find((name) => name !== 'lines' && name === route.params.tab) ?? 'lines'));
-const problemCount = (byIndex: Map<number, string[]>) => (validating.value ? 0 : [...byIndex.values()].reduce((sum, list) => sum + list.length, 0));
+/** The tab that shows a part of the form (see partialConfig.ts). */
+function tabOf(name: string): Tab {
+  if (/^lines\b/.test(name)) return 'lines';
+  if (/^devices\b/.test(name) || /discovery/i.test(name)) return 'devices';
+  return name === 'adminPassword' ? 'access' : 'network';
+}
+// The editors of the tabs that are not part of the form are only there while shown
+const shownState = collectTabStates();
+/** Whether the changes of a tab are saved, for its dot: none when config.yaml cannot be read. */
+function tabState(name: Tab): TabState | null {
+  if (OWN_TABS.includes(name)) return name === tab.value ? shownState.value : 'saved';
+  if (invalidFile.value) return null;
+  return stateOf((part) => tabOf(part) === name);
+}
 const tabs = computed(() =>
   TABS.map((name) => ({
     key: name,
     label: t(`config.tabs.${name}`),
     to: { name: 'config', params: name === 'lines' ? {} : { tab: name } },
-    count: name === 'lines' ? problemCount(groupedProblems.value.byLine) : name === 'devices' ? problemCount(groupedProblems.value.byDevice) : 0,
+    state: tabState(name),
   })),
 );
 
 /**
  * "Add to configuration" on the Diagnostics page opens /config/devices?add=<vid>:<pid>&name=<product>:
- * adds a device with those IDs, left unsaved for the user to complete.
+ * adds a device with those IDs, for the user to complete.
  */
 function addDeviceFromLink(): void {
   const [vendorId, productId] = String(route.query.add ?? '').split(':');
@@ -353,82 +411,24 @@ function moveDevice(index: number, delta: number): void {
   form.value.devices.splice(index + delta, 0, device);
 }
 
-// Server-side validation, so the rules are exactly the ones the app applies
-let validateTimer: ReturnType<typeof setTimeout> | undefined;
-let validationRun = 0;
-watch(
-  config,
-  () => {
-    clearTimeout(validateTimer);
-    validating.value = true;
-    validateTimer = setTimeout(async () => {
-      const run = ++validationRun;
-      try {
-        const body = await postJson<{ problems: string[] }>('/api/config/validate', { config: config.value });
-        // An older request answering late must not overwrite a newer result
-        if (run === validationRun) problems.value = body.problems;
-      } catch (e) {
-        if (run === validationRun) problems.value = [t('config.cannotValidate', { error: errorText(e) })];
-      } finally {
-        if (run === validationRun) validating.value = false;
-      }
-    }, VALIDATE_DELAY_MS);
-  },
-  { deep: true },
-);
-
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 's' && (event.ctrlKey || event.metaKey)) {
-    event.preventDefault();
-    if (canSave.value) save();
-  }
-}
-
-function onBeforeUnload(event: BeforeUnloadEvent): void {
-  if (isDirty.value) event.preventDefault();
-}
-
-onBeforeRouteLeave(() => !isDirty.value || confirm(t('config.confirmLeave')));
+onBeforeRouteLeave(async () => (await flush()) || confirm(t('config.confirmLeave')));
 onMounted(async () => {
   await load();
   if (loaded.value && !invalidFile.value) addDeviceFromLink();
-  window.addEventListener('beforeunload', onBeforeUnload);
-  window.addEventListener('keydown', onKeydown);
 });
-onUnmounted(() => {
-  clearTimeout(validateTimer);
-  clearTimeout(messageTimer);
-  window.removeEventListener('beforeunload', onBeforeUnload);
-  window.removeEventListener('keydown', onKeydown);
-});
+onUnmounted(() => clearInterval(followTimer));
 </script>
 
 <template>
   <main class="page">
-    <!-- The page title is in the navigation bar -->
-    <header class="page-header">
-      <div class="actions">
-        <button type="button" class="secondary" @click="load">{{ $t('config.reloadFromDisk') }}</button>
-        <button type="button" :disabled="!canSave" title="Ctrl+S" @click="save">
-          {{ saving ? $t('config.saving') : $t('common.save') }}
-        </button>
-      </div>
-    </header>
-
     <p v-if="loadError" class="alert error">{{ $t('config.loadError', { error: loadError }) }}</p>
 
     <template v-if="loaded">
       <p class="muted">
         <span class="mono">{{ path }}</span>
+        <HelpMark v-if="!invalidFile" :text="$t('config.rewriteNote')" />
         <span v-if="!fileExists"> · {{ $t('config.fileMissing') }}</span>
-        <span v-else-if="isDirty"> · {{ $t('config.unsaved') }}</span>
-        <span v-else> · {{ $t('config.savedState') }}</span>
-        <span v-if="!invalidFile">
-          ·
-          <span v-if="validating">{{ $t('config.checking') }}</span>
-          <span v-else-if="problems.length === 0" class="ok-text">{{ $t('config.valid') }}</span>
-          <span v-else class="error-text">{{ $t('config.problems', problems.length) }}</span>
-        </span>
+        <span v-if="problems.length > 0 && !checking" class="error-text"> · {{ $t('config.problems', problems.length) }}</span>
         <span v-if="!invalidFile && enabledLines.length > 0 && hardwareChecked">
           ·
           <span :class="readyLines === enabledLines.length ? 'ok-text' : 'error-text'" data-testid="lines-ready">
@@ -441,15 +441,12 @@ onUnmounted(() => {
         <Transition name="toast">
           <ToastMessage v-if="message" :kind="message.kind" @close="message = null">
             {{ message.text }}
-            <button v-if="conflict" type="button" class="secondary inline" @click="load">{{ $t('common.reload') }}</button>
           </ToastMessage>
         </Transition>
       </Teleport>
 
       <template v-if="!invalidFile && !OWN_TABS.includes(tab)">
-        <p class="muted small">{{ $t('config.rewriteNote') }}</p>
-
-        <ul v-if="groupedProblems.general.length > 0 && !validating" class="alert error problems">
+        <ul v-if="groupedProblems.general.length > 0 && !checking" class="alert error problems">
           <li v-for="problem in groupedProblems.general" :key="problem">{{ problem }}</li>
         </ul>
       </template>
@@ -462,25 +459,26 @@ onUnmounted(() => {
           <ul>
             <li v-for="problem in invalidFile.problems" :key="problem">{{ problem }}</li>
           </ul>
-          <p>{{ $t('config.invalidFileFix', { button: $t('config.reloadFromDisk') }) }}</p>
+          <p>{{ $t('config.invalidFileFix') }}</p>
           <button type="button" class="secondary inline" @click="startOver">{{ $t('config.startOver') }}</button>
         </div>
         <pre class="raw">{{ invalidFile.content }}</pre>
       </section>
 
       <template v-if="!invalidFile">
-        <!-- Every panel stays in the page: the form is saved as a whole -->
+        <!-- Every panel stays in the page: what is not saved yet is on any of them. A field left is saved at once -->
+        <div @change="fieldLeft">
         <section v-show="tab === 'lines'" id="panel-lines" role="tabpanel" aria-labelledby="tab-lines" class="card panel">
           <section>
+            <div class="help-corner"><HelpMark :text="$t('config.linesHint')" /></div>
             <p v-if="form.lines.length === 0" class="muted">{{ $t('config.noLine') }}</p>
-            <p v-else class="muted small">{{ $t('config.linesHint') }}</p>
             <LineEditor
               v-for="(line, index) in form.lines"
               :key="line.key"
               v-model="form.lines[index]"
               :index="index"
               :count="form.lines.length"
-              :problems="validating ? [] : (groupedProblems.byLine.get(index) ?? [])"
+              :problems="checking ? [] : (groupedProblems.byLine.get(index) ?? [])"
               :devices="form.devices"
               :status="lineStatuses.get(line.key) ?? null"
               :detecting="detection?.lineKey === line.key ? detection.gate : null"
@@ -495,16 +493,15 @@ onUnmounted(() => {
         </section>
         <section v-show="tab === 'devices'" id="panel-devices" role="tabpanel" aria-labelledby="tab-devices" class="card panel">
           <section>
-            <h2>{{ $t('config.devices') }}</h2>
+            <h2>{{ $t('config.devices') }} <HelpMark :text="$t('config.devicesHint')" /></h2>
             <p v-if="form.devices.length === 0" class="muted">{{ $t('config.noDevice') }}</p>
-            <p v-else class="muted small">{{ $t('config.devicesHint') }}</p>
             <DeviceEditor
               v-for="(device, index) in form.devices"
               :key="device.key"
               v-model="form.devices[index]"
               :index="index"
               :count="form.devices.length"
-              :problems="validating ? [] : (groupedProblems.byDevice.get(index) ?? [])"
+              :problems="checking ? [] : (groupedProblems.byDevice.get(index) ?? [])"
               :connected-models="connectedModels"
               :used-by="linesUsing(device)"
               @remove="removeDevice(index)"
@@ -513,21 +510,20 @@ onUnmounted(() => {
             <button type="button" class="secondary" @click="addDevice">{{ $t('config.addDevice') }}</button>
           </section>
           <section>
-            <h2>{{ $t('config.discovery.title') }}</h2>
-            <label class="switch">
+            <h2>{{ $t('config.discovery.title') }} <HelpMark :text="$t('config.discovery.hint')" /></h2>
+            <label class="switch" v-bind="part('useDiscoveryFilter')">
               <input v-model="form.useDiscoveryFilter" type="checkbox" />
               {{ $t('config.discovery.enable') }}
             </label>
             <div v-if="form.useDiscoveryFilter" class="row">
-              <label class="field">
+              <label class="field" v-bind="part('discoveryUsagePage')">
                 <span>{{ $t('hid.usagePage') }}</span>
                 <input v-model="form.discoveryUsagePage" type="text" inputmode="numeric" class="short" />
               </label>
-              <label class="field">
+              <label class="field" v-bind="part('discoveryUsage')">
                 <span>{{ $t('hid.usage') }}</span>
                 <input v-model="form.discoveryUsage" type="text" inputmode="numeric" class="short" />
               </label>
-              <span class="muted small">{{ $t('config.discovery.hint') }}</span>
             </div>
           </section>
         </section>
@@ -535,30 +531,28 @@ onUnmounted(() => {
           <section>
             <h2>{{ $t('config.port.title') }}</h2>
             <div class="row">
-              <label class="field">
-                <span>{{ $t('config.port.label') }}</span>
+              <label class="field" v-bind="part('port')">
+                <span>{{ $t('config.port.label') }} <HelpMark :text="$t('config.port.hint')" /></span>
                 <input v-model="form.port" type="text" inputmode="numeric" class="short" placeholder="3001" />
               </label>
-              <span class="muted small">{{ $t('config.port.hint') }}</span>
             </div>
           </section>
           <HttpsPanel v-model:use-https="form.useHttps" v-model:port="form.httpsPort" :http-port="form.port" />
           <section>
-            <h2>{{ $t('config.sync.title') }}</h2>
-            <label class="switch">
+            <h2>{{ $t('config.sync.title') }} <HelpMark :text="$t('config.sync.hint')" /></h2>
+            <label class="switch" v-bind="part('useSync')">
               <input v-model="form.useSync" type="checkbox" />
               {{ $t('config.sync.enable') }}
             </label>
             <div v-if="form.useSync" class="row">
-              <label class="field">
+              <label class="field" v-bind="part('syncKey')">
                 <span>{{ $t('config.sync.key') }}</span>
                 <input v-model="form.syncKey" type="text" :placeholder="$t('config.sync.keyPlaceholder')" />
               </label>
-              <label class="field">
+              <label class="field" v-bind="part('syncName')">
                 <span>{{ $t('config.sync.name') }}</span>
                 <input v-model="form.syncName" type="text" :placeholder="$t('config.sync.namePlaceholder')" />
               </label>
-              <span class="muted small">{{ $t('config.sync.hint') }}</span>
             </div>
           </section>
           <MirrorPanel v-model:enabled="form.useMirror" v-model:url="form.mirrorUrl" v-model:secret="form.mirrorKey" :active="tab === 'network'" />
@@ -566,8 +560,8 @@ onUnmounted(() => {
         <section v-show="tab === 'access'" id="panel-access" role="tabpanel" aria-labelledby="tab-access" class="card panel">
           <section>
             <div class="row">
-              <label class="field">
-                <span>{{ $t('config.password.label') }}</span>
+              <label class="field" v-bind="part('adminPassword')">
+                <span>{{ $t('config.password.label') }} <HelpMark :text="$t('config.password.hint')" /></span>
                 <span class="password">
                   <input
                     v-model="form.adminPassword"
@@ -580,18 +574,16 @@ onUnmounted(() => {
                   </button>
                 </span>
               </label>
-              <span class="muted small">{{ $t('config.password.hint') }}</span>
             </div>
           </section>
         </section>
-
+        </div>
       </template>
       <section v-if="tab === 'folder'" id="panel-folder" role="tabpanel" aria-labelledby="tab-folder" class="card panel">
         <WorkDirPanel :dirty="isDirty" />
       </section>
       <section v-if="tab === 'sponsors'" id="panel-sponsors" role="tabpanel" aria-labelledby="tab-sponsors" class="card panel">
-        <h3>{{ $t('sponsors.folders.all') }}</h3>
-        <p class="muted small">{{ $t('sponsors.hint') }}</p>
+        <h3>{{ $t('sponsors.folders.all') }} <HelpMark :text="[$t('sponsors.hint'), $t('sponsors.dragHint')]" /></h3>
         <SponsorEditor scope="all" />
       </section>
       <section v-if="tab === 'theme'" id="panel-theme" role="tabpanel" aria-labelledby="tab-theme" class="card panel">
@@ -612,17 +604,6 @@ onUnmounted(() => {
 }
 .panel h2 {
   margin-top: 0;
-}
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.actions {
-  display: flex;
-  gap: 8px;
 }
 .row {
   display: flex;

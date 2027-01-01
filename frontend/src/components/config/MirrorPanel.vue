@@ -2,7 +2,9 @@
 import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMirror } from '../../composables/useMirror';
+import { useUnsavedParts } from '../../composables/useUnsavedParts';
 import { competitions, competitionsLoaded, loadCompetitions } from '../../selection';
+import HelpMark from '../HelpMark.vue';
 
 /**
  * The public mirror this computer publishes on (see publishService.ts in the backend): its settings, kept in config.yaml
@@ -14,6 +16,7 @@ const secret = defineModel<string>('secret', { required: true });
 // active: whether the tab is shown
 const props = defineProps<{ active: boolean }>();
 const { t, locale } = useI18n();
+const part = useUnsavedParts();
 
 const { mirror } = useMirror(toRef(props, 'active'));
 if (!competitionsLoaded.value) loadCompetitions();
@@ -35,22 +38,20 @@ const publishedAt = computed(() =>
 
 <template>
   <section data-testid="mirror-panel">
-    <h2>{{ $t('mirror.title') }}</h2>
-    <p class="muted small">{{ $t('mirror.what') }}</p>
-    <label class="switch">
+    <h2>{{ $t('mirror.title') }} <HelpMark :text="$t('mirror.what')" /></h2>
+    <label class="switch" v-bind="part('useMirror')">
       <input v-model="enabled" type="checkbox" data-testid="mirror-enabled" />
       {{ $t('mirror.enable') }}
     </label>
     <div v-if="enabled" class="row">
-      <label class="field">
+      <label class="field" v-bind="part('mirrorUrl')">
         <span>{{ $t('mirror.url') }}</span>
         <input v-model="url" type="text" inputmode="url" class="url" autocapitalize="off" spellcheck="false" placeholder="https://" data-testid="mirror-url" />
       </label>
-      <label class="field">
-        <span>{{ $t('mirror.key') }}</span>
+      <label class="field" v-bind="part('mirrorKey')">
+        <span>{{ $t('mirror.key') }} <HelpMark :text="$t('mirror.keyHint')" /></span>
         <input v-model="secret" type="text" class="key" autocomplete="off" autocapitalize="off" spellcheck="false" data-testid="mirror-key" />
       </label>
-      <span class="muted small">{{ $t('mirror.keyHint') }}</span>
     </div>
     <p v-else-if="mirror?.enabled" class="alert warn small" data-testid="mirror-left">{{ $t('mirror.left') }}</p>
   </section>

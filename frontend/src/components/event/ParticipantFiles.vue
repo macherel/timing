@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { errorText, eventPath, putFile } from '../../api';
+import { reportTabState } from '../../composables/useTabStates';
 import type { EventFile } from '../../types';
 import FileTable from './FileTable.vue';
 
@@ -31,6 +32,7 @@ const hasResults = computed(() => props.files.some((file) => file.kind === 'resu
 const busy = ref(false);
 const message = ref<string | null>(null);
 const error = ref<string | null>(null);
+reportTabState(() => (error.value ? 'wrong' : busy.value ? 'unsaved' : 'saved'));
 const addInput = ref<HTMLInputElement | null>(null);
 const replaceInput = ref<HTMLInputElement | null>(null);
 // The file that "Replace" writes over
@@ -152,10 +154,7 @@ onUnmounted(() => {
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
-    <p class="muted">
-      {{ $t('files.participantsHint') }}
-      <template v-if="count !== null"> {{ $t('files.count', { n: count }, count) }}</template>
-    </p>
+    <p v-if="count !== null" class="muted">{{ $t('files.count', { n: count }, count) }}</p>
 
     <FileTable :files="participantFiles" :path="filePath" :empty="$t('files.noParticipantFile', { name: competitorsFile })" :highlighted="dropTarget">
       <template #actions="{ file }">

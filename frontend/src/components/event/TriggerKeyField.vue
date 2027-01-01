@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { canTrigger, keyLabel } from '../../race/keys';
+import HelpMark from '../HelpMark.vue';
 
 /** The key that starts and finishes the runs of an event timed by hand, as its KeyboardEvent.code: pressed to choose it. */
 const code = defineModel<string>({ required: true });
@@ -83,7 +84,7 @@ onUnmounted(() => {
 
 <template>
   <div class="trigger-key">
-    <span class="key-label">{{ $t('settings.triggerKey.label') }}</span>
+    <span class="key-label">{{ $t('settings.triggerKey.label') }} <HelpMark :text="$t('settings.triggerKey.hint')" /></span>
     <div class="key-row">
       <kbd data-testid="trigger-key">{{ name }}</kbd>
       <button v-if="!choosingKey" type="button" class="secondary" @click="chooseKey">{{ $t('settings.triggerKey.change') }}</button>
@@ -92,7 +93,6 @@ onUnmounted(() => {
         <button type="button" class="secondary" @click="stopChoosingKey">{{ $t('common.cancel') }}</button>
       </template>
     </div>
-    <p class="muted small">{{ $t('settings.triggerKey.hint') }}</p>
   </div>
 </template>
 
@@ -125,9 +125,5 @@ onUnmounted(() => {
 .choosing {
   color: var(--accent);
   font-weight: 600;
-}
-.small {
-  font-size: 0.85em;
-  margin-top: 6px;
 }
 </style>

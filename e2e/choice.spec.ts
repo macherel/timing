@@ -134,8 +134,8 @@ test('locks a whole competition from the list, and unlocks it, unless the admini
   await expect(page.getByRole('button', { name: 'Ready to start' })).toBeEnabled();
 
   // Not in the settings of the event, nor in the list while the administration is locked
-  await page.goto('/CFM26/100m/config/lock');
-  await expect(page.getByText('Always open, ignores the period')).toBeVisible();
+  await page.goto('/CFM26/100m/config');
+  await expect(page.locator('label.open')).toHaveAttribute('title', /^Always open, ignores the period/);
   await expect(page.getByRole('button', { name: /the competition CFM26/ })).toHaveCount(0);
   writeFiles({ 'config.yaml': 'adminPassword: "s3cret"\n', 'CFM26/200m/men.csv': 'bib;name\n', 'CFM26/competition.yaml': 'locked: true\n' });
   await list.goto('/');

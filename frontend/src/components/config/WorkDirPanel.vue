@@ -2,7 +2,9 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ApiError, errorText, getJson, postJson, putJson } from '../../api';
+import { reportTabState } from '../../composables/useTabStates';
 import type { DirectoryListing, WorkDirStatus } from '../../types';
+import HelpMark from '../HelpMark.vue';
 
 /**
  * The working directory (config.yaml and the competition folders), and the choice of another one: a folder browser
@@ -24,6 +26,9 @@ const error = ref<string | null>(null);
 const busy = ref(false);
 
 const isCurrent = computed(() => status.value !== null && listing.value?.path === status.value.workDir && target.value.trim() === listing.value.path);
+// A folder chosen but not used yet, as a change not saved
+const isOther = computed(() => status.value !== null && target.value.trim() !== '' && target.value.trim() !== status.value.workDir);
+reportTabState(() => (error.value ? 'wrong' : busy.value || isOther.value ? 'unsaved' : 'saved'));
 const forced = computed(() => status.value?.source === 'argument' || status.value?.source === 'environment');
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined);
@@ -116,7 +121,7 @@ onMounted(async () => {
 
 <template>
   <section>
-    <h2>{{ $t('config.workDir.current') }}</h2>
+    <h2>{{ $t('config.workDir.current') }} <HelpMark :text="$t('config.workDir.hint')" /></h2>
     <template v-if="status">
       <p>
         <span class="mono" data-testid="work-dir">{{ status.workDir }}</span>
@@ -124,7 +129,6 @@ onMounted(async () => {
         <span v-if="status.hasConfig" class="ok-text">{{ $t('config.workDir.hasConfig') }}</span>
         <span v-else class="muted">{{ $t('config.workDir.noConfig') }}</span>
       </p>
-      <p class="muted small">{{ $t('config.workDir.hint') }}</p>
       <p v-if="forced" class="alert warn">
         {{ $t(status.source === 'argument' ? 'config.workDir.forcedArgument' : 'config.workDir.forcedEnvironment') }}
       </p>
@@ -135,7 +139,7 @@ onMounted(async () => {
   <section>
     <h2>{{ $t('config.workDir.choose') }}</h2>
     <form class="row" @submit.prevent="browse(target)">
-      <label class="field grow">
+      <label class="field grow" :class="{ unsaved: isOther, refused: error !== null }">
         <span>{{ $t('config.workDir.folder') }}</span>
         <input v-model="target" type="text" class="mono" spellcheck="false" data-testid="work-dir-input" />
       </label>
@@ -168,7 +172,7 @@ onMounted(async () => {
 
     <div class="row">
       <button type="button" :disabled="busy || !target.trim() || isCurrent" @click="use()">{{ $t('config.workDir.use') }}</button>
-      <span class="muted small">{{ $t('config.workDir.useHint') }}</span>
+      <HelpMark :text="$t('config.workDir.useHint')" />
     </div>
   </section>
 </template>

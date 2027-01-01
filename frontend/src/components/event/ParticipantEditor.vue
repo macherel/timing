@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { errorText, eventPath, postJson, putJson, remove } from '../../api';
+import { reportTabState } from '../../composables/useTabStates';
 import type { EditableParticipant, EditableParticipants, NameField } from '../../types';
 import { searchParticipants } from '../../race/participantSearch';
 
@@ -10,7 +11,8 @@ import { searchParticipants } from '../../race/participantSearch';
  * change rewrites the participant's row in its file (the backend keeps the file's other columns); the results are
  * kept, so a participant with runs keeps their bib and cannot be removed. The name is edited in the name columns of
  * the file: one name, or the first and last names of a UDA export. One participant is edited at a time, in its row
- * (Enter saves, Escape cancels); a new one in a row at the end.
+ * (Enter saves, Escape cancels); a new one in a row at the end. A participant is saved as a whole, with a button: what is
+ * changed is highlighted until then.
  */
 const props = defineProps<{
   competition: string;
@@ -73,7 +75,21 @@ function startEdit(participant: EditableParticipant): void {
 
 function stopEditing(): void {
   editing.value = null;
+  error.value = null;
 }
+
+// The participant being changed, as it was: none for a new one
+const before = computed(() => props.list?.participants.find((p) => p.bib === editing.value) ?? null);
+const isNew = computed(() => editing.value === 'new');
+function isChanged(field: 'bib' | 'category' | 'names'): boolean {
+  if (!before.value) return false;
+  if (field === 'names') return draftFields.value.some((name) => draft.value.fields[name] !== before.value!.fields[name]);
+  return draft.value[field] !== before.value[field];
+}
+/** The highlight of a field: orange when changed, red when it was refused. */
+const highlight = (field: 'bib' | 'category' | 'names') => ({ unsaved: isChanged(field), refused: isChanged(field) && error.value !== null });
+const hasChange = computed(() => isNew.value || (['bib', 'names', 'category'] as const).some(isChanged));
+reportTabState(() => (error.value ? 'wrong' : busy.value || hasChange.value ? 'unsaved' : 'saved'));
 
 const pathOf = (...bib: string[]) => eventPath(props.competition, props.event, 'participants', ...bib);
 
@@ -119,8 +135,6 @@ async function removeParticipant(participant: EditableParticipant): Promise<void
 
 <template>
   <div ref="root" class="participant-editor">
-    <p class="muted">{{ $t('participantEditor.hint') }}</p>
-
     <div class="toolbar">
       <input v-model="query" type="search" class="search" :placeholder="$t('participantEditor.search')" :aria-label="$t('participantEditor.search')" />
       <button type="button" :disabled="busy || editing === 'new'" @click="startAdd">{{ $t('participantEditor.add') }}</button>
@@ -163,7 +177,7 @@ async function removeParticipant(participant: EditableParticipant): Promise<void
             </td>
           </tr>
           <tr v-else class="editing">
-            <td class="bib">
+            <td class="bib" :class="highlight('bib')">
               <input
                 v-model="draft.bib"
                 type="text"
@@ -177,7 +191,7 @@ async function removeParticipant(participant: EditableParticipant): Promise<void
                 :aria-label="$t('participantEditor.bib')"
               />
             </td>
-            <td>
+            <td :class="highlight('names')">
               <div class="names">
                 <input
                   v-for="field in draftFields"
@@ -190,7 +204,7 @@ async function removeParticipant(participant: EditableParticipant): Promise<void
                 />
               </div>
             </td>
-            <td>
+            <td :class="highlight('category')">
               <input v-model="draft.category" type="text" form="participant-form" list="participant-categories" autocomplete="off" :aria-label="$t('participantEditor.category')" />
             </td>
             <td v-if="files.length > 1" class="muted mono">{{ draft.file }}</td>
@@ -200,7 +214,7 @@ async function removeParticipant(participant: EditableParticipant): Promise<void
             </td>
           </tr>
         </template>
-        <tr v-if="editing === 'new'" class="editing">
+        <tr v-if="isNew" class="editing unsaved" :class="{ refused: error !== null }">
           <td class="bib">
             <input
               v-model="draft.bib"

@@ -130,6 +130,10 @@ test('adds, moves, renames, sizes and deletes the images of the competition and 
   await competition.getByLabel('Size of the images of the zone On the right').fill('1000');
   await competition.getByLabel('Size of the images of the zone On the right').press('Enter');
   await expect(competition.getByRole('alert')).toContainText('The value is a whole number from 40 to 400.');
+  // Kept in its field, in red, and the tab says it
+  await expect(competition.locator('.refused input')).toHaveValue('1000');
+  await expect(page.getByRole('tab', { name: 'Sponsors' })).toHaveAttribute('data-state', 'wrong');
+  await page.screenshot({ path: test.info().outputPath('wrong.png') });
   // Its scrolling
   await competition.getByLabel('Speed of the scrolling of the zone On the right').fill('0');
   await competition.getByLabel('Speed of the scrolling of the zone On the right').press('Enter');
@@ -144,8 +148,8 @@ test('adds, moves, renames, sizes and deletes the images of the competition and 
 
   await zone('competition', 'left').getByRole('button', { name: 'bank', exact: true }).click();
   await competition.getByLabel('Name of bank.svg').fill('a bank');
-  await competition.getByLabel('Name of bank.svg').press('Enter');
-  await expect(competition.getByLabel('Name of a bank.svg')).toBeVisible();
+  // Saved without leaving the field, which keeps the focus
+  await expect(competition.getByLabel('Name of a bank.svg')).toBeFocused();
   await expect(live.getByTestId('sponsors-left').getByRole('img', { name: 'a bank' })).toBeVisible();
 
   // Deleted with the cross on the image

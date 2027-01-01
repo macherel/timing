@@ -58,6 +58,7 @@ type Side = 'mirror' | 'publisher';
 /** Seals the messages of a session, and opens those of the other side. */
 export class Channel<Sent, Received> {
     private readonly key: Buffer;
+    private readonly side: Side;
     private sent = 0;
     private received = 0;
 
@@ -65,8 +66,9 @@ export class Channel<Sent, Received> {
         secret: Buffer,
         requestSignature: string,
         nonce: string,
-        private readonly side: Side,
+        side: Side,
     ) {
+        this.side = side;
         this.key = crypto.createHmac('sha256', secret).update(JSON.stringify(['session', requestSignature, nonce])).digest();
     }
 

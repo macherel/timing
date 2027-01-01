@@ -103,36 +103,54 @@ function savedFields(form: SettingsForm) {
   };
 }
 
-/** What the form says, to compare: the same text as long as nothing is changed. */
-export function fingerprint(form: SettingsForm): string {
+export type SettingName = keyof EventSettings;
+
+/** What the form says for each setting, to compare: the same text as long as it is not changed. */
+export function settingParts(form: SettingsForm): Record<SettingName, string> {
   const numbers = [...WHOLE_NUMBERS, ...ANIMATION_SETTINGS, 'finalists' as const].map((name) => [name, textOf(form[name])]);
-  return JSON.stringify({ ...savedFields(form), ...Object.fromEntries(numbers), finalsExcluded: [...form.finalsExcluded].sort() });
+  const said = { ...savedFields(form), ...Object.fromEntries(numbers), finalsExcluded: [...form.finalsExcluded].sort() };
+  return Object.fromEntries(Object.entries(said).map(([name, value]) => [name, JSON.stringify(value)])) as Record<SettingName, string>;
 }
 
-/** What is wrong in the form: the key of its message, and what it is about. */
+/** What is wrong in the form: the settings to correct, the key of its message, and what it is about. */
 export interface FormProblem {
+  settings: SettingName[];
   message: string;
   values?: Record<string, unknown>;
 }
 
-/** The settings the form says, or the first thing wrong in it. */
-export function toSettings(form: SettingsForm): { settings: EventSettings } | { problem: FormProblem } {
-  const numbers = {} as Pick<EventSettings, WholeNumber | AnimationSetting>;
-  for (const name of WHOLE_NUMBERS) {
-    const value = wholeNumberOf(form, name);
-    if (value === null && textOf(form[name]) !== '') return { problem: { message: NUMBERS[name].invalid } };
-    Object.assign(numbers, { [name]: value ?? DEFAULT_SETTINGS[name] });
+const isAnimationTime = (form: SettingsForm, name: AnimationSetting) => {
+  const seconds = Number(textOf(form[name]) || DEFAULT_SETTINGS[name]);
+  return seconds >= MIN_ANIMATION_SECONDS && seconds <= MAX_ANIMATION_SECONDS;
+};
+
+/** Everything wrong in the form. */
+export function formProblems(form: SettingsForm): FormProblem[] {
+  const problems: FormProblem[] = WHOLE_NUMBERS.filter((name) => wholeNumberOf(form, name) === null && textOf(form[name]) !== '').map((name) => ({
+    settings: [name],
+    message: NUMBERS[name].invalid,
+  }));
+  const seconds = ANIMATION_SETTINGS.filter((name) => !isAnimationTime(form, name));
+  // Not shown: nothing to correct (see toSettings)
+  if (seconds.length > 0 && form.format === 'finals' && form.announcements) {
+    problems.push({ settings: seconds, message: 'finals.settings.seconds.invalid', values: { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS } });
   }
-  for (const name of ANIMATION_SETTINGS) numbers[name] = Number(textOf(form[name]) || DEFAULT_SETTINGS[name]);
-  if (!ANIMATION_SETTINGS.every((name) => numbers[name] >= MIN_ANIMATION_SECONDS && numbers[name] <= MAX_ANIMATION_SECONDS)) {
-    if (form.format === 'finals' && form.announcements) {
-      return { problem: { message: 'finals.settings.seconds.invalid', values: { min: MIN_ANIMATION_SECONDS, max: MAX_ANIMATION_SECONDS } } };
-    }
-    // Not shown: nothing to correct, the usual ones
-    for (const name of ANIMATION_SETTINGS) numbers[name] = DEFAULT_SETTINGS[name];
-  }
-  if (form.start && form.end && form.start >= form.end) return { problem: { message: 'settings.startAfterEnd' } };
-  return { settings: { ...savedFields(form), ...numbers, finalists: Number(textOf(form.finalists) || DEFAULT_SETTINGS.finalists) } };
+  if (form.start && form.end && form.start >= form.end) problems.push({ settings: ['start', 'end'], message: 'settings.startAfterEnd' });
+  return problems;
+}
+
+/** The form with some settings as they are saved, e.g. those that are wrong. */
+export function withSaved(form: SettingsForm, saved: SettingsForm, names: Iterable<SettingName>): SettingsForm {
+  return { ...form, ...Object.fromEntries([...names].map((name) => [name, saved[name]])) };
+}
+
+/** The settings the form says, once nothing is wrong in it (see formProblems): an empty or wrong number is the usual one. */
+export function toSettings(form: SettingsForm): EventSettings {
+  const numbers = Object.fromEntries([
+    ...WHOLE_NUMBERS.map((name) => [name, wholeNumberOf(form, name) ?? DEFAULT_SETTINGS[name]]),
+    ...ANIMATION_SETTINGS.map((name) => [name, isAnimationTime(form, name) ? Number(textOf(form[name]) || DEFAULT_SETTINGS[name]) : DEFAULT_SETTINGS[name]]),
+  ]) as Pick<EventSettings, WholeNumber | AnimationSetting>;
+  return { ...savedFields(form), ...numbers, finalists: Number(textOf(form.finalists) || DEFAULT_SETTINGS.finalists) };
 }
 
 /** Settings without those that belong to each event, as a type of event has them. */

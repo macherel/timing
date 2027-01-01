@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { resetServer, cross, getReady, participantInput, pickParticipant, chooseLine, readFile, resetWorkDir, startRun, writeFiles } from './helpers';
+import { resetServer, cross, getReady, participantInput, pickParticipant, chooseLine, readFile, resetWorkDir, startRun, writeFiles, notSaved, saved } from './helpers';
 
 const RESULTS_HEADER = 'bib;name;start;finish;status;updated';
 
@@ -160,11 +160,11 @@ test('shows the columns of the ranking set in the settings, the usual ones witho
   // A template that cannot be read is said, and refused
   await editor.getByLabel('Live page, column 1: value').fill('{name} ({club})');
   await expect(editor.getByRole('alert')).toContainText('unknown variable "club"');
-  await race.getByRole('button', { name: 'Save' }).click();
+  await notSaved(race);
   await expect(editor.getByLabel('Live page, column 1: value')).toHaveJSProperty('validity.valid', false);
   await editor.getByLabel('Live page, column 1: value').fill('{name} ({col("Club")})');
   await expect(editor.getByRole('alert')).toHaveCount(0);
-  await race.getByRole('button', { name: 'Save' }).click();
+  await saved(race);
   await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('liveColumns:\n  - title: Who\n    value: \'{name} ({col("Club")})\'\n');
   await expect(headers).toHaveText(['Who', 'Best time', '#']);
   await expect(live.locator('.ranking tbody tr').first().locator('td')).toHaveText(['Léa Martin (CNM)', '10.25', '1']);
@@ -173,7 +173,7 @@ test('shows the columns of the ranking set in the settings, the usual ones witho
   await race.goto('/CFM26/100m/config/advanced');
   await race.getByTestId('group-live-page').locator(':scope > summary').click();
   await race.getByTestId('live-reset-columns').click();
-  await race.getByRole('button', { name: 'Save' }).click();
+  await saved(race);
   await expect.poll(() => readFile('CFM26/100m/config.yaml')).toContain('#liveColumns:');
   await expect(headers).toHaveText(['#', 'Bib', 'Name', 'Best time', 'Number of runs']);
 });
