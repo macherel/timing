@@ -1,41 +1,39 @@
 <script setup lang="ts">
 import { errorText, eventPath, getJson } from '../api';
-import { rankingRows } from '../race/rankingRows';
-import { rankAt, rankParticipants } from '../race/ranking';
-import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { DEFAULT_SETTINGS } from '../types';
 import type {
   EventSettings,
-  LastResult,
-  LineRun,
   LiveInstance,
   ParticipantsResponse,
   ResultsResponse,
   RunResult,
   ServerMessage,
   StandingsResponse,
-  WaitingFor,
   DuelSide,
 } from '../types';
-import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
+import { emptyStandings, rankingColumns, toStandings, type CellKind } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { interruptedSince } from '../mirrorLink';
 import { readPageData } from '../pageData';
-import { serverNow, syncServerClock } from '../serverClock';
+import { syncServerClock } from '../serverClock';
 import { formatDuration, formatValue } from '../format';
-import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, parseInstant, sameRun, valueOf } from '@shared/results';
+import { isBetterTime, valueOf } from '@shared/results';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
 import UnrankedMark from '../components/race/UnrankedMark.vue';
 import FinalsPodium from '../components/race/FinalsPodium.vue';
 import DuelAnnouncement from '../components/race/DuelAnnouncement.vue';
 import { usePortraits } from '../composables/usePortraits';
 import { genericPortrait } from '../race/genericPortrait';
-import { animationSecondsOf, duelsJustWon, duelsOnLines, type Announcement } from '../race/announcements';
-import { takenParticipants } from '../race/takenParticipants';
+import { animationSecondsOf } from '../race/announcements';
+import { useAnnouncements } from '../composables/useAnnouncements';
+import { isHere, useLanes, type Lane } from '../composables/useLanes';
+import { useLiveRanking, type Trend } from '../composables/useLiveRanking';
+import { useServerNow } from '../composables/useServerNow';
 import { useFinals } from '../composables/useFinals';
 import { useWakeLock } from '../composables/useWakeLock';
-import { clockKey, duelLabel, duelSide, findDuel, openDuels, opponentValue, podiumOf, unrankedBibs, waitedFor } from '../race/finals';
+import { clockKey, duelLabel, duelSide, findDuel, opponentValue, unrankedBibs, waitedFor } from '../race/finals';
 import { event, eventExists, competitionName, competitionsLoaded, loadCompetitions } from '../selection';
 
 /**
@@ -48,22 +46,16 @@ import { event, eventExists, competitionName, competitionsLoaded, loadCompetitio
  * the podium above the bracket, instead of the lines.
  */
 
-// Refresh rate of the running clocks, and otherwise of the "just finished" highlight
-const CLOCK_INTERVAL_MS = 100;
-const IDLE_INTERVAL_MS = 1000;
-const CLOCK_SYNC_INTERVAL_MS = 60_000;
-
 const { t, locale } = useI18n();
 
 const instances = ref<LiveInstance[]>([]);
+const liveLoaded = ref(false);
 const results = ref<RunResult[]>([]);
 // The settings of the event, the default ones until they are loaded
 const settings = ref<EventSettings>(DEFAULT_SETTINGS);
 // What a run measures: a time or a distance
 const measure = computed(() => settings.value.measure);
 const isDistance = computed(() => measure.value === 'distance');
-// Which value is the best: the shortest time, or the longest for a slow race; the longest distance
-const best = computed(() => bestRule(settings.value));
 // How long the announcements and the animation of the podium last
 const animationSeconds = computed(() => animationSecondsOf(settings.value));
 // The variables of the templates of the columns of the ranking, for each participant
@@ -80,260 +72,26 @@ const unranked = computed(() => unrankedBibs(finals.value));
 // The screen stays on, and the computer awake, while the live page is shown
 useWakeLock(() => true);
 
-const isHere = (item: { competition: string; event: string } | null | undefined) =>
-  !!item && item.competition === competitionName.value && item.event === event.value;
-
-// A line of a computer, shown as a card
-interface Lane {
-  key: string;
-  instance: LiveInstance;
-  line: LineRun;
-}
-
-// The lines that a race page shows with this event, or that are timing a run in it: this computer first
-// On the public mirror cut from the competition, nobody: a run may have ended since, and its clock would go on for ever
-const onTrack = computed(() =>
-  (interruptedSince.value ? [] : [...instances.value])
-    .sort((a, b) => Number(b.self) - Number(a.self) || a.name.localeCompare(b.name))
-    .flatMap((instance) =>
-      instance.lines
-        .filter(
-          (line) =>
-            (line.run.status !== 'idle' && isHere(line.run)) ||
-            instance.viewing.some((view) => isHere(view) && view.line === line.line),
-        )
-        .map((line): Lane => ({ key: `${instance.id}\n${line.line}`, instance, line })),
-    ),
-);
-
-type CardState =
-  | { kind: 'running'; bib: string; name: string; startedAt: string; duel?: string }
-  | { kind: 'ready'; bib: string; name: string; distanceCm: number | null; duel?: string; waitingFor?: WaitingFor }
-  | { kind: 'selected'; bib: string; name: string }
-  | { kind: 'finished'; result: RunResult }
-  | { kind: 'waiting' };
-
-/**
- * The participant a line shows before or during their run: running, ready, or selected on its race page, unless they
- * have no attempt left (they cannot run again). Not the one of its last result, which stays while they are selected
- * (e.g. just after their run). In finals, one selected shows only once their duel is formed on the lines (see
- * startedDuelBibs), or allowed to start without their opponent: until then, the live page shows what it did.
- */
-function laneParticipant({ instance, line }: Lane): { bib: string; name: string } | null {
-  const { run, lastResult } = line;
-  if ((run.status === 'running' || run.status === 'ready') && isHere(run)) return run.participant;
-  const selected = instance.viewing.find(
-    (view) => isHere(view) && view.line === line.line && view.participant && !noAttemptLeft(view.participant.bib),
-  )?.participant;
-  const last = lastResult && isHere(lastResult) ? lastResult : null;
-  if (!selected || selected.bib === last?.result.bib) return null;
-  return !finals.value || finals.value.problem || selected.alone || startedDuelBibs.value.has(selected.bib) ? selected : null;
-}
-
-function cardState(lane: Lane): CardState {
-  const { run, lastResult } = lane.line;
-  if (run.status === 'running' && isHere(run)) {
-    return { kind: 'running', bib: run.participant.bib, name: run.participant.name, startedAt: run.startedAt, duel: run.duel };
-  }
-  if (run.status === 'ready' && isHere(run)) {
-    return { kind: 'ready', bib: run.participant.bib, name: run.participant.name, distanceCm: run.distanceCm ?? null, duel: run.duel, waitingFor: run.waitingFor };
-  }
-  const selected = laneParticipant(lane);
-  if (selected) return { kind: 'selected', bib: selected.bib, name: selected.name };
-  const last = lastResult && isHere(lastResult) ? lastResult : null;
-  if (last && finals.value && !finals.value.problem) {
-    // In finals, the result of a duel goes once a finalist of another one shows on another line (the next duel
-    // starts), or had a run since (e.g. allowed to start without their opponent)
-    const duel = findDuel(finals.value, last.result.bib, last.result.duel)?.duel;
-    const inDuel = (bib: string) => bib === last.result.bib || !!duel?.sides.some((side) => side.bib === bib);
-    const next = onTrack.value.some((other) => {
-      if (other.key === lane.key) return false;
-      const participant = laneParticipant(other);
-      if (participant !== null) return !inDuel(participant.bib);
-      const theirs = other.line.lastResult;
-      return !!theirs && isHere(theirs) && !inDuel(theirs.result.bib) && Date.parse(theirs.endedAt) > Date.parse(last.endedAt);
-    });
-    if (next) return { kind: 'waiting' };
-  }
-  if (last) {
-    // The saved result, so a status changed since (DQ, invalid, valid again) shows here too
-    return { kind: 'finished', result: results.value.find((r) => sameRun(r, last.result)) ?? last.result };
-  }
-  return { kind: 'waiting' };
-}
-
-/** Whether a participant used all the attempts of the event, or is eliminated (same rule as the race page). */
-function noAttemptLeft(bib: string): boolean {
-  if (finals.value) return openDuels(finals.value, bib).length === 0;
-  const runs = results.value.filter((result) => result.bib === bib);
-  if (settings.value.attempts !== null && runs.filter(countsAsAttempt).length >= settings.value.attempts) return true;
-  return isDistance.value && eliminatedAt(runs, settings.value.attemptsPerDistance) !== null;
-}
-
-// Running clocks: the time of the server (that of a phone may be wrong) corrected by the clock offset of each computer
-const now = ref(serverNow());
-let clockTimer: ReturnType<typeof setInterval> | undefined;
-const anyRunning = computed(() => onTrack.value.some((lane) => cardState(lane).kind === 'running'));
-watch(
-  anyRunning,
-  (running) => {
-    clearInterval(clockTimer);
-    clockTimer = setInterval(() => (now.value = serverNow()), running ? CLOCK_INTERVAL_MS : IDLE_INTERVAL_MS);
-  },
-  { immediate: true },
-);
-onUnmounted(() => clearInterval(clockTimer));
-// Measured on each connection too, and again when the page is shown: a phone may have set its clock meanwhile
-const clockSyncTimer = setInterval(syncServerClock, CLOCK_SYNC_INTERVAL_MS);
-const onVisible = () => {
-  if (document.visibilityState === 'visible') syncServerClock();
-};
-document.addEventListener('visibilitychange', onVisible);
-onUnmounted(() => {
-  clearInterval(clockSyncTimer);
-  document.removeEventListener('visibilitychange', onVisible);
-});
-const elapsed = (instance: LiveInstance, startedAt: string) => now.value + instance.clockOffsetMs - parseInstant(startedAt);
-
-// The last run ended on each line of each computer, kept until another one ends on that line: the computers forget it
-// as soon as the next participant is ready (their line card then shows that participant), but the ranking highlights
-// it until the next participant finishes
-const lastArrivals = shallowRef(new Map<string, { last: LastResult; clockOffsetMs: number }>());
-watch(
+const { announcements, startedDuelBibs, podiumAnimated, showPodium } = useAnnouncements(finals, settings, instances, liveLoaded);
+const { onTrack, cardState, onLines } = useLanes({ instances, finals, settings, results, startedDuelBibs });
+const now = useServerNow(computed(() => onTrack.value.some((lane) => cardState(lane).kind === 'running')));
+const { best, elapsed, ranking, bestOf, rankOf, virtualRun, runningNow, recentRuns, currentRunText, board, rankingShown, rowKey, boardCell } = useLiveRanking({
   instances,
-  (current) => {
-    const next = new Map(lastArrivals.value);
-    for (const instance of current) {
-      for (const line of instance.lines) {
-        if (line.lastResult) next.set(`${instance.id}\n${line.line}`, { last: line.lastResult, clockOffsetMs: instance.clockOffsetMs });
-      }
-    }
-    lastArrivals.value = next;
-  },
-  { immediate: true },
-);
-// The participants who just ran, highlighted: the last one of each line, until another one finishes on it, or for the
-// seconds of the settings, on the clock of the computer that timed them. Never with 0 seconds: the clock of the page,
-// refreshed every 100 ms to 1 s, may be a little behind the end of a run that just arrived. By bib, with the run that
-// just ended: the saved one, so a status changed since (DQ, invalid, valid again) shows too
-const recentRuns = computed(() => {
-  const runs = new Map<string, RunResult>();
-  const seconds = settings.value.highlightSeconds;
-  if (!settings.value.highlightUntilNext && seconds <= 0) return runs;
-  for (const { last, clockOffsetMs } of lastArrivals.value.values()) {
-    if (!isHere(last)) continue;
-    const age = now.value + clockOffsetMs - Date.parse(last.endedAt);
-    if (settings.value.highlightUntilNext || age < seconds * 1000) {
-      runs.set(last.result.bib, results.value.find((r) => sameRun(r, last.result)) ?? last.result);
-    }
-  }
-  return runs;
+  settings,
+  results,
+  standings,
+  onTrack,
+  cardState,
+  now,
 });
-/**
- * What the run that just ended of a highlighted participant gave, shown for information beside their best when it is
- * not their best: its time or distance, or its status (DQ, invalid…). Null otherwise.
- */
-function currentRunText(bib: string, best: number | null): string | null {
-  const run = recentRuns.value.get(bib);
-  if (!run) return null;
-  const value = valueOfResult(run);
-  if (run.status !== 'ok' || value === null) return t(`common.status.${run.status}`);
-  return value === best ? null : showValue(value);
-}
-const ranking = computed(() => rankParticipants(results.value, { attempts: settings.value.attempts, measure: measure.value, best: best.value }));
-const bestOf = computed(() => new Map(ranking.value.map((entry) => [entry.bib, entry.best])));
-
-type Trend = 'lead' | 'improving' | 'slower';
-// virtual.blocked: the time so far is not better than the participant's best, who stays at their real rank
-type BoardRow = (typeof ranking.value)[number] & { virtual: { elapsedMs: number; trend: Trend; blocked: boolean } | null };
-// The participants running now (a time is measured), by bib, with their time so far
-const runningNow = computed(() => {
-  const running = new Map<string, { name: string; elapsedMs: number; duel?: string }>();
-  if (isDistance.value) return running;
-  for (const lane of onTrack.value) {
-    const state = cardState(lane);
-    if (state.kind === 'running') running.set(state.bib, { name: state.name, elapsedMs: elapsed(lane.instance, state.startedAt), duel: state.duel });
-  }
-  return running;
-});
-// The rows of the ranking table: the ranking, by best, where with virtualRanking a participant running now whose time
-// so far is better than their best is shown a second time, with that time, at their virtual rank (after the
-// participants whose best is not worse). Otherwise (blocked) they stay at their real rank only, their time so far
-// beside their best. The ranks of the others do not change during the run
-const board = computed<BoardRow[]>(() => {
-  const running = settings.value.virtualRanking ? runningNow.value : new Map<string, { name: string; elapsedMs: number }>();
-  const rows: BoardRow[] = ranking.value.map((entry): BoardRow => {
-    const run = running.get(entry.bib);
-    const blocked = !!run && entry.best !== null && !isBetterTime(run.elapsedMs, entry.best, best.value);
-    return { ...entry, virtual: run && blocked ? { elapsedMs: run.elapsedMs, trend: virtualRun(entry.bib, run.elapsedMs).trend, blocked } : null };
-  });
-  for (const [bib, { name, elapsedMs }] of running) {
-    if (rows.some((row) => row.bib === bib && row.virtual)) continue;
-    const own = ranking.value.find((entry) => entry.bib === bib);
-    const row: BoardRow = {
-      bib,
-      name,
-      best: own?.best ?? null,
-      bestAttempt: own?.bestAttempt ?? 0,
-      runs: own?.runs ?? 0,
-      virtual: { elapsedMs, trend: virtualRun(bib, elapsedMs).trend, blocked: false },
-    };
-    const at = rows.findIndex((other) => {
-      if (other.virtual && !other.virtual.blocked) return isBetterTime(elapsedMs, other.virtual.elapsedMs, best.value);
-      return other.best === null || isBetterTime(elapsedMs, other.best, best.value);
-    });
-    rows.splice(at === -1 ? rows.length : at, 0, row);
-  }
-  return rows;
-});
-// The rows shown: the first participants, and those who just ran or are running (both rows of one shown twice), with
-// the participants before and after them, even among the first ones; null: an ellipsis for the participants left out
-const rankingShown = computed(() =>
-  rankingRows(
-    board.value.length,
-    settings.value.rankingRows,
-    board.value.flatMap((entry, index) =>
-      entry.virtual || recentRuns.value.has(entry.bib) || (settings.value.virtualRanking && runningNow.value.has(entry.bib)) ? [index] : [],
-    ),
-  ),
-);
-// A key for each row of the table: the row of a run in progress at its virtual rank apart from the participant's own
-const rowKey = (row: BoardRow) => (row.virtual && !row.virtual.blocked ? `run\n${row.bib}` : row.bib);
-// Rank of a row of the table: a run in progress at its virtual rank, the others their real rank
-function boardRank(index: number): number | null {
-  const row = board.value[index];
-  if (row.virtual && !row.virtual.blocked) return virtualRun(row.bib, row.virtual.elapsedMs).rank;
-  return rankOf(ranking.value.findIndex((entry) => entry.bib === row.bib));
-}
 
 // How the cells of a kind of column are shown
 const CELL_CLASSES: Record<CellKind, string> = { rank: 'rank', name: 'name', time: 'time mono', runs: 'runs muted', bib: 'mono', text: '' };
 
-/**
- * The text of a cell of a row of the table: the value of its column for the participant, with their rank in the table
- * (a run in progress at its virtual rank: that rank), their best result as shown, and liveBest: the time so far of a
- * run at its virtual rank, else their best result.
- */
-function boardCell(column: RankingColumn, index: number): string {
-  const row = board.value[index];
-  const best = row.best === null ? '' : showValue(row.best);
-  const running = row.virtual && !row.virtual.blocked ? formatDuration(row.virtual.elapsedMs, 1) : null;
-  return cellText(column, standings.value, row, { rank: boardRank(index) ?? '', best, liveBest: running ?? best, lang: locale.value });
-}
-
-// The participants on the lines, selected or not yet done
-const onLines = computed(
-  () => new Set(onTrack.value.map(cardState).flatMap((state) => (state.kind === 'selected' || state.kind === 'ready' || state.kind === 'running' ? [state.bib] : []))),
-);
-
-// The announcements of finals on the whole screen, one after the other: each duel once formed (each time), and its
-// winner. Not those of what was there already when the page opened (or showed this event): only what happens while it
-// is open
 const { portraits, onPortraitsMessage } = usePortraits(
   computed(() => (eventExists.value ? competitionName.value : null)),
   computed(() => (eventExists.value ? event.value : null)),
 );
-const announcements = ref<Announcement[]>([]);
 /** The generic portrait of a finalist without one, in the style of the settings, another one each competition. */
 const genericOf = (bib: string) => genericPortrait(bib, competitionName.value ?? '', settings.value.portraitStyle);
 /** The portrait of the finalist on the card of a line (else a generic one), or null: nobody, or not shown. */
@@ -343,70 +101,6 @@ function lanePortrait(lane: Lane): string | null {
   const bib = state.kind === 'finished' ? state.result.bib : state.kind === 'waiting' ? null : state.bib;
   return bib === null ? null : (portraits.value.get(bib) ?? genericOf(bib));
 }
-// The winners announced
-const announced = new Set<string>();
-// The finalists selected on a race page, ready or running, as the race pages see them to wait for the announcement of
-// their duel (a card of a line can show the last result of a finalist still selected)
-const duelBibs = computed(() => new Set(takenParticipants(instances.value, competitionName.value, event.value ?? '', { line: null, bib: null }).keys()));
-// The finalists of the duels formed on the lines: their duel starts. The lines show them from the start of its
-// announcement, ready at its end
-const startedDuelBibs = computed(() =>
-  !finals.value || finals.value.problem
-    ? new Set<string>()
-    : new Set(duelsOnLines(finals.value, duelBibs.value).flatMap(({ duel }) => duel.sides.map((side) => side.bib!))),
-);
-// The duels formed at the last update: one is announced again once formed again
-let formed = new Set<string>();
-const liveLoaded = ref(false);
-let watchedEvent: string | null = null;
-const eventKey = () => `${competitionName.value}\n${event.value}`;
-function announce(found: Announcement[]): void {
-  for (const announcement of found) {
-    if (announced.has(announcement.key)) continue;
-    // Not announced later either when the setting is turned on
-    announced.add(announcement.key);
-    if (settings.value.announcements) announcements.value.push(announcement);
-  }
-}
-watch([finals, duelBibs, liveLoaded], ([current]) => {
-  if (!current || current.problem || !liveLoaded.value) return;
-  const found = duelsOnLines(current, duelBibs.value);
-  const before = formed;
-  formed = new Set(found.map(({ key }) => key));
-  if (watchedEvent !== eventKey()) {
-    watchedEvent = eventKey();
-    announced.clear();
-    announcements.value = [];
-    return;
-  }
-  for (const announcement of found) {
-    if (before.has(announcement.key) || !settings.value.announcements) continue;
-    // Once: one formed again before its turn came is not announced twice
-    if (!announcements.value.some(({ key }) => key === announcement.key)) announcements.value.push(announcement);
-  }
-});
-watch(finals, (current, previous) => {
-  if (!current || !previous || watchedEvent !== eventKey()) return;
-  announce(duelsJustWon(previous, current));
-  // Not again for a result changed once the finals are over
-  if (previous.current !== null || current.current !== null) podiumAnimated.value = current.current === null && settings.value.announcements;
-});
-// The podium, once the finals are over and their last winner announced. Animated as the announcements: when the finals get
-// over while the page is open, unless they are turned off
-const podiumAnimated = ref(false);
-const showPodium = computed(() => !!finals.value && podiumOf(finals.value).length > 0 && announcements.value.length === 0);
-watch([competitionName, event], () => {
-  watchedEvent = null;
-  podiumAnimated.value = false;
-  announcements.value = [];
-});
-// Those waiting are dropped when the setting is turned off
-watch(
-  () => settings.value.announcements, (on) => {
-  if (on) return;
-  announcements.value = [];
-  podiumAnimated.value = false;
-});
 /** The result of a finalist in a duel, e.g. "10.58", "DQ" or "10.58 / 10.40" after a tie. */
 const announcedResult = (side: DuelSide) =>
   side.results.map(({ value, dq }) => (dq || value === null ? t('common.status.dq') : showValue(value))).join(' / ') ||
@@ -445,28 +139,6 @@ function bestText(bib: string, duelId?: string): string {
   const rank = rankOf(ranking.value.findIndex((entry) => entry.bib === bib));
   return t('live.best', { time: showValue(best), rank });
 }
-
-/**
- * Where the run in progress of a participant would rank if it ended now (among the others, by their best), and how it
- * compares: lead (better than the first of the ranking), improving (better than their own best, or their first time),
- * slower (not better than their own best).
- */
-function virtualRun(bib: string, elapsedMs: number): { rank: number; trend: Trend } {
-  const others = ranking.value.filter((entry) => entry.bib !== bib && entry.best !== null);
-  const rank = 1 + others.filter((entry) => !isBetterTime(elapsedMs, entry.best!, best.value)).length;
-  const first = ranking.value[0]?.best ?? null;
-  const own = bestOf.value.get(bib) ?? null;
-  const trend =
-    first === null || isBetterTime(elapsedMs, first, best.value)
-      ? 'lead'
-      : own === null || isBetterTime(elapsedMs, own, best.value)
-        ? 'improving'
-        : 'slower';
-  return { rank, trend };
-}
-
-// Rank among the participants with a valid time (equal times reached at the same attempt share a rank)
-const rankOf = (index: number) => rankAt(ranking.value, index);
 
 const pathOf = (...parts: string[]) => eventPath(competitionName.value, event.value, ...parts);
 

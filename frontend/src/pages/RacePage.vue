@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { onBeforeRouteLeave } from 'vue-router';
 import { apiPath, errorText, eventPath, getJson, patchJson, postJson, remove } from '../api';
 import { DEFAULT_SETTINGS } from '../types';
 import type {
-  DuelSide,
   EventSettings,
   LineRun,
   LinesResponse,
@@ -26,13 +24,14 @@ import { claimManualLine, manualLine } from '../race/manualLine';
 import { takenParticipants, type TakenBy } from '../race/takenParticipants';
 import RunPanel from '../components/race/RunPanel.vue';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
+import { useEventAccess } from '../composables/useEventAccess';
+import { usePageLock } from '../composables/usePageLock';
+import { useRaceDuels } from '../composables/useRaceDuels';
+import { useTriggerKey } from '../composables/useTriggerKey';
 import { useFinals } from '../composables/useFinals';
-import { awaitedOpponents, currentDuels, duelJustOver, duelSide, openDuels, roundLabel, unrankedBibs } from '../race/finals';
+import { duelJustOver, openDuels, roundLabel, unrankedBibs } from '../race/finals';
 import UnrankedMark from '../components/race/UnrankedMark.vue';
-import { animationSecondsOf, duelsOnLines } from '../race/announcements';
 import RecentRuns from '../components/race/RecentRuns.vue';
-import { showDateTime } from '../race/dateTime';
-import { isModifierKey, keyLabel } from '../race/keys';
 import { useWakeLock } from '../composables/useWakeLock';
 import RulesButton from '../components/race/RulesButton.vue';
 import {
@@ -43,14 +42,12 @@ import {
   competitionsError,
   competitionsLoaded,
   loadCompetitions,
-  pageLock,
   select,
   selectedLine,
   selectLine,
-  selectionLock,
 } from '../selection';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const loadError = ref<string | null>(null);
 
@@ -68,29 +65,7 @@ const isDistance = computed(() => measure.value === 'distance');
 // a distance (without key): no line to choose
 const manual = computed(() => eventExists.value && (isDistance.value || settings.value.trigger === 'keyboard'));
 
-// The current time, refreshed often enough that the page opens and closes on the minute
-const now = ref(Date.now());
-const clockTimer = setInterval(() => (now.value = Date.now()), 5_000);
-onUnmounted(() => clearInterval(clockTimer));
-
-// Why the start - end period closes the event now, or null when it is within the period
-const outsidePeriod = computed(() => {
-  const { start, end } = settings.value;
-  if (start && now.value < Date.parse(start)) return t('race.reason.notStarted', { date: showDateTime(start) });
-  if (end && now.value >= Date.parse(end)) return t('race.reason.ended', { date: showDateTime(end) });
-  return null;
-});
-
-// Why runs and result changes are disabled (locked, or outside the period unless access is open), or null.
-// The backend checks it too: this only avoids offering actions that would be refused.
-const closedReason = computed(() => {
-  if (currentCompetition.value?.locked) return t('race.reason.competitionLocked');
-  if (settings.value.access === 'locked') return t('race.reason.locked');
-  if (settings.value.access === 'open') return null;
-  return outsidePeriod.value;
-});
-// Open although the period would close it: shown as a reminder, so it is not left open by mistake
-const forcedOpen = computed(() => !currentCompetition.value?.locked && settings.value.access === 'open' && outsidePeriod.value !== null);
+const { closedReason, forcedOpen, outsidePeriod } = useEventAccess(settings);
 const loadingParticipants = ref(false);
 const selected = ref<Participant | null>(null);
 const picker = ref<InstanceType<typeof ParticipantPicker> | null>(null);
@@ -136,32 +111,7 @@ const lastResult = ref<RunResult | null>(null);
 const busy = ref(false);
 // While a participant is ready or running on the line, the competition, event and participant cannot change
 const locked = computed(() => run.value.status !== 'idle');
-watch(
-  [locked, locale],
-  ([isLocked]) => {
-    selectionLock.value = isLocked ? t('race.runInProgress') : null;
-    pageLock.value = isLocked ? t('race.pageLocked') : null;
-  },
-  { immediate: true },
-);
-onUnmounted(() => {
-  selectionLock.value = null;
-  pageLock.value = null;
-});
-// Nor can the page be left for another one until the run ends (the menu and the race / live switch are disabled; this
-// also stops the back button of the browser), which the page says for a while
-const PAGE_LOCK_NOTICE_MS = 4000;
-const pageLockNotice = ref(false);
-let pageLockTimer: ReturnType<typeof setTimeout> | undefined;
-onBeforeRouteLeave(() => {
-  if (!locked.value) return true;
-  pageLockNotice.value = true;
-  clearTimeout(pageLockTimer);
-  pageLockTimer = setTimeout(() => (pageLockNotice.value = false), PAGE_LOCK_NOTICE_MS);
-  return false;
-});
-watch(locked, (isLocked) => isLocked || (pageLockNotice.value = false));
-onUnmounted(() => clearTimeout(pageLockTimer));
+const { pageLockNotice } = usePageLock(locked);
 
 // The page alerts that it lost the focus during the run, as the settings of the event say (both by default)
 const { alerting: focusAlerting, flashing: focusFlashing } = useFocusAlert(
@@ -219,9 +169,6 @@ function selectByBib(bib: string, duel?: string): void {
   selected.value = participants.value.find((p) => p.bib === bib) ?? selected.value;
   chosenDuel.value = duel ?? null;
 }
-// In a round robin, the duel chosen for the participant selected, null until the operator chooses one
-const chosenDuel = ref<string | null>(null);
-watch(selected, () => (chosenDuel.value = null), { flush: 'sync' });
 // Finals: their duels, null for an event won by its ranking. Only the finalists of the current round can be chosen (those
 // who have no run left in it are shown as done); the others can be opened from the last runs or the bracket, to change
 // their results
@@ -234,88 +181,16 @@ watch(finals, (current, previous) => {
   // A duel over frees the line for the next one. A participant opened later, to change their results, stays
   if (previous && selected.value && !locked.value && duelJustOver(previous, current, selected.value.bib)) selected.value = null;
 });
-const roundBibs = computed(() => new Set(finals.value ? currentDuels(finals.value).flatMap((duel) => duel.sides.map((side) => side.bib)) : []));
+const { roundBibs, selectedDuels, choosesOpponent, selectedDuel, awaitedSides, awaited, finalsBlocked, duelBlocked, forcedBib, alone, chosenDuel } = useRaceDuels({
+  finals,
+  settings,
+  selected,
+  run,
+  locked,
+  takenBibs,
+  liveLoaded,
+});
 const selectable = computed(() => (finals.value ? participants.value.filter((p) => roundBibs.value.has(p.bib)) : participants.value));
-// The duels the participant selected can run now: two at first in a round robin, to choose from
-const selectedDuels = computed(() => (finals.value && selected.value ? openDuels(finals.value, selected.value.bib) : []));
-// Not asked when the start waits for the opponent: the first of them to be ready makes the duel, whoever was chosen
-const choosesOpponent = computed(() => selectedDuels.value.length > 1 && !(settings.value.waitForOpponent && measure.value === 'time'));
-// Their duel: that of the run on the line, else the one chosen, else the likely one
-const selectedDuel = computed(() => {
-  if (!finals.value || !selected.value) return null;
-  const current = run.value;
-  const wanted = current.status !== 'idle' && current.participant.bib === selected.value.bib ? current.duel : chosenDuel.value;
-  return selectedDuels.value.find(({ duel }) => duel.id === wanted) ?? duelSide(finals.value, selected.value.bib, new Set(takenBibs.value.keys()));
-});
-// The opponents of the finalists taken on the other lines, highlighted to be chosen here, with who they meet. Also while
-// another participant is selected here, e.g. the one of another duel. Not once one of
-// these opponents is selected here, nor during a run
-const awaitedSides = computed(() => {
-  const opponents = finals.value && !locked.value ? awaitedOpponents(finals.value, takenBibs.value.keys()) : new Map<string, DuelSide>();
-  return selected.value && opponents.has(selected.value.bib) ? new Map<string, DuelSide>() : opponents;
-});
-const awaited = computed(() => new Map([...awaitedSides.value].map(([bib, { bib: of, name }]) => [bib, t('finals.opponentOf', { bib: of, name })])));
-const finalsBlocked = computed(() => {
-  const participant = selected.value;
-  if (!finals.value || !participant || selectedDuel.value?.side.canRun) return null;
-  return t('finals.noRun', { bib: participant.bib, name: participant.name });
-});
-// The duels formed, as the live page sees them: their two finalists on lines (selected, ready or running). The live page
-// announces each one once formed, and its finalists can only get ready once that announcement is over. Not one formed
-// already when the page opened
-const duelBibs = computed(() => new Set([...takenBibs.value.keys(), ...(selected.value ? [selected.value.bib] : [])]));
-const formedDuels = computed(() => (finals.value ? duelsOnLines(finals.value, duelBibs.value).map(({ duel }) => duel.id) : []));
-// The duels being announced, by id
-const announcing = ref(new Set<string>());
-const announcingTimers = new Map<string, ReturnType<typeof setTimeout>>();
-let formedBefore: Set<string> | null = null;
-function stopAnnouncing(): void {
-  announcingTimers.forEach(clearTimeout);
-  announcingTimers.clear();
-  announcing.value = new Set();
-}
-watch([formedDuels, liveLoaded], ([ids]) => {
-  if (!finals.value || !liveLoaded.value) {
-    formedBefore = null;
-    return;
-  }
-  const before = formedBefore;
-  formedBefore = new Set(ids);
-  if (!before || settings.value.announcements === false) return;
-  for (const id of ids.filter((id) => !before.has(id))) {
-    clearTimeout(announcingTimers.get(id));
-    announcing.value = new Set([...announcing.value, id]);
-    announcingTimers.set(
-      id,
-      setTimeout(() => {
-        announcingTimers.delete(id);
-        announcing.value = new Set([...announcing.value].filter((other) => other !== id));
-      }, animationSecondsOf(settings.value).duel * 1000),
-    );
-  }
-});
-watch([competitionName, event], () => {
-  formedBefore = null;
-  stopAnnouncing();
-});
-onUnmounted(stopAnnouncing);
-// Why the finalist selected cannot get ready yet: when the start waits for the opponent, until they are on another line
-// (one of the two of a round robin, when no duel is chosen), then while their duel is announced. The operator can allow
-// it anyway, e.g. when the page of the opponent has a problem: until another participant is selected or a run starts
-const forcedBib = ref<string | null>(null);
-watch([selected, locked], () => (forcedBib.value = null));
-// Allowed to start without their opponent: they do not wait for them once ready, and the live pages show them at once
-const alone = computed(() => forcedBib.value !== null && forcedBib.value === selected.value?.bib);
-const duelBlocked = computed(() => {
-  const own = selectedDuel.value;
-  if (!finals.value || !own || !own.side.canRun || locked.value || forcedBib.value === selected.value?.bib) return null;
-  const candidates = chosenDuel.value ? [own] : selectedDuels.value;
-  const absent = candidates.every(({ opponent }) => opponent.canRun && !takenBibs.value.has(opponent.bib!));
-  if (measure.value === 'time' && settings.value.waitForOpponent && candidates.length > 0 && absent) {
-    return t('finals.opponentNotOnLine', { who: candidates.map(({ opponent }) => `${opponent.bib} ${opponent.name}`).join(' / ') });
-  }
-  return announcing.value.has(own.duel.id) ? t('finals.announcing') : null;
-});
 // The attempts of the participant selected: those of their duel, or those they used when they have no run left
 const selectedAttempts = computed(() => {
   if (!finals.value) return settings.value.attempts;
@@ -603,55 +478,6 @@ function voidRun(action: 'invalidate' | 'disqualify'): void {
   postRun(action);
 }
 
-// The manual line is started and finished with the trigger key of the event (the space bar by default), while a
-// participant is ready or running on it. The press is sent at once: the backend timestamps it on arrival, and makes it
-// the start or the finish. A distance is typed: no key
-const keyboardLine = computed(() => (line.value?.manual && !isDistance.value ? line.value.line : null));
-// The key, by its place on the keyboard (KeyboardEvent.code), and its name to show
-const triggerKey = computed(() => settings.value.triggerKey);
-const triggerKeyLabel = computed(() => (keyboardLine.value ? keyLabel(triggerKey.value, t) : null));
-// Whether the last press of the key was taken for the run: its release is then taken too
-let keyTaken = false;
-// When it was last taken: the menu key opens the context menu with its own event, after its release on Windows
-let keyTakenAt = 0;
-const CONTEXT_MENU_DELAY_MS = 500;
-
-const isTriggerKey = (event: KeyboardEvent) => event.code === triggerKey.value;
-
-/** Whether typing in this element is expected (a text field), so the press is left to it. */
-function isTextField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true;
-  return target instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(target.type);
-}
-
-function onKeyDown(event: KeyboardEvent): void {
-  const name = keyboardLine.value;
-  if (!name || !isTriggerKey(event) || run.value.status === 'idle' || isTextField(event.target)) return;
-  // Neither clicks a focused button nor scrolls the page
-  event.preventDefault();
-  keyTaken = true;
-  keyTakenAt = Date.now();
-  if (event.repeat) return;
-  // A shortcut (Ctrl + the key…) is not a press, unless the key is a modifier itself
-  if (!isModifierKey(event.code) && (event.ctrlKey || event.altKey || event.metaKey)) return;
-  pressKey(name);
-}
-
-// A focused button is clicked when the space bar is released, Alt shows the menu of the browser: not when the press was
-// taken for the run
-function onKeyUp(event: KeyboardEvent): void {
-  if (!isTriggerKey(event) || !keyTaken) return;
-  keyTaken = false;
-  keyTakenAt = Date.now();
-  event.preventDefault();
-}
-
-// The context menu opened by the menu key, when it is the trigger key and its press was just taken for the run
-function onContextMenu(event: MouseEvent): void {
-  if (triggerKey.value === 'ContextMenu' && (keyTaken || Date.now() - keyTakenAt < CONTEXT_MENU_DELAY_MS)) event.preventDefault();
-}
-
 async function pressKey(name: string): Promise<void> {
   try {
     // The run is updated by the RUN_UPDATE message, in the order of the presses (two answers may come in any order)
@@ -662,15 +488,12 @@ async function pressKey(name: string): Promise<void> {
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('keyup', onKeyUp, true);
-  window.addEventListener('contextmenu', onContextMenu, true);
-});
-onUnmounted(() => {
-  window.removeEventListener('keydown', onKeyDown, true);
-  window.removeEventListener('keyup', onKeyUp, true);
-  window.removeEventListener('contextmenu', onContextMenu, true);
+// The line timed with the trigger key of the event: a distance is typed, without key
+const { triggerKeyLabel } = useTriggerKey({
+  keyboardLine: computed(() => (line.value?.manual && !isDistance.value ? line.value.line : null)),
+  triggerKey: computed(() => settings.value.triggerKey),
+  runActive: locked,
+  press: pressKey,
 });
 
 async function loadParticipants(): Promise<void> {
