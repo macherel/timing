@@ -2,11 +2,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ResultRow } from '../src/services/runService.js';
+import type { ResultRow } from '../src/services/results/rows.js';
 import { DEFAULT_SETTINGS, type Precision, type Rounding } from '../src/shared/eventSettings.js';
 import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
-type RunService = typeof import('../src/services/runService.js');
+/** What the runs go through: the steps of a run, the states of the lines, and the results. */
+const importRuns = async () => ({
+    ...(await import('../src/services/runs/runService.js')),
+    ...(await import('../src/services/runs/lineRuns.js')),
+    ...(await import('../src/services/runs/duelStarts.js')),
+    ...(await import('../src/services/runs/withoutRun.js')),
+    ...(await import('../src/services/results/eventResults.js')),
+    ...(await import('../src/services/results/rows.js')),
+    ...(await import('../src/services/results/udaExport.js')),
+});
+type RunService = Awaited<ReturnType<typeof importRuns>>;
 
 const HUGO = { bib: '7', name: 'Hugo Guérin', category: '' };
 const LEA = { bib: '12', name: 'Léa Martin', category: '' };
@@ -20,7 +30,7 @@ beforeEach(async () => {
     resetWorkDir();
     writeFiles({ 'CFM26/100m/men.csv': 'bib;name\n7;Hugo Guérin\n', 'CFM26/100m/women.csv': '12;Léa Martin\n' });
     vi.resetModules();
-    runs = await import('../src/services/runService.js');
+    runs = await importRuns();
     (await import('../src/services/lines.js')).setConfiguredLines([LINE, OTHER_LINE].map(asLine));
 });
 
@@ -746,7 +756,7 @@ describe('USB scans', () => {
             waitForUsbScan: () => scan,
         }));
         try {
-            runs = await import('../src/services/runService.js');
+            runs = await importRuns();
             (await import('../src/services/lines.js')).setConfiguredLines([LINE].map(asLine));
             const ready = runs.prepareRun(LINE, 'CFM26', '100m', HUGO);
             await new Promise((resolve) => setTimeout(resolve, 50));

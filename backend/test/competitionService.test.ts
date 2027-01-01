@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { eventDir, listCompetitions, loadParticipants, parseCsv, titleCase } from '../src/services/competitionService.js';
-import { closedReason, loadEventSettings, saveEventSettings, toDateTime, validateEventSettings } from '../src/services/eventSettings.js';
+import {
+    closedReason,
+    loadEventSettings,
+    saveEventSettings,
+    toDateTime,
+    validateEventSettings,
+} from '../src/services/competitions/eventSettings.js';
+import { eventDir, listCompetitions } from '../src/services/competitions/folders.js';
+import { loadParticipants, titleCase } from '../src/services/competitions/participants.js';
 import { type EventSettings, passesFinalsFilter } from '../src/shared/eventSettings.js';
+import { parseCsv } from '../src/utils/csv.js';
 import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
 const SETTINGS: EventSettings = {

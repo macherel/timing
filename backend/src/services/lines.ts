@@ -9,7 +9,7 @@ import { isManualLine, MANUAL_LINE } from '../shared/manualLines.js';
  * runs are started and finished with the space bar of the race page, and of those that measure a distance. They have
  * no device, so they are always ready. Each tab of the race page takes its own ("Manuel", then "Manuel 2", "Manuel 3"…,
  * see the frontend's manualLine), so several participants can run at once on one computer. "Manuel" is always
- * listed, the others once a run used them (see runService's getLineRuns).
+ * listed, the others once a run used them (see getLineRuns in runs/lineRuns.ts).
  *
  * With simulated gates (TIMING_SIMULATE_GATES=1, for the end-to-end tests and for training without hardware) and no
  * line in config.yaml, two simulated lines are used, so the app can be tried without configuring anything.

@@ -4,6 +4,7 @@ import path from 'path';
 import { promisify } from 'util';
 import { gunzip, gunzipSync, gzip, gzipSync } from 'zlib';
 import { applyDelta, textDelta } from '../shared/jsonDelta.js';
+import { writeAtomically } from '../utils/files.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { isPublicImage, isPublicRead } from '../utils/publicReads.js';
 import type { PublishedResource } from './protocol.js';
@@ -156,13 +157,13 @@ export class MirrorStore {
         const total = [...next.values()].reduce((sum, { size }) => sum + size, 0);
         if (total > MAX_TOTAL_BYTES) throw new UpdateError(`more than ${MAX_TOTAL_BYTES / 1024 / 1024} MB in all`);
 
-        for (const [hash, content] of contents) await writeWhole(this.contentFile(hash), content);
+        for (const [hash, content] of contents) await writeAtomically(this.contentFile(hash), content);
         const updatedAt = new Date().toISOString();
         const index: Index = {
             updatedAt,
             resources: Object.fromEntries([...next].map(([known, { contentType, hash, size }]) => [known, { contentType, hash, size }])),
         };
-        await writeWhole(path.join(this.dir, INDEX_FILE), JSON.stringify(index));
+        await writeAtomically(path.join(this.dir, INDEX_FILE), JSON.stringify(index));
         this.resources = next;
         this.updatedAt = updatedAt;
         await this.deleteUnused();
@@ -194,13 +195,6 @@ export class MirrorStore {
             if (!used.has(name)) await fs.promises.rm(this.contentFile(name), { force: true });
         }
     }
-}
-
-/** Writes a file through a temporary one, so it is never half written. */
-async function writeWhole(file: string, content: Buffer | string): Promise<void> {
-    const temporary = `${file}.tmp`;
-    await fs.promises.writeFile(temporary, content);
-    await fs.promises.rename(temporary, file);
 }
 
 const UNCHANGED = gzipSync('null');

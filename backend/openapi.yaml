@@ -16,7 +16,7 @@ info:
       open event does not exist for it (404, left out of the lists and of `/live`, `workDir` being empty).
     - Changes are also pushed to the pages over a WebSocket on the same port (see backend/README.md): this API
       returns the state, the WebSocket tells when it changed.
-    - The routes are listed in backend/src/routes/api.ts. `npm test` checks that this file lists the same routes.
+    - The routes are in backend/src/routes/, a file for each domain. `npm test` checks that this file lists the same routes.
   license:
     name: GNU Affero General Public License v3.0 or later
     identifier: AGPL-3.0-or-later

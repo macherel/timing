@@ -4,6 +4,7 @@ import yaml from 'yaml';
 import { MIN_KEY_LENGTH } from '../../mirror/protocol.js';
 import { type DevicesConfig, GATES, type LineRule, type MirrorSettings, type ReportPattern } from '../../shared/devicesConfig.js';
 import { isManualLine } from '../../shared/manualLines.js';
+import { writeAtomically } from '../../utils/files.js';
 import { createLogger, errorMessage } from '../../utils/logger.js';
 import { isPort } from '../../utils/port.js';
 import { workDirPath } from '../../utils/workDir.js';
@@ -183,13 +184,11 @@ export function stringifyDevicesConfig(config: DevicesConfig): string {
 
 /**
  * Replaces config.yaml, creating the working directory if needed. Returns the new modification time.
- * Written to a temporary file first, so the hot-reload watcher never reads a half-written file.
+ * Written atomically, so the hot-reload watcher never reads a half-written file.
  */
 export async function writeDevicesConfigFile(content: string): Promise<number> {
     await fs.promises.mkdir(path.dirname(configPath()), { recursive: true });
-    const tempPath = `${configPath()}.tmp`;
-    await fs.promises.writeFile(tempPath, content, 'utf8');
-    await fs.promises.rename(tempPath, configPath());
+    await writeAtomically(configPath(), content);
     log.info(`${configPath()} saved from the config page.`);
     return (await fs.promises.stat(configPath())).mtimeMs;
 }

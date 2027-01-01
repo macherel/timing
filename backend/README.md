@@ -25,12 +25,14 @@ src/
 │   ├── server.ts                # Its pages, its visitors and the computer that publishes
 │   ├── store.ts                 # The published data, in memory and on the disk
 │   ├── connection.ts            # The connection of the publisher to the mirror
-│   ├── jsonDelta.ts             # What changed between two versions of the data, shared with the frontend
 │   └── protocol.ts              # The messages between the publisher and the mirror, and their signature
-├── routes/api.ts                # REST endpoints
+├── routes/                      # REST endpoints: api.ts puts together a router for each domain (lines.ts, results.ts...)
+│   └── http.ts                  # What they share: the event of a request, the errors, the bodies read as bytes
 ├── middlewares/frontend.ts      # Serves the built frontend in production
 ├── websocket/wsServer.ts        # WebSocket server and broadcast to the UI
 ├── shared/                      # Shared with the frontend (@shared): messages, API answers, settings, rules of the results
+├── utils/httpError.ts           # Why a request is refused, thrown by the services and the routes
+├── utils/files.ts               # Writes a file whole or not at all, makes changes one after the other
 ├── utils/logger.ts              # Scoped console logger
 ├── utils/networkAccess.ts       # What the other computers of the network may use of the API
 ├── utils/publicReads.ts         # The data of the live and results pages, for them and for the mirror
@@ -45,9 +47,26 @@ openapi.yaml                     # OpenAPI 3.1 reference of the REST API
 └── services/
     ├── lines.ts                 # The timing lines of this computer (enabled lines of config.yaml, or simulated ones)
     ├── raceService.ts           # Routes the crossings of a line's gates to its run and broadcasts them
-    ├── competitionService.ts          # Competitions, events and participant CSV files of the working directory
-    ├── eventTypes.ts       # Event types: named settings to give an event (event-types.yaml)
-    ├── runService.ts            # Timed run of each line (ready → running → result in <competition>-<event>-results.csv)
+    ├── competitions/            # The competition folders
+    │   ├── folders.ts           # Lists and creates the competitions and events
+    │   ├── competitionState.ts  # competition.yaml: whether a whole competition is locked, or published
+    │   ├── eventSettings.ts     # config.yaml of an event: what each setting must be, read, checked and written from one table
+    │   ├── eventTypes.ts        # Event types: named settings to give an event (event-types.yaml)
+    │   ├── participants.ts      # Reads the participant CSV files of an event
+    │   ├── participantEdits.ts  # Adds, changes and removes a participant in them
+    │   └── files.ts, eventFiles.ts  # Names of the files of an event; lists them, replaces a participant file
+    ├── results/                 # The results of an event
+    │   ├── eventResults.ts      # Every read and change of <competition>-<event>-results.csv, its resets and backups
+    │   ├── rows.ts              # Its lines, and the time or distance they give
+    │   ├── standings.ts         # What the rankings and the UDA export are made from
+    │   └── udaExport.ts         # The text of the UDA export
+    ├── runs/                    # The timed runs
+    │   ├── runService.ts        # The steps of a run on a line: ready → running → result saved
+    │   ├── lineRuns.ts          # The run and last result of each line
+    │   ├── duelStarts.ts        # In finals, the starts that wait for the opponent
+    │   ├── withoutRun.ts        # In finals, a duel decided without a run (absent, qualified)
+    │   └── live.ts              # What this computer and the synced ones are doing
+    ├── finals.ts, finalsBracket.ts  # Finals: the finalists, and their duels
     ├── syncService.ts           # Finds the other instances on the network and syncs the competition folders with them
     ├── openCompetitions.ts      # What the other computers of the network see: the open competitions
     ├── publicData.ts            # What the pages read about the published competitions
@@ -764,7 +783,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 
 The other computers of the network only get the routes of the live and results pages, see _Network access_.
 
-The full reference, with every request and response schema, is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1): open it in any OpenAPI viewer (e.g. the Swagger Editor, or an editor extension). `npm test` checks that it lists exactly the routes of `src/routes/api.ts`, so a new or removed route must be documented there too. To lint it with the rules of `redocly.yaml` (at the repository root), run `npx @redocly/cli lint` from the repository root. In short:
+The full reference, with every request and response schema, is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1): open it in any OpenAPI viewer (e.g. the Swagger Editor, or an editor extension). `npm test` checks that it lists exactly the routes of `src/routes/`, so a new or removed route must be documented there too. To lint it with the rules of `redocly.yaml` (at the repository root), run `npx @redocly/cli lint` from the repository root. In short:
 
 - `GET /api/status`: Health check (status, uptime, server time).
 - `GET /api/config`: `config.yaml` parsed as `config`, with its path and modification time. `config` is `null` when the file is missing, or invalid (then `problems` says why and `content` holds the text).

@@ -11,6 +11,7 @@ import {
     THEME_MODES,
     type ThemeMode,
 } from '../shared/theme.js';
+import { writeAtomically } from '../utils/files.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 
 /**
@@ -192,8 +193,6 @@ export async function saveTheme(dir: string, theme: Theme | null, general: boole
         '',
     ].join('\n');
     const file = path.join(dir, THEME_FILE);
-    const temporary = `${file}.${process.pid}.tmp`;
-    await fs.promises.writeFile(temporary, content);
-    await fs.promises.rename(temporary, file);
+    await writeAtomically(file, content);
     return theme;
 }

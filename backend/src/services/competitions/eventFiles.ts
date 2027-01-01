@@ -1,15 +1,11 @@
 import fs from 'fs';
 import path from 'path';
-import type { Backup, EventFile } from '../shared/api.js';
-import {
-    BACKUP_DIR,
-    backupFileName,
-    competitorsFileName,
-    folderNameProblem,
-    resultsFileName,
-    udaResultsFileName,
-} from './competitionService.js';
+import type { Backup, EventFile } from '../../shared/api.js';
+import { writeAtomically } from '../../utils/files.js';
+import { HttpError } from '../../utils/httpError.js';
 import { SETTINGS_FILE } from './eventSettings.js';
+import { BACKUP_DIR, backupFileName, competitorsFileName, resultsFileName, udaResultsFileName } from './files.js';
+import { folderNameProblem } from './folders.js';
 
 /**
  * The files of an event folder, for its settings page: the participant lists (any other CSV file), which can be
@@ -102,19 +98,12 @@ export function participantFileProblem(competition: string, event: string, name:
     return null;
 }
 
-/** A participant file that cannot be written: the HTTP status and why. */
-export class UploadError extends Error {
-    constructor(readonly status: 409 | 422, message: string) {
-        super(message);
-    }
-}
-
 /**
  * Writes a participant file, as uploaded (its encoding is detected when it is read). An event gets one participant
  * file this way: the first one is saved as <competition>-<event>-competitors.csv, whatever its name, then it can be replaced. An event
  * that already has several files keeps them, each can be replaced, but none is added. A name that differs only in case
  * from a file replaces it under its own name (a file removed here would come back from the synced computers). Returns
- * the name written, and whether the file is new. Throws an UploadError when it cannot be written.
+ * the name written, and whether the file is new. Throws an HttpError when it cannot be written.
  */
 export async function writeParticipantFile(
     dir: string,
@@ -126,17 +115,15 @@ export async function writeParticipantFile(
     const competition = path.basename(path.dirname(dir));
     const event = path.basename(dir);
     const problem = participantFileProblem(competition, event, name);
-    if (problem) throw new UploadError(422, problem);
+    if (problem) throw new HttpError(422, problem);
     const participantFiles = (await listEventFiles(dir)).filter((file) => file.kind === 'participants');
     const existing = participantFiles.find((file) => same(file.name, name));
     if (!existing && participantFiles.length > 0) {
-        throw new UploadError(409, 'The event has its participant files already: replace one of them.');
+        throw new HttpError(409, 'The event has its participant files already: replace one of them.');
     }
     const written = existing?.name ?? competitorsFileName(competition, event);
     await beforeWrite();
     const file = path.join(dir, written);
-    const temporary = `${file}.${process.pid}.tmp`;
-    await fs.promises.writeFile(temporary, content);
-    await fs.promises.rename(temporary, file);
+    await writeAtomically(file, content);
     return { name: written, created: !existing };
 }

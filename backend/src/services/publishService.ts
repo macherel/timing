@@ -14,7 +14,7 @@ import { onBroadcast } from '../websocket/wsServer.js';
 import { readMirrorSettings } from './hardware/deviceConfig.js';
 import { shownInstances } from './openCompetitions.js';
 import { eventResults, listPublishedCompetitions, type PublicImage, publishedData } from './publicData.js';
-import { getLive } from './syncService.js';
+import { getLive } from './runs/live.js';
 
 /**
  * Publishes the competitions chosen for it on the public mirror (mirror in config.yaml, see mirror/server.ts), so that

@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { getWorkDir } from '../utils/workDir.js';
-import { competitionDir, eventDir, isCompetitionPublished, listCompetitions } from './competitionService.js';
-import { loadEventSettings } from './eventSettings.js';
+import { isCompetitionPublished } from './competitions/competitionState.js';
+import { loadEventSettings } from './competitions/eventSettings.js';
+import { competitionDir, eventDir, listCompetitions } from './competitions/folders.js';
 import { loadEventParticipants, loadFinals } from './finals.js';
 import { firstOpenEvent, type OpenCompetition } from './openCompetitions.js';
 import { listPortraits, portraitsDir } from './portraits.js';
-import { eventStandings, loadResults } from './runService.js';
+import { eventStandings, loadResults } from './results/eventResults.js';
 import { listSponsors, SPONSOR_SCOPES, sponsorFolder, type SponsorFolder, zoneSettingsOf } from './sponsors.js';
 import { loadCompetitionTheme, loadGeneralTheme } from './theme.js';
 

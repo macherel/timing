@@ -26,7 +26,7 @@ import { type ActiveTrigger, evaluateReport, type GateTrigger, gateTriggers, mer
 import { isUsbPath, scanUsbHidInterfaces, type UsbHidInterface, UsbHidReader } from './hardware/usbHid.js';
 import { setConfiguredLines, setListeningDevices } from './lines.js';
 import { handleCrossing } from './raceService.js';
-import { isAnyRunActive } from './runService.js';
+import { isAnyRunActive } from './runs/lineRuns.js';
 
 const log = createLogger('Hardware');
 

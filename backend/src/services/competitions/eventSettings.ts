@@ -20,8 +20,8 @@ import {
     PRECISION_VALUES,
     ROUNDING_VALUES,
     TRIGGER_VALUES,
-} from '../shared/eventSettings.js';
-import { MANUAL_LINE } from '../shared/manualLines.js';
+} from '../../shared/eventSettings.js';
+import { MANUAL_LINE } from '../../shared/manualLines.js';
 import {
     columnsProblems,
     DISPLAY_VARIABLES,
@@ -31,8 +31,8 @@ import {
     TemplateError,
     type UdaColumn,
     udaColumnsProblems,
-} from '../shared/udaTemplate.js';
-import { errorMessage } from '../utils/logger.js';
+} from '../../shared/udaTemplate.js';
+import { errorMessage } from '../../utils/logger.js';
 
 /**
  * The settings of an event, in the config.yaml of its folder. Each one is described once, in SETTINGS: what it must be,

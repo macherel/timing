@@ -4,33 +4,22 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import yaml from 'yaml';
-import type { Activity, LiveInstance } from '../shared/messages.js';
+import type { Activity } from '../shared/messages.js';
 import { setSyncName } from '../utils/computerName.js';
+import { writeAtomically } from '../utils/files.js';
 import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { getWorkDir } from '../utils/workDir.js';
-import { broadcastToUI, getViewing } from '../websocket/wsServer.js';
-import {
-    BACKUP_DIR,
-    COMPETITION_FILE,
-    isResultsFileName,
-    RESULTS_RESET_FILE,
-    resultsFileName,
-    SPONSORS_DIR,
-} from './competitionService.js';
+import { broadcastToUI } from '../websocket/wsServer.js';
+import { COMPETITION_FILE } from './competitions/competitionState.js';
+import { BACKUP_DIR, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitions/files.js';
 import { configPath } from './hardware/deviceConfig.js';
 import { deleteRemovedPortraits, isPortraitName, PORTRAITS_DIR, PORTRAITS_FILE, portraitsDir, syncedPortraitFiles } from './portraits.js';
+import { applyResultsReset, mergeResultRows, readResultRows, writeUdaResults } from './results/eventResults.js';
+import type { ResultRow } from './results/rows.js';
 import { isRulesFileName } from './rules.js';
-import {
-    applyResultsReset,
-    getLineRuns,
-    mergeResultRows,
-    readResultRows,
-    refreshDuelStarts,
-    releaseDuelStarts,
-    type ResultRow,
-    writeUdaResults,
-} from './runService.js';
+import { refreshDuelStarts, releaseDuelStarts } from './runs/duelStarts.js';
+import { broadcastLive, followPeers, INSTANCE_ID, type LivePeer, localActivity } from './runs/live.js';
 import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
 import {
     acceptRequest,
@@ -87,9 +76,6 @@ const SYNCED_EXTENSIONS = ['.csv', '.yaml', '.yml'];
 // The version of what the computers send each other: only those of the same version sync
 const PROTOCOL = 'timing-sync/10';
 
-// Identifies this process in announcements, so it ignores its own and tells peers apart on one computer
-const INSTANCE_ID = crypto.randomUUID();
-
 interface SyncConfig {
     secret: Buffer;
     name: string;
@@ -98,23 +84,17 @@ interface SyncConfig {
 // The last error reading config.yaml, so it is logged once rather than every few seconds
 let lastReadError: string | null = null;
 
-interface Peer {
-    id: string;
-    name: string;
+interface Peer extends LivePeer {
     address: string;
     port: number;
     lastSeen: number;
     lastSyncAt: string | null;
     error: string | null;
-    // Peer clock minus this clock, measured at the last sync. The latest change wins, so clocks must roughly agree
-    clockOffsetMs: number | null;
     // The time of its last announcement on its clock, and that clock minus this one then: its requests are dated with it
     announcedAt: number;
     announcedOffsetMs: number;
     pulling: boolean;
     pullAgain: boolean;
-    // What the peer is doing, for the live page
-    activity: Activity | null;
 }
 
 /** One competition file offered to peers. `path` is "<competition>/<event>/<file>", or "<competition>/<event>/backup/<backup>/<file>". */
@@ -137,6 +117,7 @@ let httpPort = 0;
 let socket: dgram.Socket | null = null;
 let timer: NodeJS.Timeout | null = null;
 const peers = new Map<string, Peer>();
+followPeers(peers);
 
 // ---------------------------------------------------------------------------
 // Configuration and status
@@ -638,9 +619,7 @@ async function pullOnce(peer: Peer): Promise<void> {
 /** Writes a copied file through a temporary file, with the peer's modification time. */
 async function writeSyncedFile(file: string, content: Buffer, mtimeMs: number): Promise<void> {
     await fs.promises.mkdir(path.dirname(file), { recursive: true });
-    const tempFile = path.join(path.dirname(file), `.${path.basename(file)}.sync.tmp`);
-    await fs.promises.writeFile(tempFile, content);
-    await fs.promises.rename(tempFile, file);
+    await writeAtomically(file, content);
     await fs.promises.utimes(file, new Date(), new Date(mtimeMs));
 }
 
@@ -662,12 +641,6 @@ export function onPeerNotification(id: unknown): void {
 // ---------------------------------------------------------------------------
 // Live activity
 // ---------------------------------------------------------------------------
-
-function localActivity(): Activity {
-    const viewing = getViewing();
-    // With the manual lines open on a race page but not used yet: the live pages show who is selected on them
-    return { viewing, lines: getLineRuns(viewing.flatMap(({ line }) => line ?? [])) };
-}
 
 /** A light check of an activity received from a peer (the page shows it as text only). */
 function isActivity(value: any): value is Activity {
@@ -692,34 +665,6 @@ function setPeerActivity(peer: Peer, activity: unknown): void {
     peer.activity = activity;
     broadcastLive();
     refreshDuelStarts();
-}
-
-/**
- * The synced computer and its line where a participant of an event is ready or running, as its last activity says,
- * or null. A participant runs on one line at a time: the race page does not let them get ready on another.
- */
-export function peerRunOf(competition: string, event: string, bib: string): { computer: string; line: string; status: 'ready' | 'running' } | null {
-    for (const peer of peers.values()) {
-        for (const { line, run } of peer.activity?.lines ?? []) {
-            if (run.status !== 'idle' && run.competition === competition && run.event === event && run.participant?.bib === bib) {
-                return { computer: peer.name, line, status: run.status };
-            }
-        }
-    }
-    return null;
-}
-
-/** This computer and the synced ones, with what they are doing. */
-export function getLive(): LiveInstance[] {
-    const self: LiveInstance = { id: INSTANCE_ID, name: config?.name ?? os.hostname(), self: true, clockOffsetMs: 0, ...localActivity() };
-    const others = [...peers.values()]
-        .filter((peer) => peer.activity)
-        .map((peer) => ({ id: peer.id, name: peer.name, self: false, clockOffsetMs: peer.clockOffsetMs ?? 0, ...peer.activity! }));
-    return [self, ...others];
-}
-
-function broadcastLive(): void {
-    broadcastToUI({ type: 'LIVE_UPDATE', instances: getLive() });
 }
 
 /** Sends this computer's activity to every peer at once (the announcements repeat it every few seconds). */

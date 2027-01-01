@@ -14,9 +14,11 @@ import {
     type ZoneSettings,
     type ZonesSettings,
 } from '../shared/sponsors.js';
+import { HttpError } from '../utils/httpError.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { getWorkDir } from '../utils/workDir.js';
-import { folderNameProblem, listCompetitions, SPONSORS_DIR } from './competitionService.js';
+import { SPONSORS_DIR } from './competitions/files.js';
+import { folderNameProblem, listCompetitions } from './competitions/folders.js';
 
 /**
  * The sponsor images: in a sponsors folder of the working directory (every competition), of a competition, or of an
@@ -85,13 +87,6 @@ export interface SponsorFolder {
     competition: string;
     event: string;
     dir: string;
-}
-
-/** A change of a sponsors folder that cannot be made: the HTTP status and why. */
-export class SponsorError extends Error {
-    constructor(readonly status: 404 | 409 | 413 | 422, message: string) {
-        super(message);
-    }
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
@@ -283,10 +278,10 @@ function imageNameProblem(name: string): string | null {
  */
 export async function saveSponsorImage(dir: string, file: string, content: Buffer, placement?: Placement): Promise<{ created: boolean }> {
     const problem = imageNameProblem(file);
-    if (problem) throw new SponsorError(422, problem);
-    if (content.length === 0) throw new SponsorError(422, 'The file is empty.');
-    if (content.length > MAX_SPONSOR_BYTES) throw new SponsorError(413, `The file is larger than ${MAX_SPONSOR_BYTES / 1024 / 1024} MB.`);
-    if (!looksLikeImage(path.extname(file).toLowerCase(), content)) throw new SponsorError(422, `${file} is not a ${path.extname(file).slice(1)} image.`);
+    if (problem) throw new HttpError(422, problem);
+    if (content.length === 0) throw new HttpError(422, 'The file is empty.');
+    if (content.length > MAX_SPONSOR_BYTES) throw new HttpError(413, `The file is larger than ${MAX_SPONSOR_BYTES / 1024 / 1024} MB.`);
+    if (!looksLikeImage(path.extname(file).toLowerCase(), content)) throw new HttpError(422, `${file} is not a ${path.extname(file).slice(1)} image.`);
 
     const settings = await readSettings(dir);
     const existing = (await imageFiles(dir, settings.removed)).find((other) => same(other, file));
@@ -309,7 +304,7 @@ async function forget(dir: string, settings: SponsorsSettings, file: string): Pr
 
 async function requireImage(dir: string, file: string): Promise<SponsorsSettings> {
     const settings = await readSettings(dir);
-    if (!(await imageFiles(dir, settings.removed)).includes(file)) throw new SponsorError(404, 'Unknown sponsor image.');
+    if (!(await imageFiles(dir, settings.removed)).includes(file)) throw new HttpError(404, 'Unknown sponsor image.');
     return settings;
 }
 
@@ -326,10 +321,10 @@ export async function renameSponsorImage(dir: string, file: string, name: string
     const trimmed = name.trim();
     const target = isSponsorImageName(trimmed) ? trimmed : `${trimmed}${path.extname(file)}`;
     const problem = imageNameProblem(target);
-    if (problem) throw new SponsorError(422, problem);
+    if (problem) throw new HttpError(422, problem);
     if (target === file) return file;
     if ((await imageFiles(dir, settings.removed)).some((other) => other !== file && same(other, target))) {
-        throw new SponsorError(409, `${target} exists already.`);
+        throw new HttpError(409, `${target} exists already.`);
     }
     const placement = settings.images.get(file);
     // Through a temporary name: a change of case only is a rename on every system

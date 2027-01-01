@@ -1,7 +1,7 @@
 import type { CompetitionSummary } from '../shared/api.js';
 import type { LineRun, LiveInstance, RunState, ServerMessage } from '../shared/messages.js';
-import { eventDir, listCompetitions } from './competitionService.js';
-import { closedReason, loadEventSettings } from './eventSettings.js';
+import { closedReason, loadEventSettings } from './competitions/eventSettings.js';
+import { eventDir, listCompetitions } from './competitions/folders.js';
 
 /**
  * What the other computers of the network see: only the open competitions, those with at least one open event (see

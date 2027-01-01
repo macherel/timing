@@ -1,16 +1,13 @@
-import fs from 'fs';
 import path from 'path';
-import type { EditableParticipants, NameField } from '../shared/api.js';
-import {
-    competitorsFileName,
-    csvSeparator,
-    eventDir,
-    participantCells,
-    type ParticipantColumns,
-    type ParticipantFile,
-    readParticipantFiles,
-} from './competitionService.js';
-import { getLineRuns, loadResults } from './runService.js';
+import type { EditableParticipants, NameField } from '../../shared/api.js';
+import { csvSeparator } from '../../utils/csv.js';
+import { ChangeQueue, writeAtomically } from '../../utils/files.js';
+import { HttpError } from '../../utils/httpError.js';
+import { loadResults } from '../results/eventResults.js';
+import { getLineRuns } from '../runs/lineRuns.js';
+import { competitorsFileName } from './files.js';
+import { eventDir } from './folders.js';
+import { participantCells, type ParticipantColumns, type ParticipantFile, readParticipantFiles } from './participants.js';
 
 /**
  * Participants changed by hand on the settings page of an event: added, changed or removed in their CSV file.
@@ -23,13 +20,6 @@ export interface ParticipantInput {
     bib: string;
     fields: Partial<Record<NameField, string>>;
     category: string;
-}
-
-/** A change that cannot be made: the HTTP status and why. */
-export class ParticipantEditError extends Error {
-    constructor(readonly status: 404 | 409 | 422, message: string) {
-        super(message);
-    }
 }
 
 const NAME_FIELDS: NameField[] = ['firstName', 'lastName', 'name'];
@@ -75,24 +65,19 @@ async function timedBibs(competition: string, event: string): Promise<Set<string
 }
 
 // Changes are made one at a time: each reads the files, then writes one
-let queue: Promise<unknown> = Promise.resolve();
-function enqueue<T>(change: () => Promise<T>): Promise<T> {
-    const next = queue.then(change);
-    queue = next.catch(() => undefined);
-    return next;
-}
+const changes = new ChangeQueue();
 
 /**
  * Adds a participant to a participant file of the event (its first one when none is named). An event
  * without participant file gets <competition>-<event>-competitors.csv, with a Bib;Name;Category header.
  */
 export function addParticipant(competition: string, event: string, input: ParticipantInput, fileName?: string): Promise<void> {
-    return enqueue(async () => {
+    return changes.run(async () => {
         const dir = await requireDir(competition, event);
         const { files, entries } = await readParticipantFiles(dir);
         checkInput(input, entries.map((entry) => entry.bib));
         let file: ParticipantFile | undefined = fileName === undefined ? files[0] : files.find((candidate) => candidate.name === fileName);
-        if (!file && fileName !== undefined) throw new ParticipantEditError(404, `${fileName} is not a participant file of the event.`);
+        if (!file && fileName !== undefined) throw new HttpError(404, `${fileName} is not a participant file of the event.`);
         file ??= newFile(competitorsFileName(competition, event));
         const row: string[] = [];
         file.rows.push(row);
@@ -103,14 +88,14 @@ export function addParticipant(competition: string, event: string, input: Partic
 
 /** Changes the bib, name or category of a participant, in its file. A participant with runs keeps their bib. */
 export function updateParticipant(competition: string, event: string, bib: string, input: ParticipantInput): Promise<void> {
-    return enqueue(async () => {
+    return changes.run(async () => {
         const dir = await requireDir(competition, event);
         const { files, entries } = await readParticipantFiles(dir);
         const entry = entries.find((candidate) => candidate.bib === bib);
-        if (!entry) throw new ParticipantEditError(404, `No participant has bib ${bib}.`);
+        if (!entry) throw new HttpError(404, `No participant has bib ${bib}.`);
         checkInput(input, entries.filter((other) => other !== entry).map((other) => other.bib));
         if (input.bib !== bib && (await timedBibs(competition, event)).has(bib)) {
-            throw new ParticipantEditError(409, `Bib ${bib} has runs: it cannot change.`);
+            throw new HttpError(409, `Bib ${bib} has runs: it cannot change.`);
         }
         const file = files.find((candidate) => candidate.name === entry.file)!;
         writeCells(file, file.rows[entry.row], input);
@@ -120,12 +105,12 @@ export function updateParticipant(competition: string, event: string, bib: strin
 
 /** Removes a participant from its file. A participant with runs cannot be removed. */
 export function removeParticipant(competition: string, event: string, bib: string): Promise<void> {
-    return enqueue(async () => {
+    return changes.run(async () => {
         const dir = await requireDir(competition, event);
         const { files, entries } = await readParticipantFiles(dir);
         const entry = entries.find((candidate) => candidate.bib === bib);
-        if (!entry) throw new ParticipantEditError(404, `No participant has bib ${bib}.`);
-        if ((await timedBibs(competition, event)).has(bib)) throw new ParticipantEditError(409, `Bib ${bib} has runs: it cannot be removed.`);
+        if (!entry) throw new HttpError(404, `No participant has bib ${bib}.`);
+        if ((await timedBibs(competition, event)).has(bib)) throw new HttpError(409, `Bib ${bib} has runs: it cannot be removed.`);
         const file = files.find((candidate) => candidate.name === entry.file)!;
         file.rows.splice(entry.row, 1);
         await writeFile(dir, file);
@@ -134,13 +119,13 @@ export function removeParticipant(competition: string, event: string, bib: strin
 
 async function requireDir(competition: string, event: string): Promise<string> {
     const dir = await eventDir(competition, event);
-    if (!dir) throw new ParticipantEditError(404, 'Unknown competition or event.');
+    if (!dir) throw new HttpError(404, 'Unknown competition or event.');
     return dir;
 }
 
 function checkInput(input: ParticipantInput, otherBibs: string[]): void {
-    if (!/^\d+$/.test(input.bib)) throw new ParticipantEditError(422, `The bib "${input.bib}" is not a number.`);
-    if (otherBibs.includes(input.bib)) throw new ParticipantEditError(409, `Bib ${input.bib} is already used.`);
+    if (!/^\d+$/.test(input.bib)) throw new HttpError(422, `The bib "${input.bib}" is not a number.`);
+    if (otherBibs.includes(input.bib)) throw new HttpError(409, `Bib ${input.bib} is already used.`);
 }
 
 /** An empty participant file, with a Bib;Name;Category header. */
@@ -177,7 +162,7 @@ function writeCells(file: ParticipantFile, row: string[], input: ParticipantInpu
     set(row, columns.bib!, input.bib);
     for (const field of nameFieldsOf(columns)) set(row, columns[field]!, (input.fields[field] ?? '').trim());
     if (columns.category !== null) set(row, columns.category, category);
-    if (participantCells(row, columns).name === '') throw new ParticipantEditError(422, 'The participant has no name.');
+    if (participantCells(row, columns).name === '') throw new HttpError(422, 'The participant has no name.');
 }
 
 /**
@@ -192,9 +177,7 @@ async function writeFile(dir: string, file: ParticipantFile): Promise<void> {
     const legacy = file.utf8 ? null : encodeWindows1252(text);
     const content = legacy ?? Buffer.concat([file.bom || !file.utf8 ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(text, 'utf8')]);
     const target = path.join(dir, file.name);
-    const temporary = path.join(dir, `.${file.name}.tmp`);
-    await fs.promises.writeFile(temporary, content);
-    await fs.promises.rename(temporary, target);
+    await writeAtomically(target, content);
 }
 
 // Characters of bytes 0x80-0x9F in Windows-1252 (the others are the same as their code)

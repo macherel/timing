@@ -1,8 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
+import { HttpError } from '../utils/httpError.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
-import { folderNameProblem } from './competitionService.js';
+import { folderNameProblem } from './competitions/folders.js';
 
 /**
  * The portraits of the participants of an event (shown by the live page of finals when a duel starts and when it is
@@ -20,13 +21,6 @@ export const PORTRAITS_FILE = 'portraits.yaml';
 const EXTENSIONS = ['.jpg', '.png', '.webp'];
 // The page sends a reduced photo: far less than this
 export const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
-
-/** A portrait that cannot be saved or found: the HTTP status and why. */
-export class PortraitError extends Error {
-    constructor(readonly status: 404 | 413 | 422, message: string) {
-        super(message);
-    }
-}
 
 export const portraitsDir = (eventDir: string) => path.join(eventDir, PORTRAITS_DIR);
 
@@ -86,10 +80,10 @@ export async function portraitPath(eventDir: string, bib: string): Promise<strin
 /** Saves the portrait of a bib (a JPEG, PNG or WebP image), in place of the one it had. Returns whether it had none. */
 export async function savePortrait(eventDir: string, bib: string, content: Buffer): Promise<{ created: boolean }> {
     const problem = folderNameProblem(bib, 'file');
-    if (problem) throw new PortraitError(422, `The bib cannot be the name of a file: ${problem}`);
-    if (content.length > MAX_PORTRAIT_BYTES) throw new PortraitError(413, `The image is larger than ${MAX_PORTRAIT_BYTES / 1024 / 1024} MB.`);
+    if (problem) throw new HttpError(422, `The bib cannot be the name of a file: ${problem}`);
+    if (content.length > MAX_PORTRAIT_BYTES) throw new HttpError(413, `The image is larger than ${MAX_PORTRAIT_BYTES / 1024 / 1024} MB.`);
     const extension = imageExtension(content);
-    if (!extension) throw new PortraitError(422, 'A portrait is a JPEG, PNG or WebP image.');
+    if (!extension) throw new HttpError(422, 'A portrait is a JPEG, PNG or WebP image.');
     const dir = portraitsDir(eventDir);
     const removed = await readRemoved(dir);
     const file = `${bib}${extension}`;
@@ -112,7 +106,7 @@ export async function deletePortrait(eventDir: string, bib: string): Promise<voi
     const dir = portraitsDir(eventDir);
     const removed = await readRemoved(dir);
     const files = (await portraitFiles(dir, removed)).filter((file) => path.basename(file, path.extname(file)) === bib);
-    if (files.length === 0) throw new PortraitError(404, `No portrait for ${bib}.`);
+    if (files.length === 0) throw new HttpError(404, `No portrait for ${bib}.`);
     for (const file of files) {
         await fs.promises.rm(path.join(dir, file), { force: true });
         removed.add(file);

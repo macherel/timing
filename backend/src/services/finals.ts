@@ -4,19 +4,16 @@ import yaml from 'yaml';
 import type { ParticipantsResponse } from '../shared/api.js';
 import { type EventSettings, passesFinalsFilter } from '../shared/eventSettings.js';
 import type { Finalist, Finals, FinalsRanking, RunResult } from '../shared/messages.js';
+import { writeAtomically } from '../utils/files.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
-import {
-    eventDir,
-    type ExportParticipant,
-    FINALS_FILE,
-    loadParticipants,
-    readExportParticipants,
-    resultsFile,
-    resultsResetAt,
-} from './competitionService.js';
-import { loadEventSettings } from './eventSettings.js';
+import { loadEventSettings } from './competitions/eventSettings.js';
+import { FINALS_FILE, resultsFile } from './competitions/files.js';
+import { eventDir } from './competitions/folders.js';
+import { type ExportParticipant, loadParticipants, readExportParticipants } from './competitions/participants.js';
 import { buildBracket } from './finalsBracket.js';
-import { isQualification, participantLines, readRows, type ResultRow, toResult } from './runService.js';
+import { resultsResetAt } from './results/resultsReset.js';
+import { isQualification, readRows, type ResultRow, toResult } from './results/rows.js';
+import { participantLines } from './results/standings.js';
 
 /**
  * Finals: an event (format: finals) whose participants are the first ones of the ranking of another event of its
@@ -56,10 +53,8 @@ async function readFinalists(dir: string): Promise<Omit<Finalist, 'forfeit'>[] |
 export async function recordFinalists(dir: string, finalists: Finalist[]): Promise<void> {
     if (await readFinalists(dir)) return;
     const file = path.join(dir, FINALS_FILE);
-    const temporary = `${file}.${process.pid}.tmp`;
     const content = { at: Temporal.Now.instant().toString(), finalists: finalists.map(({ bib, name, category }) => ({ bib, name, category })) };
-    await fs.promises.writeFile(temporary, `# The finalists, by rank, written with the first run of the finals\n${yaml.stringify(content)}`);
-    await fs.promises.rename(temporary, file);
+    await writeAtomically(file, `# The finalists, by rank, written with the first run of the finals\n${yaml.stringify(content)}`);
 }
 
 /** The source of finals: its folder and settings, or why it gives no finalist. */

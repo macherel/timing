@@ -151,7 +151,7 @@ describe('publication on the public mirror', () => {
         initPublishService();
         await upToDate();
         const { broadcastToUI } = await import('../src/websocket/wsServer.js');
-        const { getLive } = await import('../src/services/syncService.js');
+        const { getLive } = await import('../src/services/runs/live.js');
         const statuses = async () => (await shown('/live')).instances.flatMap((instance: any) => instance.lines.map((line: any) => line.run.status));
         await call('POST', '/lines/Line%201/ready', { competition: 'CFM26', event: '100m', bib: '7' });
         broadcastToUI({ type: 'LIVE_UPDATE', instances: getLive() });

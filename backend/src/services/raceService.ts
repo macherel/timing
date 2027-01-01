@@ -1,7 +1,7 @@
 import type { Gate } from '../shared/devicesConfig.js';
 import { createLogger } from '../utils/logger.js';
 import { broadcastToUI } from '../websocket/wsServer.js';
-import { onCrossing } from './runService.js';
+import { onCrossing } from './runs/runService.js';
 
 const log = createLogger('Race');
 

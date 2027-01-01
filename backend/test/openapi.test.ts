@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { SETTING_NAMES, validateEventSettings } from '../src/services/eventSettings.js';
+import { SETTING_NAMES, validateEventSettings } from '../src/services/competitions/eventSettings.js';
 import { DEFAULT_SETTINGS } from '../src/shared/eventSettings.js';
 
 /**
- * openapi.yaml documents the API: it must list exactly the routes of src/routes/api.ts, and be consistent.
+ * openapi.yaml documents the API: it must list exactly the routes of src/routes/, and be consistent.
  */
 const METHODS = ['get', 'put', 'post', 'patch', 'delete'];
 const file = path.resolve(import.meta.dirname, '../openapi.yaml');
@@ -23,7 +23,9 @@ beforeAll(async () => {
     process.env.TIMING_SIMULATE_GATES = '1';
     const { default: router } = await import('../src/routes/api.js');
     delete process.env.TIMING_SIMULATE_GATES;
+    // Those of each router the API is made of
     routes = router.stack
+        .flatMap((layer: any) => layer.handle.stack ?? [])
         .filter((layer: any) => layer.route)
         .flatMap((layer: any) =>
             Object.keys(layer.route.methods).map((method) => `${method.toUpperCase()} ${layer.route.path.replace(/:(\w+)/g, '{$1}')}`),

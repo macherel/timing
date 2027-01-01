@@ -1,11 +1,13 @@
-import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
-import type { EventType } from '../shared/api.js';
-import { EVENT_ONLY_SETTINGS, type EventSettings, type EventTypeSettings } from '../shared/eventSettings.js';
-import { errorMessage } from '../utils/logger.js';
-import { workDirPath } from '../utils/workDir.js';
+import { createHash } from 'crypto';
+import type { EventType } from '../../shared/api.js';
+import { EVENT_ONLY_SETTINGS, type EventSettings, type EventTypeSettings } from '../../shared/eventSettings.js';
+import { ChangeQueue, writeAtomically } from '../../utils/files.js';
+import { HttpError } from '../../utils/httpError.js';
+import { errorMessage } from '../../utils/logger.js';
+import { workDirPath } from '../../utils/workDir.js';
 import { normalizeEventSettings, parseEventSettings, validateEventSettings } from './eventSettings.js';
 
 /**
@@ -37,13 +39,6 @@ const MAX_NAME_LENGTH = 64;
 const typeSettings = (settings: EventSettings) => withoutEventOnly(settings) as unknown as EventTypeSettings;
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-/** A type that cannot be saved or removed: the HTTP status and why. */
-export class EventTypeError extends Error {
-    constructor(readonly status: 404 | 409 | 422, message: string) {
-        super(message);
-    }
-}
 
 /**
  * Reads the types, in the order of the file. A missing file: none. A wrong setting is ignored (its default is used), a
@@ -112,12 +107,7 @@ function nameProblem(name: unknown): string | null {
 }
 
 // Changes of the file one after the other, so none is lost
-let queue: Promise<unknown> = Promise.resolve();
-function enqueue<T>(change: () => Promise<T>): Promise<T> {
-    const next = queue.then(change, change);
-    queue = next.catch(() => {});
-    return next;
-}
+const changes = new ChangeQueue();
 
 async function writeTypes(types: EventType[]): Promise<void> {
     const lines = [
@@ -128,32 +118,30 @@ async function writeTypes(types: EventType[]): Promise<void> {
         yaml.stringify({ types: types.map(({ name, settings }) => ({ name, ...settings })) }, { lineWidth: 0 }).trimEnd(),
     ];
     const file = workDirPath(TYPES_FILE);
-    const temporary = `${file}.${process.pid}.tmp`;
-    await fs.promises.writeFile(temporary, `${lines.join('\n')}\n`, 'utf8');
-    await fs.promises.rename(temporary, file);
+    await writeAtomically(file, `${lines.join('\n')}\n`);
 }
 
 /**
  * Saves a type: a new one when `previous` is null, or else the type of that name, renamed when the name changes. The
  * name is trimmed, and must not be the one of another type (case ignored). The settings are checked as those of an
- * event; its period and access are left out. Throws an EventTypeError when it cannot be saved.
+ * event; its period and access are left out. Throws an HttpError when it cannot be saved.
  */
 export function saveEventType(previous: string | null, name: unknown, settings: unknown): Promise<EventType> {
-    return enqueue(async () => {
+    return changes.run(async () => {
         const problem = nameProblem(name);
-        if (problem) throw new EventTypeError(422, problem);
-        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new EventTypeError(422, 'settings are missing');
+        if (problem) throw new HttpError(422, problem);
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new HttpError(422, 'settings are missing');
         const kept = withoutEventOnly(settings);
         const problems = validateEventSettings(kept);
-        if (problems.length > 0) throw new EventTypeError(422, problems.join('; '));
+        if (problems.length > 0) throw new HttpError(422, problems.join('; '));
 
         const { types, readable } = await loadEventTypes();
-        if (!readable) throw new EventTypeError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
+        if (!readable) throw new HttpError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
         const index = previous === null ? -1 : types.findIndex((type) => same(type.name, previous));
-        if (previous !== null && index < 0) throw new EventTypeError(404, 'Unknown event type.');
+        if (previous !== null && index < 0) throw new HttpError(404, 'Unknown event type.');
         const trimmed = (name as string).trim();
         const taken = types.find((type, other) => other !== index && same(type.name, trimmed));
-        if (taken) throw new EventTypeError(409, `The event type ${taken.name} already exists.`);
+        if (taken) throw new HttpError(409, `The event type ${taken.name} already exists.`);
 
         const type = { name: trimmed, settings: typeSettings(normalizeEventSettings(kept)) };
         if (index < 0) types.push(type);
@@ -169,13 +157,13 @@ export function saveEventType(previous: string | null, name: unknown, settings: 
     });
 }
 
-/** Removes the type of a name (case ignored), with its rules. Throws an EventTypeError when there is none. */
+/** Removes the type of a name (case ignored), with its rules. Throws an HttpError when there is none. */
 export function deleteEventType(name: string): Promise<void> {
-    return enqueue(async () => {
+    return changes.run(async () => {
         const { types, readable } = await loadEventTypes();
-        if (!readable) throw new EventTypeError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
+        if (!readable) throw new HttpError(409, `${TYPES_FILE} cannot be read: correct or remove it first.`);
         const index = types.findIndex((type) => same(type.name, name));
-        if (index < 0) throw new EventTypeError(404, 'Unknown event type.');
+        if (index < 0) throw new HttpError(404, 'Unknown event type.');
         const [{ name: removed }] = types.splice(index, 1);
         await writeTypes(types);
         await fs.promises.rm(typeDir(removed), { recursive: true, force: true });

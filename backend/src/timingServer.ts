@@ -7,7 +7,7 @@ import { readConfiguredHttpsPort, readConfiguredPort } from './services/hardware
 import { initHardwareService, stopHardwareService } from './services/hardwareService.js';
 import { startHttpsServer } from './services/httpsService.js';
 import { initPublishService, stopPublishService } from './services/publishService.js';
-import { writesDone } from './services/runService.js';
+import { writesDone } from './services/results/eventResults.js';
 import { initSyncService, stopSyncService } from './services/syncService.js';
 import { closeAppWindow, openAppWindow } from './utils/appWindow.js';
 import { createLogger } from './utils/logger.js';
