@@ -34,6 +34,8 @@ const NODE_DIST_URL = 'https://nodejs.org/dist';
 const DATA_DIR = 'data';
 // Copied into DATA_DIR: an example config.yaml and an example competition, so the app has something to show on its first start
 const SAMPLE_DATA_DIR = 'sample-data';
+// Licenses of the dependencies bundled in the frontend, written by its build (see frontend/vite.config.ts)
+const FRONTEND_LICENSES = 'frontend/dist/third-party-licenses.md';
 // Windows launcher: its main script, and its icon made from the app icon at each build, in the sizes Windows shows
 const WINDOWS_LAUNCHER_SCRIPT = 'scripts/windowsLauncher.cjs';
 const APP_ICON = 'frontend/public/favicon.svg';
@@ -81,11 +83,18 @@ async function main() {
     // Stale files from deleted sources must not end up in the package
     fs.rmSync(path.join(ROOT, 'backend/dist'), { recursive: true, force: true });
     run('npm', ['run', 'build'], ROOT);
+    checkFrontendLicenses();
 
     const checksums = platforms.some((key) => PLATFORMS[key].nodeBinary) ? await fetchChecksums() : null;
     for (const key of platforms) {
         await buildPackage(PLATFORMS[key], checksums);
     }
+}
+
+/** Warns about the bundled dependencies that have no license text: their heading is followed by the next one, or nothing. */
+function checkFrontendLicenses() {
+    const text = fs.readFileSync(path.join(ROOT, FRONTEND_LICENSES), 'utf8');
+    for (const [, name] of text.matchAll(/^## (.+)\n+(?=## |(?![^]))/gm)) console.warn(`  ⚠ No license text for ${name}: add it to the package.`);
 }
 
 function selectedPlatforms() {
@@ -111,6 +120,8 @@ async function buildPackage(platform, checksums) {
     fs.rmSync(packageDir, { recursive: true, force: true });
     const appDir = path.join(packageDir, 'app');
     copy('LICENSE', path.join(packageDir, 'LICENSE'));
+    // Those of the dependencies of the backend are in its node_modules
+    copy(FRONTEND_LICENSES, path.join(packageDir, 'THIRD-PARTY-LICENSES.md'));
 
     // Same layout as the repository, so the backend finds frontend/dist at the same relative path
     copy('backend/dist', path.join(appDir, 'backend/dist'));
@@ -139,6 +150,8 @@ async function buildPackage(platform, checksums) {
         fs.mkdirSync(path.dirname(runtimePath), { recursive: true });
         fs.copyFileSync(await nodeBinary(platform, checksums), runtimePath);
     }
+
+    fs.copyFileSync(await nodeLicense(checksums), path.join(packageDir, 'NODE-LICENSE'));
 
     writeLaunchers(packageDir, platform);
     // The launchers use data/ as the working directory: config.yaml and the competition folders go there. It starts with
@@ -188,18 +201,28 @@ async function fetchChecksums() {
 async function nodeBinary(platform, checksums) {
     const cacheDir = path.join(CACHE_DIR, `node-${NODE_VERSION}-${platform.name}`);
     const binaryPath = path.join(cacheDir, platform.nodeBinary);
-    if (fs.existsSync(binaryPath)) return binaryPath;
+    const isArchive = platform.nodeArchive.endsWith('.tar.xz');
+    if (fs.existsSync(binaryPath) && (!isArchive || fs.existsSync(path.join(cacheDir, 'LICENSE')))) return binaryPath;
 
     fs.mkdirSync(cacheDir, { recursive: true });
     const downloadPath = path.join(cacheDir, path.basename(platform.nodeArchive));
     await download(`${NODE_DIST_URL}/${NODE_VERSION}/${platform.nodeArchive}`, downloadPath, checksums.get(platform.nodeArchive));
 
-    if (downloadPath.endsWith('.tar.xz')) {
-        const binaryInArchive = `${path.basename(downloadPath, '.tar.xz')}/bin/node`;
-        run('tar', ['-xJf', downloadPath, '-C', cacheDir, '--strip-components=2', binaryInArchive]);
+    if (isArchive) {
+        const folder = path.basename(downloadPath, '.tar.xz');
+        run('tar', ['-xJf', downloadPath, '-C', cacheDir, '--strip-components=2', `${folder}/bin/node`]);
+        run('tar', ['-xJf', downloadPath, '-C', cacheDir, '--strip-components=1', `${folder}/LICENSE`]);
         fs.rmSync(downloadPath);
     }
     return binaryPath;
+}
+
+/**
+ * Returns the path of the license of Node and of what it includes, which comes with the runtime. It is the same for every
+ * platform, but only in the archives: that of Linux is used for Windows too, whose runtime is downloaded alone.
+ */
+async function nodeLicense(checksums) {
+    return path.join(path.dirname(await nodeBinary(PLATFORMS.linux, checksums)), 'LICENSE');
 }
 
 async function download(url, destination, expectedHash) {

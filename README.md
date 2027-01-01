@@ -160,6 +160,8 @@ This program is free software: you can redistribute it and/or modify it under th
 
 If you let other people use a modified version over a network (e.g. its live page, or a public mirror), you must offer them its source code: change the address of the _Source code_ link of the app, `SOURCE_URL` in `frontend/src/sourceCode.ts`, to that of your version.
 
+The dependencies keep their own licenses. Those bundled in the frontend are listed, with their texts, in `third-party-licenses.md`, written by the build in `frontend/dist`, and `THIRD-PARTY-LICENSES.md` in the release packages; those of the backend are in its `node_modules`. The license of the Node runtime is `NODE-LICENSE` in the packages that contain it.
+
 The logos in `sample-data/sponsors` are not covered by this license: they belong to their respective owners.
 
 ---
