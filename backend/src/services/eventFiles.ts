@@ -7,9 +7,9 @@ import {
     competitorsFileName,
     folderNameProblem,
     resultsFileName,
-    SETTINGS_FILE,
     udaResultsFileName,
 } from './competitionService.js';
+import { SETTINGS_FILE } from './eventSettings.js';
 
 /**
  * The files of an event folder, for its settings page: the participant lists (any other CSV file), which can be

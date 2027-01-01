@@ -9,11 +9,7 @@ import {
     eventDir,
     listCompetitions,
     listUdaFormats,
-    loadEventSettings,
-    normalizeEventSettings,
     saveCompetitionState,
-    saveEventSettings,
-    validateEventSettings,
 } from '../services/competitionService.js';
 import {
     backupFile,
@@ -24,6 +20,7 @@ import {
     UploadError,
     writeParticipantFile,
 } from '../services/eventFiles.js';
+import { loadEventSettings, normalizeEventSettings, saveEventSettings, validateEventSettings } from '../services/eventSettings.js';
 import {
     deleteEventType,
     EventTypeError,

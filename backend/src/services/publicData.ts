@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { getWorkDir } from '../utils/workDir.js';
-import { competitionDir, eventDir, isCompetitionPublished, listCompetitions, loadEventSettings } from './competitionService.js';
+import { competitionDir, eventDir, isCompetitionPublished, listCompetitions } from './competitionService.js';
+import { loadEventSettings } from './eventSettings.js';
 import { loadEventParticipants, loadFinals } from './finals.js';
 import { firstOpenEvent, type OpenCompetition } from './openCompetitions.js';
 import { listPortraits, portraitsDir } from './portraits.js';

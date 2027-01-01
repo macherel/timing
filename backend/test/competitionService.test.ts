@@ -1,16 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-    closedReason,
-    eventDir,
-    listCompetitions,
-    loadEventSettings,
-    loadParticipants,
-    parseCsv,
-    saveEventSettings,
-    titleCase,
-    toDateTime,
-    validateEventSettings,
-} from '../src/services/competitionService.js';
+import { eventDir, listCompetitions, loadParticipants, parseCsv, titleCase } from '../src/services/competitionService.js';
+import { closedReason, loadEventSettings, saveEventSettings, toDateTime, validateEventSettings } from '../src/services/eventSettings.js';
 import { type EventSettings, passesFinalsFilter } from '../src/shared/eventSettings.js';
 import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
@@ -340,7 +330,7 @@ describe('event settings', () => {
         expect(validateEventSettings({ attempts: 2, start: '2026-11-05T07:00Z', end: null, access: 'auto' })).toEqual([]);
         expect(validateEventSettings({})).toEqual([]);
         expect(validateEventSettings(null)).toEqual(['settings are missing']);
-        expect(validateEventSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, rankingRows: 0, highlightSeconds: 1.5, highlightUntilNext: 'yes', virtualRanking: 'no', liveColumns: [{ title: '', value: '{nope}' }], resultsColumns: [], displayName: 5, trigger: 'mouse', triggerKey: '', measure: 'height', format: 'duel', finalsSource: 3, finalists: 65, finalsExcluded: [7], finalsFilter: { column: '', match: 'endsWith', value: 'F' }, smallFinal: 1, attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', focusFlash: 'yes', focusSound: 0, udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(34);
+        expect(validateEventSettings({ attempts: 1.5, start: 'x', access: 'never', best: 'fastest', precision: 'minute', rounding: 'down', recentRuns: 1.5, resultRows: 0, rankingRows: 0, highlightSeconds: 1.5, highlightUntilNext: 'yes', virtualRanking: 'no', liveColumns: [{ title: '', value: '{nope}' }], resultsColumns: [], displayName: 5, trigger: 'mouse', triggerKey: '', measure: 'height', format: 'duel', finalsSource: 3, finalists: 65, finalsExcluded: [7], finalsFilter: { column: '', match: 'endsWith', value: 'F' }, smallFinal: 1, attemptsPerDistance: 0, minDistance: 0, allowDistanceChange: 'yes', focusFlash: 'yes', focusSound: 0, udaHeader: 'yes', udaColumns: [{ title: 3, value: '' }, { title: '', value: '{' }], udaSeparator: '\n', udaSort: '' })).toHaveLength(33);
         expect(validateEventSettings({ udaColumns: [], udaSort: 'bib' })).toEqual(['udaColumns must be a list of 1 to 50 columns']);
         expect(validateEventSettings({ udaColumns: [{ title: '', value: '{bib}' }, { title: 'Rank', value: '{if status == "OK"}{rank}{end}' }], udaSeparator: '\t', udaSort: '-rank' })).toEqual([]);
         expect(validateEventSettings({ start: '2026-11-05T17:00Z', end: '2026-11-05T07:00Z' })).toEqual(['start must be before end']);

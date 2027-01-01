@@ -35,7 +35,6 @@ import {
     eventDir,
     type ExportParticipant,
     headerKey,
-    loadEventSettings,
     parseCsv,
     resultsFile,
     resultsResetAt,
@@ -44,6 +43,7 @@ import {
     writeResultsReset,
 } from './competitionService.js';
 import { listEventFiles } from './eventFiles.js';
+import { loadEventSettings } from './eventSettings.js';
 import { chooseRunDuel, exportEvent, finalsOfEvent, finalsRunDuels, recordFinalists } from './finals.js';
 import { isUsbScanInProgress, waitForUsbScan } from './hardware/usbHid.js';
 import { getLines, isLine, isLineEnabled, isLineReady, onLinesChange } from './lines.js';

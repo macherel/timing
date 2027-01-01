@@ -9,12 +9,12 @@ import {
     eventDir,
     type ExportParticipant,
     FINALS_FILE,
-    loadEventSettings,
     loadParticipants,
     readExportParticipants,
     resultsFile,
     resultsResetAt,
 } from './competitionService.js';
+import { loadEventSettings } from './eventSettings.js';
 import { buildBracket } from './finalsBracket.js';
 import { isQualification, participantLines, readRows, type ResultRow, toResult } from './runService.js';
 

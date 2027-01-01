@@ -3,10 +3,10 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
 import type { EventType } from '../shared/api.js';
-import type { EventSettings, EventTypeSettings } from '../shared/eventSettings.js';
+import { EVENT_ONLY_SETTINGS, type EventSettings, type EventTypeSettings } from '../shared/eventSettings.js';
 import { errorMessage } from '../utils/logger.js';
 import { workDirPath } from '../utils/workDir.js';
-import { normalizeEventSettings, parseEventSettings, validateEventSettings } from './competitionService.js';
+import { normalizeEventSettings, parseEventSettings, validateEventSettings } from './eventSettings.js';
 
 /**
  * The event types: named settings, ready to give an event (when it is created, or from its settings page,
@@ -28,15 +28,13 @@ import { normalizeEventSettings, parseEventSettings, validateEventSettings } fro
 export const TYPES_FILE = 'event-types.yaml';
 const TYPES_DIR = '.event-types';
 
-// Settings a type does not keep
-const COMPETITION_SETTINGS = ['start', 'end', 'access', 'locked', 'displayName', 'finalsExcluded'];
+// Those a type does not keep
+const isEventOnly = (name: string) => (EVENT_ONLY_SETTINGS as readonly string[]).includes(name);
+const withoutEventOnly = (settings: object) => Object.fromEntries(Object.entries(settings).filter(([name]) => !isEventOnly(name)));
 
 const MAX_NAME_LENGTH = 64;
 
-const typeSettings = (settings: EventSettings): EventTypeSettings => {
-    const { start: _start, end: _end, access: _access, displayName: _displayName, finalsExcluded: _finalsExcluded, ...rest } = settings;
-    return rest;
-};
+const typeSettings = (settings: EventSettings) => withoutEventOnly(settings) as unknown as EventTypeSettings;
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -77,8 +75,7 @@ export async function loadEventTypes(): Promise<{ types: EventType[]; problems: 
             continue;
         }
         const { name: _name, ...written } = entry;
-        for (const key of COMPETITION_SETTINGS) delete written[key];
-        const { settings, problems: settingProblems } = parseEventSettings(written, `${TYPES_FILE}, ${name}`);
+        const { settings, problems: settingProblems } = parseEventSettings(withoutEventOnly(written), `${TYPES_FILE}, ${name}`);
         types.push({ name, settings: typeSettings(settings) });
         problems.push(...settingProblems);
     }
@@ -146,7 +143,7 @@ export function saveEventType(previous: string | null, name: unknown, settings: 
         const problem = nameProblem(name);
         if (problem) throw new EventTypeError(422, problem);
         if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new EventTypeError(422, 'settings are missing');
-        const kept = Object.fromEntries(Object.entries(settings).filter(([key]) => !COMPETITION_SETTINGS.includes(key)));
+        const kept = withoutEventOnly(settings);
         const problems = validateEventSettings(kept);
         if (problems.length > 0) throw new EventTypeError(422, problems.join('; '));
 
