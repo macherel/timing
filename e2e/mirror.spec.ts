@@ -55,6 +55,8 @@ test('shows a run live on the public mirror, through a restart of the mirror, un
 
   await page.goto(url(mirror, '/'));
   await expect(page.getByText('No competition is open at the moment.')).toBeVisible();
+  // Without the menu, the source code has its link in the title bar
+  await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/macherel/timing');
   // The mirror is added while the app runs
   fs.writeFileSync(path.join(app.dir, 'config.yaml'), `mirror:\n  url: ${url(mirror, '')}\n  key: ${KEY}\ndevices: []\n`);
   await expect.poll(state, { timeout: 20_000 }).toMatchObject({ connected: true, upToDate: true });

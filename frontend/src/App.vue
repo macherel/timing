@@ -8,6 +8,7 @@ import LockButton from './components/nav/LockButton.vue';
 import MirrorBanner from './components/nav/MirrorBanner.vue';
 import PageSwitch from './components/nav/PageSwitch.vue';
 import LanguageSwitch from './components/nav/LanguageSwitch.vue';
+import SourceLink from './components/nav/SourceLink.vue';
 import SponsorStrip from './components/SponsorStrip.vue';
 import { lockChecked, remoteViewer } from './adminLock';
 import { competitionName, currentCompetition, event, eventExists, loadCompetitions, switchesPage, usesSelection } from './selection';
@@ -151,6 +152,7 @@ watch(connected, onPageConnection);
       <div class="tools hide-in-fullscreen">
         <PageSwitch v-if="switchesPage(route)" class="page-tool" />
         <FullscreenButton v-if="route.name === 'race' || route.name === 'live' || route.name === 'results'" />
+        <SourceLink v-if="lockChecked && remoteViewer" />
         <LanguageSwitch />
         <LockButton />
       </div>

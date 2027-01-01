@@ -1,6 +1,7 @@
 {
   "name": "timing",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "scripts": {
     "dev": "TIMING_WORK_DIR=$(pwd)/workdir concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
     "dev:lan": "TIMING_WORK_DIR=$(pwd)/workdir concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend -- --host\"",

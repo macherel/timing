@@ -209,6 +209,7 @@ test('the administration password hides the administration until it is typed', a
   await page.getByRole('button', { name: /Timing/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Diagnostics' })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Competitions' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/macherel/timing');
   // Anyone can close the app
   await expect(page.getByRole('menuitem', { name: 'Quit the app' })).toBeVisible();
   await page.keyboard.press('Escape');

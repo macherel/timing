@@ -18,8 +18,8 @@ info:
       returns the state, the WebSocket tells when it changed.
     - The routes are listed in backend/src/routes/api.ts. `npm test` checks that this file lists the same routes.
   license:
-    name: MIT
-    identifier: MIT
+    name: GNU Affero General Public License v3.0 or later
+    identifier: AGPL-3.0-or-later
 servers:
   - url: http://localhost:3001/api
     description: Local app (the port is set by --port, PORT or port in config.yaml)

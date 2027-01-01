@@ -44,6 +44,8 @@ const fr: Messages = {
     fullscreenHint: 'Plein écran (Échap pour quitter)',
     language: 'Langue',
     languageCurrent: 'Langue : {language}',
+    sourceCode: 'Code source',
+    sourceCodeHint: 'Code source (logiciel libre, licence AGPL)',
   },
 
   lock: {

@@ -44,6 +44,8 @@ const de: Messages = {
     fullscreenHint: 'Vollbild (Escape zum Beenden)',
     language: 'Sprache',
     languageCurrent: 'Sprache: {language}',
+    sourceCode: 'Quellcode',
+    sourceCodeHint: 'Quellcode (freie Software, AGPL-Lizenz)',
   },
 
   lock: {

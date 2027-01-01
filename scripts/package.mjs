@@ -110,6 +110,7 @@ async function buildPackage(platform, checksums) {
 
     fs.rmSync(packageDir, { recursive: true, force: true });
     const appDir = path.join(packageDir, 'app');
+    copy('LICENSE', path.join(packageDir, 'LICENSE'));
 
     // Same layout as the repository, so the backend finds frontend/dist at the same relative path
     copy('backend/dist', path.join(appDir, 'backend/dist'));

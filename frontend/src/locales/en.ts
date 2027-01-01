@@ -48,6 +48,8 @@ export default {
     fullscreenHint: 'Full screen (Escape to leave)',
     language: 'Language',
     languageCurrent: 'Language: {language}',
+    sourceCode: 'Source code',
+    sourceCodeHint: 'Source code (free software, AGPL license)',
   },
 
   lock: {

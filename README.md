@@ -154,7 +154,13 @@ npm run test:e2e    # Builds the app, then runs the end-to-end tests in Chrome
 
 ## 📄 License
 
-MIT
+Copyright (C) 2026 Bruno Macherel
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`AGPL-3.0-or-later`). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the details.
+
+If you let other people use a modified version over a network (e.g. its live page, or a public mirror), you must offer them its source code: change the address of the _Source code_ link of the app, `SOURCE_URL` in `frontend/src/sourceCode.ts`, to that of your version.
+
+The logos in `sample-data/sponsors` are not covered by this license: they belong to their respective owners.
 
 ---
 

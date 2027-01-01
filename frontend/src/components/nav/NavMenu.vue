@@ -6,6 +6,7 @@ import SyncIndicator from '../SyncIndicator.vue';
 import { adminLocked } from '../../adminLock';
 import { listTarget, pageLock } from '../../selection';
 import { quitApp } from '../../shutdown';
+import { SOURCE_URL } from '../../sourceCode';
 import { barIcon } from '../../theme';
 
 const SECTIONS = ['race', 'admin'] as const;
@@ -106,8 +107,9 @@ async function openWithKeyboard(): Promise<void> {
       </template>
       <div class="group-label" role="presentation">{{ $t('nav.sync') }}</div>
       <SyncIndicator class="sync-state" @kind="syncKind = $event" />
-      <!-- Anyone can close the app, even while the administration is locked -->
       <div class="separator" role="separator"></div>
+      <a :href="SOURCE_URL" target="_blank" rel="noopener" role="menuitem" class="item" :title="$t('nav.sourceCodeHint')" @click="close">{{ $t('nav.sourceCode') }}</a>
+      <!-- Anyone can close the app, even while the administration is locked -->
       <button type="button" role="menuitem" class="item quit" @click="quit">{{ $t('quit.menu') }}</button>
     </div>
   </div>
