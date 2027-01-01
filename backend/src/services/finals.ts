@@ -1,23 +1,22 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
-import type { Finalist, Finals, FinalsRanking, RunResult } from '../types/messages.js';
+import type { ParticipantsResponse } from '../shared/api.js';
+import { type EventSettings, passesFinalsFilter } from '../shared/eventSettings.js';
+import type { Finalist, Finals, FinalsRanking, RunResult } from '../shared/messages.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import {
     eventDir,
+    type ExportParticipant,
     FINALS_FILE,
     loadEventSettings,
     loadParticipants,
-    passesFinalsFilter,
     readExportParticipants,
     resultsFile,
     resultsResetAt,
-    type EventSettings,
-    type ExportParticipant,
-    type ParticipantList,
 } from './competitionService.js';
 import { buildBracket } from './finalsBracket.js';
-import { isQualification, participantLines, readRows, toResult, type ResultRow } from './runService.js';
+import { isQualification, participantLines, readRows, type ResultRow, toResult } from './runService.js';
 
 /**
  * Finals: an event (format: finals) whose participants are the first ones of the ranking of another event of its
@@ -214,7 +213,7 @@ export async function exportEvent(
 }
 
 /** The participants of an event (see loadParticipants): the finalists for finals. Null when it does not exist. */
-export async function loadEventParticipants(competition: string, event: string): Promise<ParticipantList | null> {
+export async function loadEventParticipants(competition: string, event: string): Promise<ParticipantsResponse | null> {
     const list = await loadParticipants(competition, event);
     if (list?.settings.format !== 'finals') return list;
     const dir = (await eventDir(competition, event))!;

@@ -4,20 +4,46 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import yaml from 'yaml';
-import type { Activity, LiveInstance } from '../types/messages.js';
-import { broadcastToUI, getViewing } from '../websocket/wsServer.js';
-import { createLogger, errorMessage } from '../utils/logger.js';
-import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
-import { getWorkDir, workDirPath } from '../utils/workDir.js';
+import type { Activity, LiveInstance } from '../shared/messages.js';
 import { setSyncName } from '../utils/computerName.js';
-import { BACKUP_DIR, COMPETITION_FILE, isResultsFileName, RESULTS_RESET_FILE, resultsFileName, SPONSORS_DIR } from './competitionService.js';
+import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
+import { createLogger, errorMessage } from '../utils/logger.js';
+import { getWorkDir } from '../utils/workDir.js';
+import { broadcastToUI, getViewing } from '../websocket/wsServer.js';
+import {
+    BACKUP_DIR,
+    COMPETITION_FILE,
+    isResultsFileName,
+    RESULTS_RESET_FILE,
+    resultsFileName,
+    SPONSORS_DIR,
+} from './competitionService.js';
 import { configPath } from './hardware/deviceConfig.js';
-import { isRulesFileName } from './rules.js';
 import { deleteRemovedPortraits, isPortraitName, PORTRAITS_DIR, PORTRAITS_FILE, portraitsDir, syncedPortraitFiles } from './portraits.js';
+import { isRulesFileName } from './rules.js';
+import {
+    applyResultsReset,
+    getLineRuns,
+    mergeResultRows,
+    readResultRows,
+    refreshDuelStarts,
+    releaseDuelStarts,
+    type ResultRow,
+    writeUdaResults,
+} from './runService.js';
 import { allSponsorFolders, deleteRemovedSponsorImages, isSponsorImageName, SPONSORS_FILE, syncedSponsorFiles } from './sponsors.js';
-import { acceptRequest, NONCE_HEADER, requestHeaders, sameSignature, secretOf, SIGNATURE_HEADER, signAnnouncement, signResponse, TIME_HEADER } from './syncAuth.js';
+import {
+    acceptRequest,
+    NONCE_HEADER,
+    requestHeaders,
+    sameSignature,
+    secretOf,
+    signAnnouncement,
+    SIGNATURE_HEADER,
+    signResponse,
+    TIME_HEADER,
+} from './syncAuth.js';
 import { THEME_FILE } from './theme.js';
-import { applyResultsReset, getLineRuns, mergeResultRows, readResultRows, refreshDuelStarts, releaseDuelStarts, writeUdaResults, type ResultRow } from './runService.js';
 
 const log = createLogger('Sync');
 

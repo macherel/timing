@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { acceptRequest, NONCE_HEADER, requestHeaders, sameSignature, secretOf, SIGNATURE_HEADER, signResponse, type SignedRequest } from '../src/services/syncAuth.js';
+import {
+    acceptRequest,
+    NONCE_HEADER,
+    requestHeaders,
+    sameSignature,
+    secretOf,
+    SIGNATURE_HEADER,
+    type SignedRequest,
+    signResponse,
+} from '../src/services/syncAuth.js';
 
 const secret = secretOf('amber-otter-glide');
 const NOW = 1_800_000_000_000;

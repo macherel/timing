@@ -5,8 +5,8 @@ import {
     readConfiguredPort,
     stringifyDevicesConfig,
     validateDevicesConfig,
-    type DevicesConfig,
 } from '../src/services/hardware/deviceConfig.js';
+import type { DevicesConfig } from '../src/shared/devicesConfig.js';
 import { resetWorkDir, writeFiles } from './helpers.js';
 
 const FULL: DevicesConfig = {

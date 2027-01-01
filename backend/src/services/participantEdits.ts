@@ -1,13 +1,14 @@
 import fs from 'fs';
 import path from 'path';
+import type { EditableParticipants, NameField } from '../shared/api.js';
 import {
     competitorsFileName,
     csvSeparator,
     eventDir,
     participantCells,
-    readParticipantFiles,
     type ParticipantColumns,
     type ParticipantFile,
+    readParticipantFiles,
 } from './competitionService.js';
 import { getLineRuns, loadResults } from './runService.js';
 
@@ -16,29 +17,6 @@ import { getLineRuns, loadResults } from './runService.js';
  * Each change rewrites the row in its own file, keeping the file's other columns, separator, line endings and
  * encoding. The results are kept: a participant with runs keeps their bib and cannot be removed.
  */
-
-/** Name fields of a participant file: one name column, or first and/or last name columns. */
-export type NameField = 'name' | 'firstName' | 'lastName';
-
-/** A participant file, for the editor. */
-export interface EditableFile {
-    name: string;
-    // The fields of its name, in this order
-    nameFields: NameField[];
-}
-
-/** A participant as written in its file, for the editor. */
-export interface EditableParticipant {
-    bib: string;
-    // As shown on the race page
-    name: string;
-    category: string;
-    file: string;
-    // The cells of the name fields of the file (the others are empty)
-    fields: Record<NameField, string>;
-    // The participant has runs, or is ready or running on a line: the bib cannot change, nor the participant be removed
-    timed: boolean;
-}
 
 /** The new values of a participant: its bib, the name fields of its file, and its category. */
 export interface ParticipantInput {
@@ -64,7 +42,7 @@ const nameFieldsOf = (columns: ParticipantColumns): NameField[] => NAME_FIELDS.f
 export async function loadEditableParticipants(
     competition: string,
     event: string,
-): Promise<{ files: EditableFile[]; participants: EditableParticipant[] } | null> {
+): Promise<EditableParticipants | null> {
     const dir = await eventDir(competition, event);
     if (!dir) return null;
     const { files, entries } = await readParticipantFiles(dir);

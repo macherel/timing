@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { awaitedOpponents, duelJustOver, duelSide, openDuels, podiumOf, podiumSteps } from '../src/race/finals';
 import { duelsJustWon, duelsOnLines } from '../src/race/announcements';
-import { genericPortrait, genericPortraitSvg, PORTRAIT_STYLES, portraitStyleOf } from '../src/race/genericPortrait';
+import { PORTRAIT_STYLES } from '@shared/eventSettings';
+import { genericPortrait, genericPortraitSvg } from '../src/race/genericPortrait';
 import type { Duel, DuelSide, Finals } from '../src/types';
 
 const side = (bib: string, canRun: boolean): DuelSide => ({ kind: 'finalist', seed: 1, bib, name: `P${bib}`, forfeit: false, canRun, allowed: 1, results: [] });
@@ -118,12 +119,8 @@ describe('announcements', () => {
     }
   });
 
-  it('draws each style differently, the default one for an unknown style', () => {
+  it('draws each style differently', () => {
     expect(new Set(PORTRAIT_STYLES.map((style) => genericPortraitSvg('12', 'Cup', style))).size).toBe(PORTRAIT_STYLES.length);
-    expect(portraitStyleOf('robot')).toBe('robot');
-    expect(portraitStyleOf('cartoon')).toBe('creature');
-    expect(portraitStyleOf(undefined)).toBe('creature');
-    expect(genericPortraitSvg('12', 'Cup', 'cartoon' as never)).toBe(genericPortraitSvg('12', 'Cup', 'creature'));
   });
 
   it('writes the bib on the jersey of a generic portrait, escaped and narrowed when long', () => {

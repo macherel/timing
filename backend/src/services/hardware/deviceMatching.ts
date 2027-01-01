@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import type HID from 'node-hid';
-import { usedDeviceNames, type DeviceRule, type DevicesConfig } from './deviceConfig.js';
+import type { DeviceRule, DevicesConfig } from '../../shared/devicesConfig.js';
+import { usedDeviceNames } from './deviceConfig.js';
 import { describeUsage, hexId } from './hidDiagnostics.js';
 import { isUsbPath, usbPortOfPath } from './usbHid.js';
 

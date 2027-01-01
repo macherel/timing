@@ -1,3 +1,5 @@
+import type { ThemeResponse } from '@shared/api';
+import { DEFAULT_THEME, OPTIONAL_COLORS, type Highlight, type ModeColors, type OptionalColor, type Theme, type ThemeMode } from '@shared/theme';
 import { computed, ref } from 'vue';
 
 /**
@@ -18,47 +20,10 @@ import { computed, ref } from 'vue';
  * readable. A colour of one mode can be proposed from that of the other (counterpart).
  */
 
-export type ThemeMode = 'auto' | 'light' | 'dark';
-export interface Theme {
-  primary: string;
-  secondary: string;
-  mode: ThemeMode;
-  // null: that of the mode
-  background: ModeColors | null;
-  text: ModeColors | null;
-  titleBar: ModeColors | null;
-  // null: white or black, whichever is readable on the title bar
-  titleBarText: ModeColors | null;
-  // The colour of what is highlighted (the winner of a duel, a run that just ended, a participant found): a colour of
-  // the theme, or one for each mode
-  highlight: Highlight;
-}
-export type Highlight = 'primary' | 'secondary' | ModeColors;
-/** A colour for the light pages and one for the dark pages. */
-export interface ModeColors {
-  light: string;
-  dark: string;
-}
 export type PageMode = keyof ModeColors;
 export const PAGE_MODES: PageMode[] = ['light', 'dark'];
-/** The colours that can be those of the mode (null). */
-export const OPTIONAL_COLORS = ['background', 'text', 'titleBar', 'titleBarText'] as const;
-export type OptionalColor = (typeof OPTIONAL_COLORS)[number];
-export interface ThemeResponse {
-  theme: Theme;
-  problems: string[];
-}
-/** The theme of a competition: its own over the general one, whether it has its own, and the general one. */
-export interface CompetitionThemeResponse extends ThemeResponse {
-  own: boolean;
-  general: Theme;
-}
-
 /** The URL of the theme of a competition, or of the general one (null). */
 export const themeUrl = (competition: string | null) => (competition === null ? '/api/theme' : `/api/competitions/${encodeURIComponent(competition)}/theme`);
-
-export const THEME_MODES: ThemeMode[] = ['auto', 'light', 'dark'];
-export const DEFAULT_THEME: Theme = { primary: '#7a1fd1', secondary: '#e8590c', mode: 'auto', background: null, text: null, titleBar: null, titleBarText: null, highlight: 'secondary' };
 
 /**
  * Ready-made themes, by name (their label in the locales: theme.presets.<name>): their two colours and the background of

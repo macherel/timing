@@ -2,9 +2,11 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
+import type { EventType } from '../shared/api.js';
+import type { EventSettings, EventTypeSettings } from '../shared/eventSettings.js';
 import { errorMessage } from '../utils/logger.js';
 import { workDirPath } from '../utils/workDir.js';
-import { normalizeEventSettings, parseEventSettings, validateEventSettings, type EventSettings } from './competitionService.js';
+import { normalizeEventSettings, parseEventSettings, validateEventSettings } from './competitionService.js';
 
 /**
  * The event types: named settings, ready to give an event (when it is created, or from its settings page,
@@ -25,14 +27,6 @@ import { normalizeEventSettings, parseEventSettings, validateEventSettings, type
 
 export const TYPES_FILE = 'event-types.yaml';
 const TYPES_DIR = '.event-types';
-
-/** The settings of a type: those of an event but its period, access and display name. */
-export type EventTypeSettings = Omit<EventSettings, 'start' | 'end' | 'access' | 'displayName' | 'finalsExcluded'>;
-
-export interface EventType {
-    name: string;
-    settings: EventTypeSettings;
-}
 
 // Settings a type does not keep
 const COMPETITION_SETTINGS = ['start', 'end', 'access', 'locked', 'displayName', 'finalsExcluded'];

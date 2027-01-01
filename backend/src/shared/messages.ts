@@ -1,4 +1,7 @@
-export type Gate = 'start' | 'finish';
+import type { Gate } from './devicesConfig.js';
+import type { EventSettings } from './eventSettings.js';
+
+/** What the server pushes to the pages over the WebSocket, and what the pages send back. */
 
 /**
  * Sent to every frontend client each time a gate of a line is crossed (whether or not a run uses it).
@@ -11,11 +14,18 @@ export interface RaceUpdateMessage {
     timestamp: string;  // Temporal.Instant as ISO 8601, nanosecond precision
 }
 
-/** Participant of a run, as listed in the event's CSV files. */
-export interface RunParticipant {
+/** A participant, as listed in the CSV files of the event. */
+export interface Participant {
     bib: string;
     name: string;
-    category: string;
+    category: string; // The Age Group column, empty when the file has none or the cell is empty
+}
+
+/** In finals, the opponent who must be ready too before a run can start; `or`, the other one they can meet (round robin). */
+export interface WaitingFor {
+    bib: string;
+    name: string;
+    or?: { bib: string; name: string };
 }
 
 /**
@@ -27,8 +37,8 @@ export interface RunParticipant {
  */
 export type RunState =
     | { status: 'idle' }
-    | { status: 'ready'; competition: string; event: string; participant: RunParticipant; distanceCm?: number; duel?: string; waitingFor?: { bib: string; name: string; or?: { bib: string; name: string } } }
-    | { status: 'running'; competition: string; event: string; participant: RunParticipant; startedAt: string; duel?: string };
+    | { status: 'ready'; competition: string; event: string; participant: Participant; distanceCm?: number; duel?: string; waitingFor?: WaitingFor }
+    | { status: 'running'; competition: string; event: string; participant: Participant; startedAt: string; duel?: string };
 
 /**
  * Status of a saved run. Only `ok` runs count:
@@ -46,8 +56,8 @@ export interface RunResult {
     timeMs: number | null;  // Finish - start in milliseconds, with the precision and rounding of the event settings. null when the run was ended before the finish (invalidated or disqualified), and in an event that measures a distance
     distanceCm: number | null; // The distance typed by the operator in centimetres. null in an event that measures a time
     status: RunStatus;
-    computer: string | null; // The computer that timed the run, null for a run saved before this was recorded
-    line: string | null;     // The line of that computer that timed the run, null for a run saved before this was recorded
+    computer: string | null; // The computer that timed the run, null when its line in the file does not say
+    line: string | null;     // The line of that computer that timed the run, null when its line in the file does not say
     duel?: string;           // In finals, the duel of the run (the id of a Duel). Not set otherwise
 }
 
@@ -172,18 +182,12 @@ export interface ResultUpdateMessage {
     result: RunResult;
 }
 
-/**
- * Every message the backend pushes over the WebSocket.
- */
 /** Sent to every frontend client when the settings of an event are saved from the race page. */
 export interface SettingsUpdateMessage {
     type: 'SETTINGS_UPDATE';
     competition: string;
     event: string;
-    settings: { measure: 'time' | 'distance'; attempts: number | null; attemptsPerDistance: number | null; minDistance: number | null; allowDistanceChange: boolean; start: string | null; end: string | null; access: 'auto' | 'open' | 'locked'; best: 'shortest' | 'longest';
-        precision: 'second' | 'tenth' | 'hundredth' | 'thousandth'; rounding: 'truncate' | 'nearest' | 'up'; recentRuns: number; resultRows: number; rankingRows: number; highlightSeconds: number; highlightUntilNext: boolean; virtualRanking: boolean; liveColumns: { title: string; value: string }[] | null; resultsColumns: { title: string; value: string }[] | null; displayName: string;
-        format: 'ranking' | 'finals'; finalsSource: string | null; finalists: number; finalsExcluded: string[]; smallFinal: boolean; waitForOpponent: boolean; livePortraits: boolean; bracketSeeds: 'none' | 'first' | 'all'; portraitStyle: 'creature' | 'robot' | 'animal' | 'pixel' | 'hero' | 'fruit' | 'abstract' | 'silhouette' | 'helmet' | 'crest' | 'poster' | 'neon' | 'origami' | 'astronaut' | 'medal' | 'landscape'; announcements: boolean; duelSeconds: number; winnerSeconds: number; podiumSeconds: number;
-        trigger: 'gates' | 'keyboard'; triggerKey: string; focusFlash: boolean; focusSound: boolean; udaHeader: boolean; udaColumns: { title: string; value: string }[] | null; udaSeparator: string; udaSort: string };
+    settings: EventSettings;
 }
 
 /** Sent to every frontend client when files of an event were changed by the sync with another computer, or uploaded. */
@@ -289,6 +293,7 @@ export type ClientMessage = {
     participant: { bib: string; name: string; alone?: boolean } | null;
 };
 
+/** Every message the backend pushes over the WebSocket. */
 export type ServerMessage =
     | LiveUpdateMessage
     | SyncUpdateMessage

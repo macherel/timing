@@ -1,7 +1,15 @@
 import { WebSocket } from 'ws';
-import type { ServerMessage } from '../types/messages.js';
 import { requestHeaders, SIGNATURE_HEADER } from '../services/syncAuth.js';
-import { Channel, MAX_MESSAGE_BYTES, MIRROR_ID, publishUrl, type MirrorMessage, type PublishedResource, type PublisherMessage } from './protocol.js';
+import type { ServerMessage } from '../shared/messages.js';
+import {
+    Channel,
+    MAX_MESSAGE_BYTES,
+    MIRROR_ID,
+    type MirrorMessage,
+    type PublishedResource,
+    type PublisherMessage,
+    publishUrl,
+} from './protocol.js';
 
 /**
  * The connection of the publisher to the public mirror (see protocol.ts).

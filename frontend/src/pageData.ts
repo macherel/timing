@@ -1,4 +1,4 @@
-import { applyDelta, type Delta, type Json } from './mirrorDelta';
+import { applyDelta, type Delta, type Json } from '@shared/jsonDelta';
 
 /**
  * Reads the data of the live and results pages, again after each run. The public mirror then only sends what changed:

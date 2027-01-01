@@ -8,13 +8,23 @@ import type { Duplex } from 'stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { setupFrontendMiddleware } from '../middlewares/frontend.js';
 import { acceptRequest, NONCE_HEADER, SIGNATURE_HEADER, TIME_HEADER } from '../services/syncAuth.js';
-import type { LiveInstance, ServerMessage } from '../types/messages.js';
+import type { LiveInstance, ServerMessage } from '../shared/messages.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { DEFAULT_PORT, requestedPort } from '../utils/port.js';
 import { isPublicImage } from '../utils/publicReads.js';
 import { onShutdown, shutdown } from '../utils/shutdown.js';
 import { argValue, getWorkDir } from '../utils/workDir.js';
-import { Channel, MAX_MESSAGE_BYTES, MIN_KEY_LENGTH, MIRROR_ID, MIRROR_PROTOCOL, mirrorSecret, PUBLISH_PATH, type MirrorMessage, type PublisherMessage } from './protocol.js';
+import {
+    Channel,
+    MAX_MESSAGE_BYTES,
+    MIN_KEY_LENGTH,
+    MIRROR_ID,
+    MIRROR_PROTOCOL,
+    type MirrorMessage,
+    mirrorSecret,
+    PUBLISH_PATH,
+    type PublisherMessage,
+} from './protocol.js';
 import { changesSince, MirrorStore, UpdateError } from './store.js';
 
 /**

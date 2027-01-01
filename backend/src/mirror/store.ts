@@ -3,9 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import { gunzip, gunzipSync, gzip, gzipSync } from 'zlib';
+import { applyDelta, textDelta } from '../shared/jsonDelta.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { isPublicImage, isPublicRead } from '../utils/publicReads.js';
-import { applyDelta, textDelta } from './jsonDelta.js';
 import type { PublishedResource } from './protocol.js';
 
 const log = createLogger('Mirror');

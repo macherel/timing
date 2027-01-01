@@ -14,11 +14,12 @@ import UdaExportSettings from './UdaExportSettings.vue';
 import FinalsSettings from './FinalsSettings.vue';
 import RankingColumnsEditor from './RankingColumnsEditor.vue';
 import { defaultRankingColumns, sameColumns, type RankingPage } from '../../race/rankingColumns';
-import { defaultColumns, defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
+import { defaultColumns } from '@shared/udaTemplate';
+import { defaultExport, exportOf, isDefault, loadUdaFormats, type UdaExport } from '../../udaColumns';
 import { loadEventTypes } from '../../eventTypes';
 import { eventRulesUrl, typeRulesUrl } from '../../composables/useRules';
-import { ANIMATION_SECONDS, animationSecondsOf, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, type AnimationSeconds } from '../../race/announcements';
-import { DEFAULT_PORTRAIT_STYLE, portraitStyleOf, type PortraitStyle } from '../../race/genericPortrait';
+import { ANIMATION_SECONDS, animationSecondsOf, type AnimationSeconds } from '../../race/announcements';
+import { DEFAULT_SETTINGS, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, type PortraitStyle } from '@shared/eventSettings';
 
 /**
  * Edits an event's config.yaml, in three sections shown one at a time (the tabs of the settings page) and saved
@@ -125,7 +126,7 @@ const smallFinalInput = ref(false);
 const waitForOpponentInput = ref(true);
 const livePortraitsInput = ref(true);
 const bracketSeedsInput = ref<BracketSeeds>('first');
-const portraitStyleInput = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
+const portraitStyleInput = ref<PortraitStyle>(DEFAULT_SETTINGS.portraitStyle);
 const announcementsInput = ref(true);
 // The durations of the animations of the live page in finals as typed, the usual ones when empty
 const animationSecondsInput = ref<Record<keyof AnimationSeconds, string | number>>({ ...ANIMATION_SECONDS });
@@ -386,58 +387,51 @@ async function request(init?: RequestInit, path = settingsPath()): Promise<{ set
 
 /** Fills the form with settings: those of the event, or of a type (without period nor access). */
 function applySettings(settings: EventTypeSettings | EventSettings): void {
-  // Missing from a server of an older version: a time, as without the setting
-  measureInput.value = settings.measure ?? 'time';
-  // Missing from a server of an older version: a ranking
-  formatInput.value = settings.format ?? 'ranking';
-  finalistsInput.value = settings.finalists ?? 8;
+  measureInput.value = settings.measure;
+  formatInput.value = settings.format;
+  finalistsInput.value = settings.finalists;
   finalsFilterInput.value = settings.finalsFilter ? { ...settings.finalsFilter } : { column: '', match: 'endsWith', value: '' };
   rankedFilterInput.value = settings.rankedFilter ? { ...settings.rankedFilter } : { column: '', match: 'equals', value: '' };
-  smallFinalInput.value = settings.smallFinal ?? false;
-  waitForOpponentInput.value = settings.waitForOpponent ?? true;
-  livePortraitsInput.value = settings.livePortraits ?? true;
-  bracketSeedsInput.value = settings.bracketSeeds ?? 'first';
-  portraitStyleInput.value = portraitStyleOf(settings.portraitStyle);
-  announcementsInput.value = settings.announcements ?? true;
+  smallFinalInput.value = settings.smallFinal;
+  waitForOpponentInput.value = settings.waitForOpponent;
+  livePortraitsInput.value = settings.livePortraits;
+  bracketSeedsInput.value = settings.bracketSeeds;
+  portraitStyleInput.value = settings.portraitStyle;
+  announcementsInput.value = settings.announcements;
   animationSecondsInput.value = animationSecondsOf(settings);
   attemptsInput.value = settings.attempts === null ? '' : String(settings.attempts);
-  attemptsPerDistanceInput.value = settings.attemptsPerDistance == null ? '' : String(settings.attemptsPerDistance);
-  minDistanceInput.value = settings.minDistance == null ? '' : String(settings.minDistance);
-  allowDistanceChangeInput.value = settings.allowDistanceChange ?? false;
+  attemptsPerDistanceInput.value = settings.attemptsPerDistance === null ? '' : String(settings.attemptsPerDistance);
+  minDistanceInput.value = settings.minDistance === null ? '' : String(settings.minDistance);
+  allowDistanceChangeInput.value = settings.allowDistanceChange;
   // That of a type applied to an event: see applyFinalsSource
   if (props.forType || 'access' in settings) finalsSourceInput.value = settings.finalsSource ?? '';
   if ('access' in settings) {
     startInput.value = toLocalInput(settings.start);
     endInput.value = toLocalInput(settings.end);
     accessInput.value = settings.access;
-    // Missing from a server of an older version: none
-    displayNameInput.value = settings.displayName ?? '';
-    finalsExcludedInput.value = settings.finalsExcluded ?? [];
+    displayNameInput.value = settings.displayName;
+    finalsExcludedInput.value = settings.finalsExcluded;
   }
   bestInput.value = settings.best;
   precisionInput.value = settings.precision;
   roundingInput.value = settings.rounding;
   recentRunsInput.value = settings.recentRuns;
-  resultRowsInput.value = settings.resultRows ?? 5;
-  rankingRowsInput.value = settings.rankingRows ?? 5;
-  highlightSecondsInput.value = settings.highlightSeconds ?? 15;
-  highlightUntilNextInput.value = settings.highlightUntilNext ?? false;
-  virtualRankingInput.value = settings.virtualRanking ?? false;
-  // Missing from a server of an older version: the usual ones
+  resultRowsInput.value = settings.resultRows;
+  rankingRowsInput.value = settings.rankingRows;
+  highlightSecondsInput.value = settings.highlightSeconds;
+  highlightUntilNextInput.value = settings.highlightUntilNext;
+  virtualRankingInput.value = settings.virtualRanking;
   liveColumnsInput.value = settings.liveColumns ?? defaultColumnsOf('live');
   resultsColumnsInput.value = settings.resultsColumns ?? defaultColumnsOf('results');
-  // Missing from a server of an older version: the gates, as without the setting
-  triggerInput.value = settings.trigger ?? 'gates';
-  triggerKeyInput.value = settings.triggerKey ?? 'Space';
+  triggerInput.value = settings.trigger;
+  triggerKeyInput.value = settings.triggerKey;
   triggerKeyTyped.value = undefined;
-  // Missing from a server of an older version: both, as without the setting
-  focusFlashInput.value = settings.focusFlash ?? true;
-  focusSoundInput.value = settings.focusSound ?? true;
-  // Missing from a server of an older version: the UDA format
-  udaHeaderInput.value = settings.udaHeader ?? false;
+  focusFlashInput.value = settings.focusFlash;
+  focusSoundInput.value = settings.focusSound;
+  udaHeaderInput.value = settings.udaHeader;
   udaColumnsInput.value = settings.udaColumns ?? defaultColumns(measureInput.value);
-  udaSeparatorInput.value = settings.udaSeparator ?? ',';
-  udaSortInput.value = settings.udaSort ?? 'bib';
+  udaSeparatorInput.value = settings.udaSeparator;
+  udaSortInput.value = settings.udaSort;
 }
 
 // What the menu at the top of the basic section offers: the types of event for an event, the events of
@@ -460,7 +454,7 @@ async function applyFinalsSource({ format, finalsSource }: EventTypeSettings): P
   else applied.value += ` ${t('eventTypes.sourceMissing', { source: finalsSource })}`;
 }
 
-/** Whether an event or an event type has rules (not on a server of an older version). */
+/** Whether an event or an event type has rules. */
 async function hasRules(url: string): Promise<boolean> {
   const response = await fetch(url);
   return response.ok && !!(await response.json()).rules;

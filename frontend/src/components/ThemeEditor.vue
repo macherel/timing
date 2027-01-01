@@ -10,24 +10,18 @@ import {
   applyTheme,
   counterpart,
   hasPreset,
-  OPTIONAL_COLORS,
   PAGE_MODES,
   shownMode,
-  type ModeColors,
-  type OptionalColor,
   type PageMode,
   type ThemePreset,
-  DEFAULT_THEME,
   isColor,
   readableOn,
   sameTheme,
-  THEME_MODES,
   THEME_PRESETS,
   themeUrl,
-  type CompetitionThemeResponse,
-  type Theme,
-  type ThemeResponse,
 } from '../theme';
+import type { CompetitionThemeResponse, ThemeResponse } from '@shared/api';
+import { DEFAULT_THEME, OPTIONAL_COLORS, THEME_MODES, type ModeColors, type OptionalColor, type Theme } from '@shared/theme';
 
 /**
  * A theme: its colours, from a ready-made theme or chosen one by one, its mode, light, dark or that of the system, and

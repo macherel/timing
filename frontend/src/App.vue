@@ -115,7 +115,7 @@ onUnmounted(() => clearInterval(competitionsTimer));
 const { connected } = useRaceSocket({
   onMessage: (message: ServerMessage) => {
     if (message.type === 'SETTINGS_UPDATE' && message.competition === competitionName.value && message.event === event.value) {
-      displayName.value = message.settings.displayName ?? '';
+      displayName.value = message.settings.displayName;
     } else if (message.type === 'SPONSORS_UPDATE') {
       loadSponsors();
     } else if (message.type === 'THEME_UPDATE' && (message.competition === null || message.competition === themedCompetition.value)) {

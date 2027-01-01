@@ -1,9 +1,12 @@
 import vue from '@vitejs/plugin-vue'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [vue()],
+  // What the pages share with the server: types, settings, rules of the results… (they import nothing of Node.js)
+  resolve: { alias: { '@shared': fileURLToPath(new URL('../backend/src/shared', import.meta.url)) } },
   // vue-i18n build flags: Composition API only, no devtools in production
   define: {
     __VUE_I18N_FULL_INSTALL__: true,
@@ -19,7 +22,7 @@ export default defineConfig({
     license: { fileName: 'third-party-licenses.md' },
   },
   server: {
-    // The templates of the columns come from the backend (src/templates.ts)
+    // The modules shared with the server are outside of this folder (@shared)
     fs: { allow: ['..'] },
     // In dev mode the backend runs separately; same-origin /api calls are forwarded to it, with the address they come
     // from (xfwd): the backend only gives the live and results pages to the other computers (npm run dev:lan)

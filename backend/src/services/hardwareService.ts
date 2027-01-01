@@ -1,41 +1,32 @@
 import type { EventEmitter } from 'events';
 import HID from 'node-hid';
-import { handleCrossing } from './raceService.js';
-import { isAnyRunActive } from './runService.js';
-import { setConfiguredLines, setListeningDevices } from './lines.js';
+import type { HardwareStatus, MonitorStatus, RecentReport } from '../shared/api.js';
+import type { DeviceRule, DevicesConfig } from '../shared/devicesConfig.js';
+import { createLogger, errorMessage } from '../utils/logger.js';
 import {
     configPath,
     loadDevicesConfig,
     parseDevicesConfig,
     readDevicesConfigFile,
-    watchDevicesConfig,
     unwatchDevicesConfig,
-    type DevicesConfig,
-    type DeviceRule,
+    watchDevicesConfig,
 } from './hardware/deviceConfig.js';
 import {
     assignDevices,
     describeAssignment,
+    type DeviceAssignment,
     explainUnmatchedRules,
     getUsbPort,
     groupByPath,
-    isActive,
-    type DeviceAssignment,
     type HidDevice,
+    isActive,
 } from './hardware/deviceMatching.js';
-import { evaluateReport, gateTriggers, mergeTriggers, type ActiveTrigger, type GateTrigger } from './hardware/triggers.js';
-import {
-    type BitChange,
-    changedBits,
-    describeBitChange,
-    describeUsage,
-    hexId,
-    isOsOwned,
-    openFailureHint,
-    toHex,
-} from './hardware/hidDiagnostics.js';
-import { isUsbPath, scanUsbHidInterfaces, UsbHidReader, type UsbHidInterface } from './hardware/usbHid.js';
-import { createLogger, errorMessage } from '../utils/logger.js';
+import { changedBits, describeBitChange, describeUsage, hexId, isOsOwned, openFailureHint, toHex } from './hardware/hidDiagnostics.js';
+import { type ActiveTrigger, evaluateReport, type GateTrigger, gateTriggers, mergeTriggers } from './hardware/triggers.js';
+import { isUsbPath, scanUsbHidInterfaces, type UsbHidInterface, UsbHidReader } from './hardware/usbHid.js';
+import { setConfiguredLines, setListeningDevices } from './lines.js';
+import { handleCrossing } from './raceService.js';
+import { isAnyRunActive } from './runService.js';
 
 const log = createLogger('Hardware');
 
@@ -72,82 +63,12 @@ interface Connection {
     lastReportAt?: Temporal.Instant;
 }
 
-/** A report that differs from the previous one with the same report ID. */
-interface RecentReport {
-    at: string;
-    reportId: number | null;
-    hex: string;
-    // e.g. "byte 1 bit 0 ↑ (mask 0x01)"; empty for the first report with this ID
-    changes: string[];
-    // The same changes, to find which button was pressed (configuration page)
-    bits: BitChange[];
-}
-
 interface Failure {
     deviceName: string;
     message: string;
     hint: string | null;
     since: Temporal.Instant;
     attempts: number;
-}
-
-/**
- * Snapshot of the hardware state, served by GET /api/hardware/status.
- */
-export interface HardwareStatus {
-    platform: string;
-    configPath: string;
-    configValid: boolean;
-    devices: Array<{
-        deviceName: string;
-        path: string;
-        state: 'listening' | 'failing';
-        since: string;
-        reportCount?: number;
-        numberedReports?: boolean;
-        lastReportAt?: string;
-        lastReportHex?: string;
-        recentReports?: RecentReport[];
-        triggers?: Array<ActiveTrigger>;
-        error?: string;
-        hint?: string;
-        attempts?: number;
-    }>;
-    // Every HID interface seen by the last scan, one entry per path. `monitor` is set on the interfaces opened
-    // only for the diagnostics page (see the `monitor` parameter of getHardwareStatus)
-    interfaces: Array<{
-        path: string;
-        vendorId: string;
-        productId: string;
-        manufacturer: string;
-        product: string;
-        serialNumber: string;
-        usbPort: string | null;
-        interfaceNumber: number;
-        usages: string[];
-        osOwned: boolean;
-        // usb: read with libusb, because the OS HID driver does not handle it (e.g. WinUSB installed with Zadig)
-        transport: 'hid' | 'usb';
-        // used: an enabled line uses the rule
-        rules: Array<{ name: string; used: boolean; conflict: boolean }>;
-        monitor?: MonitorStatus;
-    }>;
-    lastScanAt: string | null;
-    unmatchedRules: string[];
-}
-
-/** Reports of an interface opened for the diagnostics page only (no rule, so no trigger). */
-export interface MonitorStatus {
-    state: 'listening' | 'failing';
-    since: string;
-    reportCount?: number;
-    numberedReports?: boolean;
-    lastReportAt?: string;
-    lastReportHex?: string;
-    recentReports?: RecentReport[];
-    error?: string;
-    hint?: string;
-    attempts?: number;
 }
 
 // Open interfaces and interfaces that failed to open or read, keyed by OS device path

@@ -78,6 +78,7 @@ describe('ParticipantPicker', () => {
 
 describe('RunPanel', () => {
   const result = (extra: Partial<RunResult>): RunResult => ({
+    distanceCm: null,
     bib: '7',
     name: 'Hugo Guérin',
     start: '2026-11-05T10:00:00Z',
@@ -377,6 +378,7 @@ describe('RunPanel', () => {
 
 describe('RecentRuns', () => {
   const result = (extra: Partial<RunResult>): RunResult => ({
+    distanceCm: null,
     bib: '7',
     name: 'Hugo Guérin',
     start: '2026-11-05T10:00:00Z',

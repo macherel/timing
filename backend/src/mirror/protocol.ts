@@ -1,7 +1,7 @@
 import crypto from 'crypto';
-import type { ServerMessage } from '../types/messages.js';
 import { deriveSecret, sameSignature } from '../services/syncAuth.js';
-import type { Delta } from './jsonDelta.js';
+import type { Delta } from '../shared/jsonDelta.js';
+import type { ServerMessage } from '../shared/messages.js';
 
 /**
  * What the computer that publishes (the publisher) and the public mirror say to each other, over a WebSocket the

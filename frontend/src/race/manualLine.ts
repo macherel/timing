@@ -1,22 +1,16 @@
+import { MANUAL_LINE, manualLineName, MAX_MANUAL_LINES } from '@shared/manualLines';
 import { ref } from 'vue';
 
 /**
  * The manual line of this tab: each tab of the race page that times by hand or measures a distance takes its own, so
- * several participants can run at once on one computer (same names as the backend's lines.ts). The first free one is
+ * several participants can run at once on one computer. The first free one is
  * taken, "Manuel", then "Manuel 2"…, and held with a Web Lock until the tab closes, so no other tab takes it. A reload
  * takes the same one again (remembered for the tab). Without Web Locks (e.g. a page opened from another computer over
  * plain HTTP), and when all are taken, the tab uses "Manuel".
  */
 
-export const MANUAL_LINE = 'Manuel';
-export const MAX_MANUAL_LINES = 9;
 const STORAGE_KEY = 'timing.manualLine';
 const LOCK_PREFIX = 'timing.manualLine.';
-
-/** The name of the nth manual line (from 1): "Manuel", "Manuel 2"… */
-export function manualLineName(n: number): string {
-  return n === 1 ? MANUAL_LINE : `${MANUAL_LINE} ${n}`;
-}
 
 // null until claimed
 export const manualLine = ref<string | null>(null);

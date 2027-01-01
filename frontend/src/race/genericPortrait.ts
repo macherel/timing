@@ -8,13 +8,7 @@
  * gets another look. An SVG image (a data URL), 3:4 like a photo, so it is shown just as one.
  */
 
-export const PORTRAIT_STYLES = ['creature', 'robot', 'animal', 'pixel', 'hero', 'fruit', 'abstract', 'silhouette', 'helmet', 'crest', 'poster', 'neon', 'origami', 'astronaut', 'medal', 'landscape'] as const;
-export type PortraitStyle = (typeof PORTRAIT_STYLES)[number];
-export const DEFAULT_PORTRAIT_STYLE: PortraitStyle = 'creature';
-
-/** The style of a setting, the default one for a missing or unknown one (e.g. from a server of another version). */
-export const portraitStyleOf = (value: unknown): PortraitStyle =>
-  PORTRAIT_STYLES.includes(value as PortraitStyle) ? (value as PortraitStyle) : DEFAULT_PORTRAIT_STYLE;
+import { DEFAULT_SETTINGS, type PortraitStyle } from '@shared/eventSettings';
 
 /** Gives a whole number below a count, from a sequence that is always the same for a seed. */
 type Pick = (count: number) => number;
@@ -2136,16 +2130,16 @@ const DRAW: Record<PortraitStyle, (pick: Pick, bib: string) => string> = { creat
  * The SVG of the generic portrait of a bib in a competition: the same each time for both, another one for the same bib
  * in another competition.
  */
-export function genericPortraitSvg(bib: string, competition = '', style: PortraitStyle = DEFAULT_PORTRAIT_STYLE): string {
+export function genericPortraitSvg(bib: string, competition = '', style: PortraitStyle = DEFAULT_SETTINGS.portraitStyle): string {
   const pick = picker(`${competition}\n${bib}`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">${DRAW[portraitStyleOf(style)](pick, bib)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">${DRAW[style](pick, bib)}</svg>`;
 }
 
 // The portraits already made, as they are asked for at each render
 const made = new Map<string, string>();
 
 /** The generic portrait of a bib in a competition, as the URL of an image. */
-export function genericPortrait(bib: string, competition = '', style: PortraitStyle = DEFAULT_PORTRAIT_STYLE): string {
+export function genericPortrait(bib: string, competition = '', style: PortraitStyle = DEFAULT_SETTINGS.portraitStyle): string {
   const key = `${style}\n${competition}\n${bib}`;
   let url = made.get(key);
   if (url === undefined) {

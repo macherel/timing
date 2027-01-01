@@ -1,6 +1,5 @@
 import type { EventSettings, Measure, RunResult } from '../types';
-import { parseInstant } from '../format';
-import { isBetterTime, valueOf, withinAttempts } from './results';
+import { isBetterTime, parseInstant, valueOf, withinAttempts } from '@shared/results';
 
 /** A participant in the ranking of an event. */
 export interface RankingEntry {

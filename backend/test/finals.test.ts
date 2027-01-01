@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Finalist, RunResult } from '../src/types/messages.js';
-import { buildBracket, seedOrder, type Bracket, type BracketRules } from '../src/services/finalsBracket.js';
 import { rankedPlaces } from '../src/services/finals.js';
+import { type Bracket, type BracketRules, buildBracket, seedOrder } from '../src/services/finalsBracket.js';
+import type { Finalist, RunResult } from '../src/shared/messages.js';
 
 /** Finalists with their seed as their bib. */
 const finalists = (count: number, forfeits: number[] = []): Finalist[] =>

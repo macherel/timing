@@ -1,7 +1,8 @@
+import { DEFAULT_THEME } from '@shared/theme';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { actionColor, appIconSvg, appIconUrl, contrast, counterpart, DEFAULT_THEME, isAlarmRed, readableOn, THEME_PRESETS, themeVariables } from '../src/theme';
+import { actionColor, appIconSvg, appIconUrl, contrast, counterpart, isAlarmRed, readableOn, THEME_PRESETS, themeVariables } from '../src/theme';
 
 describe('the icon of the app', () => {
   it('is public/favicon.svg in the default colour', () => {

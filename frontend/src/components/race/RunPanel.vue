@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n';
 import type { EventSettings, Measure, Participant, RunResult, RunState, RunStatus } from '../../types';
 import UnrankedMark from './UnrankedMark.vue';
 import { waitedFor } from '../../race/finals';
-import { formatDuration, formatTime, formatValue, parseInstant } from '../../format';
-import { bestRule, countsAsAttempt, eliminatedAt, failedAt, isBetterTime, openDistance, sameRun, valueOf, withinAttempts } from '../../race/results';
+import { formatDuration, formatTime, formatValue } from '../../format';
+import { bestRule, countsAsAttempt, eliminatedAt, failedAt, isBetterTime, openDistance, parseInstant, sameRun, valueOf, withinAttempts } from '@shared/results';
 
 // Refresh rate of the running clock
 const CLOCK_INTERVAL_MS = 50;

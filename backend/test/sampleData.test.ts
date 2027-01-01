@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { parseDevicesConfig } from '../src/services/hardware/deviceConfig.js';
 import { listCompetitions, loadParticipants } from '../src/services/competitionService.js';
+import { parseDevicesConfig } from '../src/services/hardware/deviceConfig.js';
 import { listSponsors } from '../src/services/sponsors.js';
 import { workDir } from './helpers.js';
 

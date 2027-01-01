@@ -1,28 +1,27 @@
 import fs from 'fs';
 import path from 'path';
-import { BACKUP_DIR, backupFileName, competitorsFileName, folderNameProblem, resultsFileName, SETTINGS_FILE, udaResultsFileName } from './competitionService.js';
+import type { Backup, EventFile } from '../shared/api.js';
+import {
+    BACKUP_DIR,
+    backupFileName,
+    competitorsFileName,
+    folderNameProblem,
+    resultsFileName,
+    SETTINGS_FILE,
+    udaResultsFileName,
+} from './competitionService.js';
 
 /**
  * The files of an event folder, for its settings page: the participant lists (any other CSV file), which can be
  * uploaded or replaced, and the files the app writes (results, UDA export, settings), which can be downloaded.
  */
 
-export type FileKind = 'participants' | 'results' | 'uda' | 'settings';
-
-export interface EventFile {
-    name: string;
-    kind: FileKind;
-    size: number;
-    // Last change, ISO 8601
-    modified: string;
-}
-
 // Upload size limit of a participant file
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-function kindOf(competition: string, event: string, name: string): FileKind | null {
+function kindOf(competition: string, event: string, name: string): EventFile['kind'] | null {
     if (same(name, resultsFileName(competition, event))) return 'results';
     if (same(name, udaResultsFileName(competition, event))) return 'uda';
     if (same(name, SETTINGS_FILE)) return 'settings';
@@ -41,18 +40,6 @@ export async function listEventFiles(dir: string): Promise<EventFile[]> {
         files.push({ name: entry.name, kind, size: stats.size, modified: stats.mtime.toISOString() });
     }
     return files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-}
-
-/** A backup of the results of an event (see resetResults): a folder of its backup folder. */
-export interface Backup {
-    // Name of the folder: the date of the last change of the results saved, local YYYY-MM-DD_HH-MM-SS (a -2, -3...
-    // suffix when two backups have the same)
-    name: string;
-    // That date, ISO 8601, or null when the name is not one
-    date: string | null;
-    // The results saved, their UDA export, and the participant files of that moment, each suffixed by the name of the
-    // backup, the participant files prefixed by <competition>-<event>- (e.g. CFM26-100m-men-2026-11-05_08-03-09.csv)
-    files: EventFile[];
 }
 
 /** The backups of an event folder, newest first. */

@@ -6,10 +6,18 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { Channel, MIRROR_ID, mirrorSecret, publishUrl, type MirrorMessage, type PublishedResource, type PublisherMessage } from '../src/mirror/protocol.js';
-import { createMirror, readMirrorKey, type Mirror } from '../src/mirror/server.js';
-import { applyDelta, diffJson, textDelta, type Json } from '../src/mirror/jsonDelta.js';
+import {
+    Channel,
+    MIRROR_ID,
+    type MirrorMessage,
+    mirrorSecret,
+    type PublishedResource,
+    type PublisherMessage,
+    publishUrl,
+} from '../src/mirror/protocol.js';
+import { createMirror, type Mirror, readMirrorKey } from '../src/mirror/server.js';
 import { requestHeaders, SIGNATURE_HEADER } from '../src/services/syncAuth.js';
+import { applyDelta, diffJson, type Json, textDelta } from '../src/shared/jsonDelta.js';
 import { resetWorkDir, workDir } from './helpers.js';
 
 /**

@@ -1,18 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     closedReason,
-    passesFinalsFilter,
     eventDir,
     listCompetitions,
     loadEventSettings,
     loadParticipants,
     parseCsv,
-    titleCase,
     saveEventSettings,
+    titleCase,
     toDateTime,
     validateEventSettings,
-    type EventSettings,
 } from '../src/services/competitionService.js';
+import { type EventSettings, passesFinalsFilter } from '../src/shared/eventSettings.js';
 import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
 const SETTINGS: EventSettings = {

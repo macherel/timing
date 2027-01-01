@@ -1,10 +1,49 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
+import type { CompetitionSummary, ParticipantsResponse, UdaFormat } from '../shared/api.js';
+import {
+    type Access,
+    ACCESS_VALUES,
+    type Best,
+    BEST_VALUES,
+    BRACKET_SEEDS,
+    type BracketSeeds,
+    DEFAULT_SETTINGS,
+    type EventSettings,
+    FILTER_MATCHES,
+    type FinalsFilter,
+    type Format,
+    FORMAT_VALUES,
+    MAX_ANIMATION_SECONDS,
+    MAX_FINALISTS,
+    type Measure,
+    MEASURE_VALUES,
+    MIN_ANIMATION_SECONDS,
+    MIN_FINALISTS,
+    PORTRAIT_STYLES,
+    type PortraitStyle,
+    type Precision,
+    PRECISION_VALUES,
+    type Rounding,
+    ROUNDING_VALUES,
+    type Trigger,
+    TRIGGER_VALUES,
+} from '../shared/eventSettings.js';
+import { MANUAL_LINE } from '../shared/manualLines.js';
+import type { Participant } from '../shared/messages.js';
+import {
+    columnsProblems,
+    DISPLAY_VARIABLES,
+    isSeparator,
+    LIVE_VARIABLES,
+    parseSort,
+    TemplateError,
+    type UdaColumn,
+    udaColumnsProblems,
+} from '../shared/udaTemplate.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { getWorkDir } from '../utils/workDir.js';
-import { MANUAL_LINE } from './lines.js';
-import { columnsProblems, DEFAULT_SEPARATOR, DEFAULT_SORT, DISPLAY_VARIABLES, isSeparator, LIVE_VARIABLES, parseSort, TemplateError, udaColumnsProblems, type UdaColumn } from './udaTemplate.js';
 
 /**
  * Competitions, events and participants, read from the working directory:
@@ -110,156 +149,8 @@ export function isResultsFileName(competition: string, event: string, name: stri
     return [resultsFileName(competition, event), udaResultsFileName(competition, event)].some((fileName) => fileName.toLowerCase() === name.toLowerCase());
 }
 
-/** Settings of an event, from its config.yaml. Every setting is optional. */
-export interface EventSettings {
-    // What a run measures: a time, between the start and finish crossings, or a distance, typed by the operator on the
-    // race page (on a manual line, one per tab, the longest distance is the best)
-    measure: Measure;
-    // How the event is won: a ranking by the best result of each participant, or finals, in duels whose winners go on
-    // (see finals.ts). For finals: the event of the same competition whose ranking gives the finalists (null: not chosen
-    // yet), how many of its first participants they are, the bibs set aside (the next ones take their places; once the
-    // finals started, they forfeit), whether the losers of the semifinals meet in a small final, before the final, and
-    // whether a finalist can only start once their opponent is ready too (for a time: a distance has no start). On the
-    // live page: whether the bracket and the lines show the portraits of the finalists, and whether duels and their winners are
-    // announced on the whole screen.
-    // The participants are then the finalists, and attempts are those of each duel (one when null)
-    format: Format;
-    finalsSource: string | null;
-    finalists: number;
-    finalsExcluded: string[];
-    // Only the participants of the source whose category (or another column of their file) matches can be finalists,
-    // e.g. { column: category, match: endsWith, value: F }. null: all of them
-    finalsFilter: FinalsFilter | null;
-    // In finals, only the finalists whose category (or another column of their file) matches have a place of their own,
-    // e.g. { column: Nation, match: equals, value: FRA }: the others share the place of the next one behind. null: all
-    rankedFilter: FinalsFilter | null;
-    smallFinal: boolean;
-    waitForOpponent: boolean;
-    livePortraits: boolean;
-    // The places of the finalists in the qualification, beside them in the brackets: in none of its rounds, the first one, or all
-    bracketSeeds: BracketSeeds;
-    // The style of the generic portraits, for the finalists without one
-    portraitStyle: PortraitStyle;
-    announcements: boolean;
-    // How long, in seconds, the live page announces a duel and its winner, and animates the podium
-    duelSeconds: number;
-    winnerSeconds: number;
-    podiumSeconds: number;
-    attempts: number | null; // Runs allowed per participant (invalid runs do not count); the best result is among the first ones only. null: unlimited
-    // For a distance: runs allowed at one same distance (invalid runs do not count). A participant who used them all at
-    // a distance without validating it is eliminated: no more runs. null: unlimited. Ignored for a time
-    attemptsPerDistance: number | null;
-    // For a distance: the shortest distance a participant can try, in centimetres, the one the race page suggests
-    // before the first run of the line. null: no minimum. Ignored for a time
-    minDistance: number | null;
-    // For a distance: whether a participant can change distance before validating the last one they tried (false: they
-    // try it again until it is validated). Ignored for a time
-    allowDistanceChange: boolean;
-    // Period when runs can be timed and results changed, from start (included) to end (excluded), as ISO 8601
-    // date-times in UTC, e.g. 2026-11-05T07:00Z. null: no limit on that side
-    start: string | null;
-    end: string | null;
-    // Whether runs can be timed and results changed: follow the start - end period (auto), always (open, e.g. to
-    // correct a result after the period) or never (locked, results are final)
-    access: Access;
-    // Which time is the best: the shortest (a race), or the longest (a slow race, where the slowest wins). Ignored for a
-    // distance: the longest is always the best
-    best: Best;
-    // Unit of the measured times, and how a time is brought to it: truncated, rounded to the nearest (a half goes up)
-    // or rounded up. The time shown, ranked and written for the UDA is this one. Both are ignored for a distance: it is
-    // typed in centimetres
-    precision: Precision;
-    rounding: Rounding;
-    // The name shown as the title of the pages of the event (also in full screen), instead of the competition and
-    // event ('': those)
-    displayName: string;
-    // How many of the last runs of a line the race page shows (0: none)
-    recentRuns: number;
-    // How many runs of a participant the race page shows at once, the latest first: the others by scrolling
-    resultRows: number;
-    // How many participants the ranking of the live page shows, the best first (a participant who just ran is always
-    // shown with the participants before and after them, even among the first ones)
-    rankingRows: number;
-    // How many seconds a participant whose run just ended stays highlighted in that ranking, and shown even below the
-    // first participants (0: never)
-    highlightSeconds: number;
-    // Whether they stay so until another participant finishes a run on the same line, instead (highlightSeconds is then
-    // ignored)
-    highlightUntilNext: boolean;
-    // Whether, during a run, that ranking shows the participant running at the rank of their time so far (their
-    // virtual rank), with the clock, instead of their best
-    virtualRanking: boolean;
-    // The columns of that ranking, and of the ranking of the results page, as those of the UDA export: each with the
-    // template of its title and of its value (see udaTemplate.ts, with the variables LIVE_VARIABLES and
-    // DISPLAY_VARIABLES). null: the usual columns of the page (rank, bib, name, best result, number of runs)
-    liveColumns: UdaColumn[] | null;
-    resultsColumns: UdaColumn[] | null;
-    // What starts and finishes the runs: the gates of the lines of config.yaml, or the space bar of the race page
-    // (keyboard: timed by hand, on the manual line of each computer)
-    trigger: Trigger;
-    // The key that starts and finishes the runs of an event timed by hand, as the KeyboardEvent.code of the
-    // browser (the key at that place on the keyboard, whatever its layout), e.g. Space, Enter or KeyA
-    triggerKey: string;
-    // How the race page alerts that it lost the focus while a participant is ready or running on its line (the trigger
-    // key and the screen are no longer followed): it flashes, and the title of its tab too; it beeps every second
-    focusFlash: boolean;
-    focusSound: boolean;
-    // The UDA export (see udaResults in runService.ts and udaTemplate.ts): whether it starts with a header line of the
-    // titles of its columns, its columns, each with the template of its title and of its value (null: the import
-    // format of the UDA), the separator of the columns, and the order of the lines (variables of a participant, - for
-    // descending)
-    udaHeader: boolean;
-    udaColumns: UdaColumn[] | null;
-    udaSeparator: string;
-    udaSort: string;
-}
-
-export type Measure = 'time' | 'distance';
-export const MEASURE_VALUES: Measure[] = ['time', 'distance'];
-
-export type Precision = 'second' | 'tenth' | 'hundredth' | 'thousandth';
-export const PRECISION_VALUES: Precision[] = ['second', 'tenth', 'hundredth', 'thousandth'];
-
-export type Rounding = 'truncate' | 'nearest' | 'up';
-export const ROUNDING_VALUES: Rounding[] = ['truncate', 'nearest', 'up'];
-
-export type Best = 'shortest' | 'longest';
-export const BEST_VALUES: Best[] = ['shortest', 'longest'];
-
-export type Trigger = 'gates' | 'keyboard';
-export const TRIGGER_VALUES: Trigger[] = ['gates', 'keyboard'];
-
-export type Access = 'auto' | 'open' | 'locked';
-export const ACCESS_VALUES: Access[] = ['auto', 'open', 'locked'];
-
-export type Format = 'ranking' | 'finals';
-export const FORMAT_VALUES: Format[] = ['ranking', 'finals'];
-
-// The styles of the generic portraits of finalists (drawn by the frontend, from the competition and the bib)
-export type PortraitStyle = 'creature' | 'robot' | 'animal' | 'pixel' | 'hero' | 'fruit' | 'abstract' | 'silhouette' | 'helmet' | 'crest' | 'poster' | 'neon' | 'origami' | 'astronaut' | 'medal' | 'landscape';
-export const PORTRAIT_STYLES: PortraitStyle[] = ['creature', 'robot', 'animal', 'pixel', 'hero', 'fruit', 'abstract', 'silhouette', 'helmet', 'crest', 'poster', 'neon', 'origami', 'astronaut', 'medal', 'landscape'];
-
-// Where the brackets show the places of the finalists in the qualification: in none of their rounds, the first one, or all
-export type BracketSeeds = 'none' | 'first' | 'all';
-export const BRACKET_SEEDS: BracketSeeds[] = ['none', 'first', 'all'];
-
-// The durations of the animations of the live page in finals: long enough for their movements, not to block the race
+const isAnimationSeconds = (value: unknown) => typeof value === 'number' && value >= MIN_ANIMATION_SECONDS && value <= MAX_ANIMATION_SECONDS;
 const ANIMATION_SETTINGS = ['duelSeconds', 'winnerSeconds', 'podiumSeconds'] as const;
-const isAnimationSeconds = (value: unknown) => typeof value === 'number' && value >= 3 && value <= 30;
-
-/**
- * Which participants of the source can be finalists: those whose category, or the cell of another column of their file
- * (by its title), contains, starts with, ends with or is the value, case sensitive (spaces around ignored).
- */
-export interface FinalsFilter {
-    column: string;
-    match: FilterMatch;
-    value: string;
-}
-export const FILTER_MATCHES = ['contains', 'startsWith', 'endsWith', 'equals'] as const;
-export type FilterMatch = (typeof FILTER_MATCHES)[number];
-// The column of the category of the participants, which is not a column of their files
-export const CATEGORY_COLUMN = 'category';
 
 /** Why a filter of the finalists (finalsFilter, or rankedFilter as `name`) is not valid, or null (null: no filter). */
 export function finalsFilterProblem(value: unknown, name = 'finalsFilter'): string | null {
@@ -276,68 +167,11 @@ export function finalsFilterProblem(value: unknown, name = 'finalsFilter'): stri
     return valid ? null : `${name} must be null, or { column, match (${FILTER_MATCHES.join(', ')}), value }, column and value not empty`;
 }
 
-/** Whether a participant (their category and the cells of their file) passes a filter of the finalists. */
-export function passesFinalsFilter(filter: FinalsFilter | null, participant: { category: string; columns: Record<string, string> }): boolean {
-    if (!filter) return true;
-    const cell = (filter.column === CATEGORY_COLUMN ? participant.category : (participant.columns[filter.column] ?? '')).trim();
-    const value = filter.value.trim();
-    return { contains: cell.includes(value), startsWith: cell.startsWith(value), endsWith: cell.endsWith(value), equals: cell === value }[filter.match];
-}
-
-// How many finalists the finals can have
-export const MIN_FINALISTS = 2;
-export const MAX_FINALISTS = 64;
 const isFinalistCount = (value: unknown): value is number =>
     Number.isInteger(value) && (value as number) >= MIN_FINALISTS && (value as number) <= MAX_FINALISTS;
 
 /** Whether a value is a list of bibs, as finalsExcluded. */
 const isBibList = (value: unknown): value is string[] => Array.isArray(value) && value.every((bib) => typeof bib === 'string' && /^\d+$/.test(bib));
-
-export const DEFAULT_SETTINGS: EventSettings = {
-    measure: 'time',
-    format: 'ranking',
-    finalsSource: null,
-    finalists: 8,
-    finalsExcluded: [],
-    finalsFilter: null,
-    rankedFilter: null,
-    smallFinal: false,
-    waitForOpponent: true,
-    livePortraits: true,
-    bracketSeeds: 'first',
-    portraitStyle: 'creature',
-    announcements: true,
-    duelSeconds: 6.5,
-    winnerSeconds: 7.5,
-    podiumSeconds: 9,
-    attempts: null,
-    attemptsPerDistance: null,
-    minDistance: null,
-    allowDistanceChange: false,
-    start: null,
-    end: null,
-    access: 'auto',
-    best: 'shortest',
-    precision: 'hundredth',
-    rounding: 'up',
-    recentRuns: 3,
-    resultRows: 5,
-    rankingRows: 5,
-    highlightSeconds: 15,
-    highlightUntilNext: false,
-    virtualRanking: false,
-    liveColumns: null,
-    resultsColumns: null,
-    displayName: '',
-    trigger: 'gates',
-    triggerKey: 'Space',
-    focusFlash: true,
-    focusSound: true,
-    udaHeader: false,
-    udaColumns: null,
-    udaSeparator: DEFAULT_SEPARATOR,
-    udaSort: DEFAULT_SORT,
-};
 
 /** Why an order of the lines of the UDA export cannot be used, null when it can. */
 const MAX_DISPLAY_NAME_LENGTH = 100;
@@ -475,27 +309,6 @@ export const eventClosedReason = async (dir: string, settings: EventSettings): P
 /** Whether a start comes before an end (both from toDateTime). */
 const isBefore = (start: string, end: string) => Temporal.Instant.compare(Temporal.Instant.from(start), Temporal.Instant.from(end)) < 0;
 
-export interface CompetitionSummary {
-    name: string;
-    events: string[];
-    // Only when the whole competition is locked
-    locked?: true;
-    // Only when it is published on the public mirror
-    published?: true;
-}
-
-export interface Participant {
-    bib: string;
-    name: string;
-    category: string; // The Age Group column, empty when the file has none or the cell is empty
-}
-
-export interface ParticipantList {
-    participants: Participant[];
-    settings: EventSettings;
-    problems: string[]; // Settings that were ignored and rows that were skipped, and why
-}
-
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 /**
@@ -582,13 +395,6 @@ export async function createCompetition(name: string): Promise<string> {
     return competition;
 }
 
-/** The UDA export settings of an event, with its measure and when its settings were last saved. */
-export interface UdaFormat extends Pick<EventSettings, 'measure' | 'udaHeader' | 'udaColumns' | 'udaSeparator' | 'udaSort'> {
-    competition: string;
-    event: string;
-    updated: string; // ISO 8601: the modification time of its config.yaml (kept by the sync)
-}
-
 const UDA_SETTINGS = ['udaHeader', 'udaColumns', 'udaSeparator', 'udaSort'] as const;
 
 /**
@@ -651,13 +457,13 @@ export async function eventDir(competition: string, event: string): Promise<stri
 /**
  * Participants of an event, from all its CSV files, sorted by bib. Null when the event does not exist.
  */
-export async function loadParticipants(competition: string, event: string): Promise<ParticipantList | null> {
+export async function loadParticipants(competition: string, event: string): Promise<ParticipantsResponse | null> {
     const dir = await eventDir(competition, event);
     return dir ? readParticipants(dir) : null;
 }
 
 /** Participants from the CSV files of an event folder, sorted by bib (see loadParticipants). */
-export async function readParticipants(dir: string): Promise<ParticipantList> {
+export async function readParticipants(dir: string): Promise<ParticipantsResponse> {
     const { settings, problems } = await loadEventSettings(dir);
     const read = await readParticipantFiles(dir);
     const participants = read.entries.map(({ bib, name, category }) => ({ bib, name, category }));

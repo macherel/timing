@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave } from 'vue-router';
+import { DEFAULT_SETTINGS } from '../types';
 import type {
   DuelSide,
   EventSettings,
@@ -19,7 +20,7 @@ import type {
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { useFocusAlert } from '../composables/useFocusAlert';
 import ParticipantPicker from '../components/race/ParticipantPicker.vue';
-import { countsAsAttempt, eliminatedAt, recentRunsOf, sameRun } from '../race/results';
+import { countsAsAttempt, eliminatedAt, recentRunsOf, sameRun } from '@shared/results';
 import { claimManualLine, manualLine } from '../race/manualLine';
 import { takenParticipants, type TakenBy } from '../race/takenParticipants';
 import RunPanel from '../components/race/RunPanel.vue';
@@ -54,29 +55,13 @@ const loadError = ref<string | null>(null);
 
 const participants = ref<Participant[]>([]);
 const problems = ref<string[]>([]);
-const NO_SETTINGS: EventSettings = {
-  measure: 'time',
-  attempts: null,
-  start: null,
-  end: null,
-  access: 'auto',
-  best: 'shortest',
-  precision: 'hundredth',
-  rounding: 'up',
-  recentRuns: 3,
-  resultRows: 5,
-  trigger: 'gates',
-  triggerKey: 'Space',
-  focusFlash: true,
-  focusSound: true,
-};
-const settings = ref<EventSettings>({ ...NO_SETTINGS });
+const settings = ref<EventSettings>(DEFAULT_SETTINGS);
 // The competition and event whose settings are loaded: until then, whether it is timed by hand is not known
 const settingsOf = ref<string | null>(null);
 const eventKey = () => `${competitionName.value}\n${event.value}`;
 const settingsKnown = computed(() => !eventExists.value || settingsOf.value === eventKey());
 // What a run of the event measures: a time, or a distance typed by the operator
-const measure = computed(() => settings.value.measure ?? 'time');
+const measure = computed(() => settings.value.measure);
 const isDistance = computed(() => measure.value === 'distance');
 // An event timed by hand runs on the manual line of this computer, with the space bar, and so does one that measures
 // a distance (without key): no line to choose
@@ -180,7 +165,7 @@ onUnmounted(() => clearTimeout(pageLockTimer));
 // The page alerts that it lost the focus during the run, as the settings of the event say (both by default)
 const { alerting: focusAlerting, flashing: focusFlashing } = useFocusAlert(
   () => locked.value,
-  () => ({ flash: settings.value.focusFlash ?? true, sound: settings.value.focusSound ?? true }),
+  () => ({ flash: settings.value.focusFlash, sound: settings.value.focusSound }),
   () => t('race.focusLostTitle'),
 );
 // The screen stays on, and the computer awake, while a participant is ready or running on the line
@@ -337,7 +322,7 @@ const selectedAttempts = computed(() => {
   return participantResults.value.filter(countsAsAttempt).length || null;
 });
 // Bibs of the participants who used all their attempts, or all those allowed at one distance (eliminated)
-const attemptsPerDistance = computed(() => (isDistance.value ? (settings.value.attemptsPerDistance ?? null) : null));
+const attemptsPerDistance = computed(() => (isDistance.value ? settings.value.attemptsPerDistance : null));
 const finishedBibs = computed(() => {
   const limit = settings.value.attempts;
   const finished = new Set<string>();
@@ -371,7 +356,7 @@ const recentRuns = computed(() => {
 // How many runs of the participant the results show at once: as many as the event settings say, unless changed
 // for now from their title (until the page is reloaded, or the settings change)
 const resultRowsOverride = ref<number | null>(null);
-const settingsResultRows = computed(() => settings.value.resultRows ?? 5);
+const settingsResultRows = computed(() => settings.value.resultRows);
 const resultRows = computed(() => resultRowsOverride.value ?? settingsResultRows.value);
 watch(settingsResultRows, () => (resultRowsOverride.value = null));
 
@@ -643,7 +628,7 @@ function voidRun(action: 'invalidate' | 'disqualify'): void {
 // the start or the finish. A distance is typed: no key
 const keyboardLine = computed(() => (line.value?.manual && !isDistance.value ? line.value.line : null));
 // The key, by its place on the keyboard (KeyboardEvent.code), and its name to show
-const triggerKey = computed(() => settings.value.triggerKey ?? 'Space');
+const triggerKey = computed(() => settings.value.triggerKey);
 const triggerKeyLabel = computed(() => (keyboardLine.value ? keyLabel(triggerKey.value, t) : null));
 // Whether the last press of the key was taken for the run: its release is then taken too
 let keyTaken = false;
@@ -713,7 +698,7 @@ async function loadParticipants(): Promise<void> {
   if (!eventExists.value) {
     participants.value = [];
     problems.value = [];
-    settings.value = { ...NO_SETTINGS };
+    settings.value = DEFAULT_SETTINGS;
     results.value = [];
     selected.value = null;
     return;
@@ -893,8 +878,8 @@ onMounted(reload);
       :precision="settings.precision"
       :measure="measure"
       :attempts-per-distance="finals && (!selectedDuel?.side.canRun || selectedDuel.duel.tieBreak) ? null : attemptsPerDistance"
-      :min-distance="settings.minDistance ?? null"
-      :allow-distance-change="selectedDuel?.duel.tieBreak || (settings.allowDistanceChange ?? false)"
+      :min-distance="settings.minDistance"
+      :allow-distance-change="selectedDuel?.duel.tieBreak || settings.allowDistanceChange"
       v-if="selected"
       :participant="selected"
       :unranked="unranked.has(selected.bib)"

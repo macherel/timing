@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '../types';
 import type { Duel, DuelSide, EventSettings, Finals } from '../types';
 import { currentDuels } from './finals';
 
@@ -10,16 +11,13 @@ export interface AnimationSeconds {
   winner: number;
   podium: number;
 }
-/** Those of an event without the settings. */
-export const ANIMATION_SECONDS: AnimationSeconds = { duel: 6.5, winner: 7.5, podium: 9 };
-export const MIN_ANIMATION_SECONDS = 3;
-export const MAX_ANIMATION_SECONDS = 30;
-
-export const animationSecondsOf = (settings?: Pick<EventSettings, 'duelSeconds' | 'winnerSeconds' | 'podiumSeconds'> | null): AnimationSeconds => ({
-  duel: settings?.duelSeconds ?? ANIMATION_SECONDS.duel,
-  winner: settings?.winnerSeconds ?? ANIMATION_SECONDS.winner,
-  podium: settings?.podiumSeconds ?? ANIMATION_SECONDS.podium,
+export const animationSecondsOf = (settings: Pick<EventSettings, 'duelSeconds' | 'winnerSeconds' | 'podiumSeconds'>): AnimationSeconds => ({
+  duel: settings.duelSeconds,
+  winner: settings.winnerSeconds,
+  podium: settings.podiumSeconds,
 });
+/** The usual ones. */
+export const ANIMATION_SECONDS = animationSecondsOf(DEFAULT_SETTINGS);
 
 /**
  * What the live page of finals announces on the whole screen: a duel about to be run, once both finalists are on the

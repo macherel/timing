@@ -1,5 +1,5 @@
-import type { Duel, DuelSide, FinalsRanking, FinalsRound, Finalist, RunResult } from '../types/messages.js';
-import { countsAsAttempt, eliminatedAt } from './runService.js';
+import type { Duel, DuelSide, Finalist, FinalsRanking, FinalsRound, RunResult } from '../shared/messages.js';
+import { countsAsAttempt, eliminatedAt } from '../shared/results.js';
 
 /**
  * The bracket of the finals of an event (see finals.ts), worked out from its finalists and their runs: it is never

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type HID from 'node-hid';
-import { evaluateReport, gateTriggers, mergeTriggers, type GateTrigger } from '../src/services/hardware/triggers.js';
 import { assignDevices, explainUnmatchedRules, getUsbPort, isActive } from '../src/services/hardware/deviceMatching.js';
 import { openFailureHint } from '../src/services/hardware/hidDiagnostics.js';
+import { evaluateReport, type GateTrigger, gateTriggers, mergeTriggers } from '../src/services/hardware/triggers.js';
 import { parseReportDescriptor } from '../src/services/hardware/usbHid.js';
-import type { DevicesConfig, LineRule } from '../src/services/hardware/deviceConfig.js';
+import type { DevicesConfig, LineRule } from '../src/shared/devicesConfig.js';
 
 const LEFT_BUTTON: GateTrigger = { line: 'Line 1', gate: 'start', edge: 'press', byteIndex: 0, mask: 0x01, value: 0x01 };
 const RIGHT_BUTTON: GateTrigger = { line: 'Line 1', gate: 'finish', edge: 'press', byteIndex: 0, mask: 0x02, value: 0x02 };

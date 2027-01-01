@@ -3,11 +3,11 @@ import { computed, onMounted, ref, toRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePortraits } from '../../composables/usePortraits';
 import { useRaceSocket } from '../../composables/useRaceSocket';
-import { genericPortrait, PORTRAIT_STYLES, type PortraitStyle } from '../../race/genericPortrait';
+import { genericPortrait } from '../../race/genericPortrait';
 import { portraitImage } from '../../race/portrait';
-import { BRACKET_SEEDS, passesFinalsFilter, type BracketSeeds, type FinalsFilter } from '../../types';
+import { BRACKET_SEEDS, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, passesFinalsFilter, PORTRAIT_STYLES, type BracketSeeds, type FinalsFilter, type PortraitStyle } from '../../types';
 import ParticipantFilter from './ParticipantFilter.vue';
-import { ANIMATION_SECONDS, MAX_ANIMATION_SECONDS, MIN_ANIMATION_SECONDS, type AnimationSeconds } from '../../race/announcements';
+import { ANIMATION_SECONDS, type AnimationSeconds } from '../../race/announcements';
 import type { CompetitionsResponse, Finals, FinalsResponse, Measure, StandingsResponse } from '../../types';
 
 /**

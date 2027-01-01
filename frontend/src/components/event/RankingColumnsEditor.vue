@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Measure, UdaColumn } from '../../types';
-import { MAX_UDA_COLUMNS, RANKING_HEADER_VARIABLES } from '../../templates';
+import { MAX_UDA_COLUMNS, RANKING_HEADER_VARIABLES } from '@shared/udaTemplate';
 import { sameColumns, templateProblem, usualTitle, variablesOf, type RankingPage } from '../../race/rankingColumns';
 
 /**

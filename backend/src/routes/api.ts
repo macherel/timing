@@ -1,23 +1,11 @@
 import fs from 'fs';
-import path from 'path';
 import express, { Router, Request, Response, RequestHandler } from 'express';
-import type { RunState } from '../types/messages.js';
-import { getHardwareStatus, reloadDevicesConfig } from '../services/hardwareService.js';
-import { getLines, isLine, isLineEnabled, isLineReady, isManualLine, MANUAL_LINE, SIMULATE_GATES } from '../services/lines.js';
-import {
-    configPath,
-    GATES,
-    parseDevicesConfig,
-    readDevicesConfigFile,
-    stringifyDevicesConfig,
-    validateDevicesConfig,
-    writeDevicesConfigFile,
-} from '../services/hardware/deviceConfig.js';
+import { lockState, unlock } from '../services/adminLock.js';
 import {
     competitionDir,
-    createEvent,
     createCompetition,
     CreateError,
+    createEvent,
     eventDir,
     listCompetitions,
     listUdaFormats,
@@ -27,10 +15,6 @@ import {
     saveEventSettings,
     validateEventSettings,
 } from '../services/competitionService.js';
-import { deletePortrait, listPortraits, MAX_PORTRAIT_BYTES, PortraitError, portraitPath, savePortrait } from '../services/portraits.js';
-import { copyRules, deleteRules, MAX_RULES_BYTES, readRules, rulesPdfPath, RulesError, saveRulesMarkdown, saveRulesPdf } from '../services/rules.js';
-import { deleteEventType, EventTypeError, eventTypeRulesDir, findEventType, loadEventTypes, saveEventType } from '../services/eventTypes.js';
-import { broadcastToUI } from '../websocket/wsServer.js';
 import {
     backupFile,
     eventFile,
@@ -41,85 +25,117 @@ import {
     writeParticipantFile,
 } from '../services/eventFiles.js';
 import {
+    deleteEventType,
+    EventTypeError,
+    eventTypeRulesDir,
+    findEventType,
+    loadEventTypes,
+    saveEventType,
+} from '../services/eventTypes.js';
+import { finalsSettingsProblem, loadEventParticipants, loadFinals } from '../services/finals.js';
+import {
+    configPath,
+    parseDevicesConfig,
+    readDevicesConfigFile,
+    stringifyDevicesConfig,
+    validateDevicesConfig,
+    writeDevicesConfigFile,
+} from '../services/hardware/deviceConfig.js';
+import { getHardwareStatus, reloadDevicesConfig } from '../services/hardwareService.js';
+import { authorityCertificate, httpsStatus } from '../services/httpsService.js';
+import { getLines, isLine, isLineEnabled, isLineReady, SIMULATE_GATES } from '../services/lines.js';
+import { isCompetitionOpen, listOpenCompetitions, openInstances } from '../services/openCompetitions.js';
+import {
+    addParticipant,
+    loadEditableParticipants,
+    ParticipantEditError,
+    type ParticipantInput,
+    removeParticipant,
+    updateParticipant,
+} from '../services/participantEdits.js';
+import { deletePortrait, listPortraits, MAX_PORTRAIT_BYTES, PortraitError, portraitPath, savePortrait } from '../services/portraits.js';
+import { eventPortraits, eventSponsors, portraitUrl, sponsorImageUrl } from '../services/publicData.js';
+import { getPublishStatus } from '../services/publishService.js';
+import { handleCrossing } from '../services/raceService.js';
+import {
+    copyRules,
+    deleteRules,
+    MAX_RULES_BYTES,
+    readRules,
+    RulesError,
+    rulesPdfPath,
+    saveRulesMarkdown,
+    saveRulesPdf,
+} from '../services/rules.js';
+import {
+    cancelQualification,
     cancelRun,
+    disqualifyAbsent,
+    eventStandings,
+    forgetMissingResults,
     getLineRuns,
     getRunState,
-    loadResults,
-    forgetMissingResults,
-    resetRuns,
     isAnyRunActive,
+    loadResults,
     prepareRun,
-    disqualifyAbsent,
+    previewUdaResults,
     qualifyFinalist,
-    cancelQualification,
     readResultRows,
+    releaseDuelStarts,
     resetResults,
+    resetRuns,
     RUN_STATUSES,
     setResultStatus,
     validateRun,
     voidRun,
     writeUdaResults,
-    releaseDuelStarts,
-    previewUdaResults,
-    eventStandings,
 } from '../services/runService.js';
-import { finalsSettingsProblem, loadEventParticipants, loadFinals } from '../services/finals.js';
-import { eventPortraits, eventSponsors, portraitUrl, sponsorImageUrl } from '../services/publicData.js';
-import { getPublishStatus } from '../services/publishService.js';
-import { getWorkDir } from '../utils/workDir.js';
 import {
     deleteSponsorImage,
     existingSponsorFolder,
     isPlacement,
     listSponsorImages,
     MAX_SPONSOR_BYTES,
-    PLACEMENTS,
+    ownZoneSettings,
     placeSponsorImage,
     renameSponsorImage,
-    ownZoneSettings,
     saveSponsorImage,
     setZoneSettings,
     SponsorError,
     sponsorFolder,
+    type SponsorFolder,
     sponsorImagePath,
-    ZONE_SETTINGS,
+    widerScopes,
+    type ZoneChanges,
     zoneSettingProblem,
     zoneSettingsOf,
-    widerScopes,
-    type SponsorFolder,
-    type ZoneChanges,
 } from '../services/sponsors.js';
-import { loadCompetitionTheme, loadGeneralTheme, saveTheme, themeOf, themeProblems, type Theme } from '../services/theme.js';
-import { shutdown } from '../utils/shutdown.js';
-import { browseDirectory, changeWorkDir, createDirectory, getWorkDirStatus, WorkDirError } from '../services/workDirService.js';
-import { createLogger } from '../utils/logger.js';
-import { handleCrossing } from '../services/raceService.js';
-import { notifyLocalChange } from '../utils/localChanges.js';
-import { computerName } from '../utils/computerName.js';
-import { lockState, unlock } from '../services/adminLock.js';
-import { isLocalRequest, rawBody } from '../utils/networkAccess.js';
 import { SIGNATURE_HEADER } from '../services/syncAuth.js';
-import { isCompetitionOpen, listOpenCompetitions, openInstances } from '../services/openCompetitions.js';
-import { authorityCertificate, httpsStatus } from '../services/httpsService.js';
 import {
-    addParticipant,
-    loadEditableParticipants,
-    ParticipantEditError,
-    removeParticipant,
-    updateParticipant,
-    type ParticipantInput,
-} from '../services/participantEdits.js';
-import {
+    acceptPeerRequest,
     buildManifest,
     getLive,
     getSyncStatus,
     isFolderName,
-    acceptPeerRequest,
     onPeerActivity,
     onPeerNotification,
     peerRunOf,
     syncedFilePath,
 } from '../services/syncService.js';
+import { loadCompetitionTheme, loadGeneralTheme, saveTheme, themeOf, themeProblems } from '../services/theme.js';
+import { browseDirectory, changeWorkDir, createDirectory, getWorkDirStatus, WorkDirError } from '../services/workDirService.js';
+import { GATES } from '../shared/devicesConfig.js';
+import { isManualLine, MANUAL_LINE } from '../shared/manualLines.js';
+import type { RunState } from '../shared/messages.js';
+import { PLACEMENTS, ZONE_SETTINGS } from '../shared/sponsors.js';
+import type { Theme } from '../shared/theme.js';
+import { computerName } from '../utils/computerName.js';
+import { notifyLocalChange } from '../utils/localChanges.js';
+import { createLogger } from '../utils/logger.js';
+import { isLocalRequest, rawBody } from '../utils/networkAccess.js';
+import { shutdown } from '../utils/shutdown.js';
+import { getWorkDir } from '../utils/workDir.js';
+import { broadcastToUI } from '../websocket/wsServer.js';
 
 const router = Router();
 const log = createLogger('API');

@@ -2,31 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import EventSettingsForm from '../src/components/event/EventSettingsForm.vue';
 import NewNameForm from '../src/components/choice/NewNameForm.vue';
+import { DEFAULT_SETTINGS } from '../src/types';
 import type { EventSettings, EventType } from '../src/types';
 import { mountWithI18n } from './mount';
 
-const SETTINGS: EventSettings = {
-  measure: 'time',
-  attempts: 3,
-  attemptsPerDistance: null,
-  minDistance: null,
-  allowDistanceChange: false,
-  start: '2026-11-05T07:00Z',
-  end: null,
-  access: 'open',
-  best: 'shortest',
-  precision: 'hundredth',
-  rounding: 'up',
-  recentRuns: 3,
-  resultRows: 5,
-  trigger: 'gates',
-  triggerKey: 'Space',
-  udaHeader: false,
-  udaColumns: null,
-  udaSeparator: ',',
-  udaSort: 'bib',
-};
-const { start: _start, end: _end, access: _access, ...JUMP_BASE } = SETTINGS;
+const SETTINGS: EventSettings = { ...DEFAULT_SETTINGS, attempts: 3, start: '2026-11-05T07:00Z', access: 'open' };
+const { start: _start, end: _end, access: _access, displayName: _displayName, finalsExcluded: _finalsExcluded, ...JUMP_BASE } = SETTINGS;
 const JUMP: EventType = { name: 'Long jump', settings: { ...JUMP_BASE, measure: 'distance', attempts: 12, attemptsPerDistance: 3, minDistance: 100 } };
 
 /** Answers the API calls of the form; the requests sent are kept. `withRules`: the start of the URLs that have rules. */

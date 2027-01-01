@@ -18,11 +18,6 @@ export function hexByte(value: number): string {
   return `0x${value.toString(16).padStart(2, '0')}`;
 }
 
-/** Milliseconds since the epoch of a backend timestamp (nanoseconds are cut, see formatTime). */
-export function parseInstant(iso: string): number {
-  return Date.parse(iso.replace(/(\.\d{3})\d+/, '$1'));
-}
-
 /** Decimals of a time with the precision of an event: 12 s, 12.3, 12.34 or 12.345. */
 export const DECIMALS: Record<Precision, number> = { second: 0, tenth: 1, hundredth: 2, thousandth: 3 };
 

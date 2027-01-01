@@ -6,7 +6,7 @@ import { loadEventParticipants, loadFinals } from './finals.js';
 import { firstOpenEvent, type OpenCompetition } from './openCompetitions.js';
 import { listPortraits, portraitsDir } from './portraits.js';
 import { eventStandings, loadResults } from './runService.js';
-import { listSponsors, SPONSOR_SCOPES, sponsorFolder, zoneSettingsOf, type SponsorFolder } from './sponsors.js';
+import { listSponsors, SPONSOR_SCOPES, sponsorFolder, type SponsorFolder, zoneSettingsOf } from './sponsors.js';
 import { loadCompetitionTheme, loadGeneralTheme } from './theme.js';
 
 /**

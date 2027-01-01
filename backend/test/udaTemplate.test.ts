@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { compareValues, defaultColumns, LINE_VARIABLES, LIVE_VARIABLES, parseSort, parseTemplate, renderTemplate, templateVariables, TemplateError, type Value } from '../src/services/udaTemplate.js';
+import {
+    compareValues,
+    defaultColumns,
+    LINE_VARIABLES,
+    LIVE_VARIABLES,
+    parseSort,
+    parseTemplate,
+    renderTemplate,
+    TemplateError,
+    templateVariables,
+    type Value,
+} from '../src/shared/udaTemplate.js';
 
 const render = (text: string, vars: Record<string, Value> = {}) => {
     const errors: TemplateError[] = [];

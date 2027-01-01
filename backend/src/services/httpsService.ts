@@ -1,7 +1,8 @@
 import type { Express } from 'express';
 import https from 'https';
 import type { Server } from 'http';
-import { ensureCertificates, serverNames, type Certificates } from '../utils/certificates.js';
+import type { HttpsStatus } from '../shared/api.js';
+import { type Certificates, ensureCertificates, serverNames } from '../utils/certificates.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 
 const log = createLogger('HTTPS');
@@ -10,17 +11,6 @@ const log = createLogger('HTTPS');
  * The HTTPS server, beside the HTTP one: the same app, for the other computers of the network (see certificates.ts).
  * The HTTP port stays for this computer (localhost is a secure context) and for the sync between computers.
  */
-export interface HttpsStatus {
-    // Null when there is none (httpsPort: false), or when it cannot start
-    port: number | null;
-    // Why it cannot start
-    problem: string | null;
-    // The addresses to open on the other computers: one for each IPv4 address of this computer, then its name
-    urls: string[];
-    // SHA-256 fingerprint of the authority to install on them
-    caFingerprint: string | null;
-}
-
 let status: HttpsStatus = { port: null, problem: null, urls: [], caFingerprint: null };
 let certificates: Certificates | null = null;
 

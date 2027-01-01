@@ -3,19 +3,19 @@ import { createServer } from 'http';
 
 import apiRouter from './routes/api.js';
 import { setupFrontendMiddleware } from './middlewares/frontend.js';
-import { setupWebSocketServer } from './websocket/wsServer.js';
-import { initHardwareService, stopHardwareService } from './services/hardwareService.js';
-import { initSyncService, stopSyncService } from './services/syncService.js';
-import { initPublishService, stopPublishService } from './services/publishService.js';
-import { createLogger } from './utils/logger.js';
-import { argValue, checkWorkDir } from './utils/workDir.js';
-import { DEFAULT_PORT, isPort, requestedPort } from './utils/port.js';
-import { closeAppWindow, openAppWindow } from './utils/appWindow.js';
-import { onShutdown, shutdown } from './utils/shutdown.js';
-import { jsonBody, restrictNetworkAccess } from './utils/networkAccess.js';
-import { writesDone } from './services/runService.js';
 import { readConfiguredHttpsPort, readConfiguredPort } from './services/hardware/deviceConfig.js';
+import { initHardwareService, stopHardwareService } from './services/hardwareService.js';
 import { startHttpsServer } from './services/httpsService.js';
+import { initPublishService, stopPublishService } from './services/publishService.js';
+import { writesDone } from './services/runService.js';
+import { initSyncService, stopSyncService } from './services/syncService.js';
+import { closeAppWindow, openAppWindow } from './utils/appWindow.js';
+import { createLogger } from './utils/logger.js';
+import { jsonBody, restrictNetworkAccess } from './utils/networkAccess.js';
+import { DEFAULT_PORT, isPort, requestedPort } from './utils/port.js';
+import { onShutdown, shutdown } from './utils/shutdown.js';
+import { argValue, checkWorkDir } from './utils/workDir.js';
+import { setupWebSocketServer } from './websocket/wsServer.js';
 
 const log = createLogger('Server');
 

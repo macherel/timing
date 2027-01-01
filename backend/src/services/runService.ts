@@ -1,40 +1,15 @@
 import fs from 'fs';
 import path from 'path';
-import type { Finalist, Gate, LastResult, LineRun, RunResult, RunState, RunStatus } from '../types/messages.js';
-import { getLines, isLine, isLineEnabled, isLineReady, isManualLine, MANUAL_LINE, onLinesChange } from './lines.js';
-import { broadcastToUI } from '../websocket/wsServer.js';
-import { createLogger } from '../utils/logger.js';
-import { isUsbScanInProgress, waitForUsbScan } from './hardware/usbHid.js';
-import { notifyActivityChange, notifyLocalChange } from '../utils/localChanges.js';
-import { computerName } from '../utils/computerName.js';
-import { listEventFiles } from './eventFiles.js';
-import { getLive } from './syncService.js';
-import { exportEvent, chooseRunDuel, finalsOfEvent, finalsRunDuels, recordFinalists } from './finals.js';
-import {
-    DEFAULT_SETTINGS,
-    eventClosedReason,
-    eventDir,
-    loadEventSettings,
-    parseCsv,
-    BACKUP_DIR,
-    backupFileName,
-    withEventPrefix,
-    headerKey,
-    resultsFile,
-    resultsResetAt,
-    udaResultsFile,
-    writeResultsReset,
-    type EventSettings,
-    type ExportParticipant,
-    type Participant,
-    type Precision,
-} from './competitionService.js';
-
+import type { Gate } from '../shared/devicesConfig.js';
+import { DEFAULT_SETTINGS, type EventSettings, type Precision } from '../shared/eventSettings.js';
+import { isManualLine, MANUAL_LINE } from '../shared/manualLines.js';
+import type { Finalist, LastResult, LineRun, Participant, RunResult, RunState, RunStatus } from '../shared/messages.js';
+import { countsAsAttempt, eliminatedAt, openDistance, withinAttempts } from '../shared/results.js';
 import {
     compareValues,
+    csvCell,
     DEFAULT_SEPARATOR,
     DEFAULT_SORT,
-    csvCell,
     defaultColumns,
     DISPLAY_VARIABLES,
     HEADER_VARIABLES,
@@ -45,10 +20,35 @@ import {
     renderTemplate,
     templateColumns,
     TemplateError,
-    udaColumnsProblems,
     type UdaColumn,
+    udaColumnsProblems,
     type Value,
-} from './udaTemplate.js';
+} from '../shared/udaTemplate.js';
+import { computerName } from '../utils/computerName.js';
+import { notifyActivityChange, notifyLocalChange } from '../utils/localChanges.js';
+import { createLogger } from '../utils/logger.js';
+import { broadcastToUI } from '../websocket/wsServer.js';
+import {
+    BACKUP_DIR,
+    backupFileName,
+    eventClosedReason,
+    eventDir,
+    type ExportParticipant,
+    headerKey,
+    loadEventSettings,
+    parseCsv,
+    resultsFile,
+    resultsResetAt,
+    udaResultsFile,
+    withEventPrefix,
+    writeResultsReset,
+} from './competitionService.js';
+import { listEventFiles } from './eventFiles.js';
+import { chooseRunDuel, exportEvent, finalsOfEvent, finalsRunDuels, recordFinalists } from './finals.js';
+import { isUsbScanInProgress, waitForUsbScan } from './hardware/usbHid.js';
+import { getLines, isLine, isLineEnabled, isLineReady, onLinesChange } from './lines.js';
+import { getLive } from './syncService.js';
+
 
 const log = createLogger('Run');
 
@@ -380,66 +380,6 @@ export function toDistanceCm(centimetres: unknown): number | string {
 function distanceCmOf(text: string): number | null {
     const value = text.trim();
     return /^\d+$/.test(value) ? Number(value) : null;
-}
-
-/**
- * The distance (in centimetres) at which a participant failed all the attempts allowed at one distance, so is
- * eliminated, or null. A validation resets the count at its distance: a participant who validates a distance, even at
- * the last attempt, goes on, but one who then fails it again `perDistance` times is eliminated. `results` are their runs
- * that count as attempts, oldest first.
- */
-export function eliminatedAt(results: RunResult[], perDistance: number): number | null {
-    const failed = new Map<number, number>();
-    for (const { distanceCm, status } of results) {
-        if (distanceCm === null) continue;
-        if (status === 'ok') {
-            failed.delete(distanceCm);
-            continue;
-        }
-        const count = (failed.get(distanceCm) ?? 0) + 1;
-        if (count >= perDistance) return distanceCm;
-        failed.set(distanceCm, count);
-    }
-    return null;
-}
-
-/**
- * The distance (in centimetres) a participant started and did not validate yet, so their next run must be at it, or
- * null. `results` are their runs that count as attempts, oldest first: the distance of the last one, unless it is valid.
- */
-export function openDistance(results: RunResult[]): number | null {
-    const last = results.at(-1);
-    return last === undefined || last.status === 'ok' ? null : last.distanceCm;
-}
-
-/**
- * The results without the runs beyond the attempts allowed: for each participant, the runs that count as attempts after
- * the first `attempts` ones, by start (e.g. an invalid run made valid afterwards, once the participant had their other
- * attempts). Their best result is among the others. Unlimited attempts (null): every result.
- */
-export function withinAttempts<T extends Pick<RunResult, 'bib' | 'start' | 'status'>>(results: T[], attempts: number | null): T[] {
-    if (attempts === null) return results;
-    const instant = (result: T) => {
-        try {
-            return Temporal.Instant.from(result.start).epochNanoseconds;
-        } catch {
-            return 0n;
-        }
-    };
-    const used = new Map<string, number>();
-    const beyond = new Set<T>();
-    for (const result of [...results].sort((a, b) => (instant(a) < instant(b) ? -1 : instant(a) > instant(b) ? 1 : 0))) {
-        if (!countsAsAttempt(result)) continue;
-        const count = (used.get(result.bib) ?? 0) + 1;
-        used.set(result.bib, count);
-        if (count > attempts) beyond.add(result);
-    }
-    return results.filter((result) => !beyond.has(result));
-}
-
-/** Invalid runs are not the participant's fault, so they do not use up an attempt. */
-export function countsAsAttempt(result: Pick<RunResult, 'status'>): boolean {
-    return result.status !== 'invalid';
 }
 
 /** Forgets the runs in progress and the last results, as when the app starts (simulated gates only, see api.ts). */

@@ -5,9 +5,9 @@ import type { EventSettings, Participant, ParticipantsResponse, ResultsResponse,
 import { cellText, emptyStandings, rankingColumns, toStandings, type CellKind, type RankingColumn } from '../race/rankingColumns';
 import { useRaceSocket } from '../composables/useRaceSocket';
 import { readPageData } from '../pageData';
-import { formatTime, formatValue, parseInstant } from '../format';
+import { formatTime, formatValue } from '../format';
 import { rankAt, rankParticipants, type RankingEntry } from '../race/ranking';
-import { bestRule, countsAsAttempt, valueOf, withinAttempts } from '../race/results';
+import { bestRule, countsAsAttempt, parseInstant, valueOf, withinAttempts } from '@shared/results';
 import { searchParticipants } from '../race/participantSearch';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
 import UnrankedMark from '../components/race/UnrankedMark.vue';

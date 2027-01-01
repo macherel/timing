@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 import type { EventSettings, Measure, RunResult, RunStatus } from '../../types';
 import UnrankedMark from './UnrankedMark.vue';
 import { formatTime, formatValue } from '../../format';
-import { valueOf } from '../../race/results';
+import { valueOf } from '@shared/results';
 
 /**
  * The last runs of the event timed on the line, as read from the results file (its computer and line columns).

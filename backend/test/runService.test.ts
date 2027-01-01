@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, type Precision, type Rounding } from '../src/services/competitionService.js';
 import type { ResultRow } from '../src/services/runService.js';
+import { DEFAULT_SETTINGS, type Precision, type Rounding } from '../src/shared/eventSettings.js';
 import { minutesFromNow, readFile, resetWorkDir, workDir, writeFiles } from './helpers.js';
 
 type RunService = typeof import('../src/services/runService.js');

@@ -1,5 +1,5 @@
 import type { Measure, StandingsResponse, UdaColumn } from '../types';
-import { DISPLAY_VARIABLES, LIVE_VARIABLES, RANKING_HEADER_VARIABLES, parseTemplate, renderTemplate, templateVariables, TemplateError, type Template, type Value } from '../templates';
+import { DISPLAY_VARIABLES, LIVE_VARIABLES, RANKING_HEADER_VARIABLES, parseTemplate, renderTemplate, templateVariables, TemplateError, type Template, type Value } from '@shared/udaTemplate';
 
 /**
  * The columns of the ranking of the live page and of the results page: as those of the UDA export, each has the

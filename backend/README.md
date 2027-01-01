@@ -30,7 +30,7 @@ src/
 ├── routes/api.ts                # REST endpoints
 ├── middlewares/frontend.ts      # Serves the built frontend in production
 ├── websocket/wsServer.ts        # WebSocket server and broadcast to the UI
-├── types/messages.ts            # Messages sent to the frontend
+├── shared/                      # Shared with the frontend (@shared): messages, API answers, settings, rules of the results
 ├── utils/logger.ts              # Scoped console logger
 ├── utils/networkAccess.ts       # What the other computers of the network may use of the API
 ├── utils/publicReads.ts         # The data of the live and results pages, for them and for the mirror
@@ -730,7 +730,7 @@ HTTP and WebSocket share the same port, chosen at startup in this order: the `--
 ### WebSocket Events
 
 - **Endpoint**: `ws://localhost:3001`
-- **Payload Structure** (see `src/types/messages.ts`):
+- **Payload Structure** (see `src/shared/messages.ts`):
 
   ```json
   {

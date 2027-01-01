@@ -3,16 +3,17 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import { gzip } from 'zlib';
-import { textDelta } from '../mirror/jsonDelta.js';
-import { ConnectError, connectMirror, LostError, RefusedError, type ConnectProblem, type MirrorConnection } from '../mirror/connection.js';
+import { ConnectError, connectMirror, LostError, type MirrorConnection, RefusedError } from '../mirror/connection.js';
 import { mirrorSecret, type PublishedResource } from '../mirror/protocol.js';
-import type { ServerMessage } from '../types/messages.js';
+import type { PublishStatus } from '../shared/api.js';
+import { textDelta } from '../shared/jsonDelta.js';
+import type { ServerMessage } from '../shared/messages.js';
 import { computerName } from '../utils/computerName.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { onBroadcast } from '../websocket/wsServer.js';
 import { readMirrorSettings } from './hardware/deviceConfig.js';
 import { shownInstances } from './openCompetitions.js';
-import { eventResults, listPublishedCompetitions, publishedData, type PublicImage } from './publicData.js';
+import { eventResults, listPublishedCompetitions, type PublicImage, publishedData } from './publicData.js';
 import { getLive } from './syncService.js';
 
 /**
@@ -41,21 +42,6 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_UPDATE_BYTES = 4 * 1024 * 1024;
 
 const PUBLISHER_ID = crypto.randomUUID();
-
-export interface PublishStatus {
-    // Whether config.yaml has a mirror
-    enabled: boolean;
-    url: string | null;
-    connected: boolean;
-    // Why it is not connected (see ConnectProblem); or connected, that the mirror did not take something ("refused"), or
-    // that files of the competitions cannot be read ("files"): what the mirror has is left as it is
-    problem: ConnectProblem | 'refused' | 'files' | null;
-    detail: string | null;
-    // The mirror has everything as it is here
-    upToDate: boolean;
-    // When it last was so
-    publishedAt: string | null;
-}
 
 const OFF: PublishStatus = { enabled: false, url: null, connected: false, problem: null, detail: null, upToDate: false, publishedAt: null };
 let status: PublishStatus = OFF;

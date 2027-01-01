@@ -3,6 +3,7 @@ import { rankingRows } from '../race/rankingRows';
 import { rankAt, rankParticipants } from '../race/ranking';
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { DEFAULT_SETTINGS } from '../types';
 import type {
   EventSettings,
   LastResult,
@@ -13,7 +14,6 @@ import type {
   RunResult,
   ServerMessage,
   StandingsResponse,
-  UdaColumn,
   WaitingFor,
   DuelSide,
 } from '../types';
@@ -22,14 +22,14 @@ import { useRaceSocket } from '../composables/useRaceSocket';
 import { interruptedSince } from '../mirrorLink';
 import { readPageData } from '../pageData';
 import { serverNow, syncServerClock } from '../serverClock';
-import { formatDuration, formatValue, parseInstant } from '../format';
-import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, sameRun, valueOf } from '../race/results';
+import { formatDuration, formatValue } from '../format';
+import { bestRule, countsAsAttempt, eliminatedAt, isBetterTime, parseInstant, sameRun, valueOf } from '@shared/results';
 import FinalsBracket from '../components/race/FinalsBracket.vue';
 import UnrankedMark from '../components/race/UnrankedMark.vue';
 import FinalsPodium from '../components/race/FinalsPodium.vue';
 import DuelAnnouncement from '../components/race/DuelAnnouncement.vue';
 import { usePortraits } from '../composables/usePortraits';
-import { DEFAULT_PORTRAIT_STYLE, genericPortrait, portraitStyleOf, type PortraitStyle } from '../race/genericPortrait';
+import { genericPortrait } from '../race/genericPortrait';
 import { animationSecondsOf, duelsJustWon, duelsOnLines, type Announcement } from '../race/announcements';
 import { takenParticipants } from '../race/takenParticipants';
 import { useFinals } from '../composables/useFinals';
@@ -56,39 +56,19 @@ const { t, locale } = useI18n();
 
 const instances = ref<LiveInstance[]>([]);
 const results = ref<RunResult[]>([]);
-// Runs allowed per participant in the event, null: unlimited
-const attempts = ref<number | null>(null);
-// For a distance, runs allowed at one same distance, null: unlimited
-const attemptsPerDistance = ref<number | null>(null);
+// The settings of the event, the default ones until they are loaded
+const settings = ref<EventSettings>(DEFAULT_SETTINGS);
 // What a run measures: a time or a distance
-const measure = ref<NonNullable<EventSettings['measure']>>('time');
+const measure = computed(() => settings.value.measure);
 const isDistance = computed(() => measure.value === 'distance');
-// Which time is the best: shortest, or longest for a slow race; the longest distance
-const bestSetting = ref<EventSettings['best']>('shortest');
-const best = computed(() => bestRule({ measure: measure.value, best: bestSetting.value }));
-// Unit of the times (or distances): they are shown with as many decimals
-const precision = ref<EventSettings['precision']>('hundredth');
-const bracketSeeds = ref<EventSettings['bracketSeeds']>();
-// How many participants the ranking shows, the best first
-const rankingRowsSetting = ref(5);
-// How many seconds a participant who just ran stays highlighted in the ranking (and shown below the first ones)
-const highlightSecondsSetting = ref(15);
-// Or until another participant finishes on the same line: the last result of each line is highlighted, however old
-const highlightUntilNext = ref(false);
-// Whether, during a run, the ranking shows the participant running at their virtual rank, with the clock
-const virtualRanking = ref(false);
-// For finals: the portraits in the bracket and on the lines, the announcements on the whole screen
-const livePortraits = ref(true);
-// The style of the generic portraits, for the finalists without one
-const portraitStyle = ref<PortraitStyle>(DEFAULT_PORTRAIT_STYLE);
-const announcementsOn = ref(true);
-// How long they last, and the animation of the podium
-const animationSeconds = ref(animationSecondsOf());
-// The columns of the ranking (null: the usual ones), and the variables of their templates for each participant
-const liveColumns = ref<UdaColumn[] | null>(null);
+// Which value is the best: the shortest time, or the longest for a slow race; the longest distance
+const best = computed(() => bestRule(settings.value));
+// How long the announcements and the animation of the podium last
+const animationSeconds = computed(() => animationSecondsOf(settings.value));
+// The variables of the templates of the columns of the ranking, for each participant
 const standings = shallowRef(emptyStandings());
-const columns = computed(() => rankingColumns(liveColumns.value, 'live', standings.value.common, locale.value, t, measure.value));
-const showValue = (value: number) => formatValue(value, measure.value, precision.value);
+const columns = computed(() => rankingColumns(settings.value.liveColumns, 'live', standings.value.common, locale.value, t, measure.value));
+const showValue = (value: number) => formatValue(value, measure.value, settings.value.precision);
 const valueOfResult = (result: RunResult) => valueOf(result, measure.value);
 const error = ref<string | null>(null);
 
@@ -185,8 +165,8 @@ function cardState(lane: Lane): CardState {
 function noAttemptLeft(bib: string): boolean {
   if (finals.value) return openDuels(finals.value, bib).length === 0;
   const runs = results.value.filter((result) => result.bib === bib);
-  if (attempts.value !== null && runs.filter(countsAsAttempt).length >= attempts.value) return true;
-  return isDistance.value && eliminatedAt(runs, attemptsPerDistance.value) !== null;
+  if (settings.value.attempts !== null && runs.filter(countsAsAttempt).length >= settings.value.attempts) return true;
+  return isDistance.value && eliminatedAt(runs, settings.value.attemptsPerDistance) !== null;
 }
 
 // Running clocks: the time of the server (that of a phone may be wrong) corrected by the clock offset of each computer
@@ -237,12 +217,12 @@ watch(
 // just ended: the saved one, so a status changed since (DQ, invalid, valid again) shows too
 const recentRuns = computed(() => {
   const runs = new Map<string, RunResult>();
-  const seconds = highlightSecondsSetting.value;
-  if (!highlightUntilNext.value && seconds <= 0) return runs;
+  const seconds = settings.value.highlightSeconds;
+  if (!settings.value.highlightUntilNext && seconds <= 0) return runs;
   for (const { last, clockOffsetMs } of lastArrivals.value.values()) {
     if (!isHere(last)) continue;
     const age = now.value + clockOffsetMs - Date.parse(last.endedAt);
-    if (highlightUntilNext.value || age < seconds * 1000) {
+    if (settings.value.highlightUntilNext || age < seconds * 1000) {
       runs.set(last.result.bib, results.value.find((r) => sameRun(r, last.result)) ?? last.result);
     }
   }
@@ -259,7 +239,7 @@ function currentRunText(bib: string, best: number | null): string | null {
   if (run.status !== 'ok' || value === null) return t(`common.status.${run.status}`);
   return value === best ? null : showValue(value);
 }
-const ranking = computed(() => rankParticipants(results.value, { attempts: attempts.value, measure: measure.value, best: best.value }));
+const ranking = computed(() => rankParticipants(results.value, { attempts: settings.value.attempts, measure: measure.value, best: best.value }));
 const bestOf = computed(() => new Map(ranking.value.map((entry) => [entry.bib, entry.best])));
 
 type Trend = 'lead' | 'improving' | 'slower';
@@ -280,7 +260,7 @@ const runningNow = computed(() => {
 // participants whose best is not worse). Otherwise (blocked) they stay at their real rank only, their time so far
 // beside their best. The ranks of the others do not change during the run
 const board = computed<BoardRow[]>(() => {
-  const running = virtualRanking.value ? runningNow.value : new Map<string, { name: string; elapsedMs: number }>();
+  const running = settings.value.virtualRanking ? runningNow.value : new Map<string, { name: string; elapsedMs: number }>();
   const rows: BoardRow[] = ranking.value.map((entry): BoardRow => {
     const run = running.get(entry.bib);
     const blocked = !!run && entry.best !== null && !isBetterTime(run.elapsedMs, entry.best, best.value);
@@ -310,9 +290,9 @@ const board = computed<BoardRow[]>(() => {
 const rankingShown = computed(() =>
   rankingRows(
     board.value.length,
-    rankingRowsSetting.value,
+    settings.value.rankingRows,
     board.value.flatMap((entry, index) =>
-      entry.virtual || recentRuns.value.has(entry.bib) || (virtualRanking.value && runningNow.value.has(entry.bib)) ? [index] : [],
+      entry.virtual || recentRuns.value.has(entry.bib) || (settings.value.virtualRanking && runningNow.value.has(entry.bib)) ? [index] : [],
     ),
   ),
 );
@@ -354,10 +334,10 @@ const { portraits, onPortraitsMessage } = usePortraits(
 );
 const announcements = ref<Announcement[]>([]);
 /** The generic portrait of a finalist without one, in the style of the settings, another one each competition. */
-const genericOf = (bib: string) => genericPortrait(bib, competitionName.value ?? '', portraitStyle.value);
+const genericOf = (bib: string) => genericPortrait(bib, competitionName.value ?? '', settings.value.portraitStyle);
 /** The portrait of the finalist on the card of a line (else a generic one), or null: nobody, or not shown. */
 function lanePortrait(lane: Lane): string | null {
-  if (!finals.value || !livePortraits.value) return null;
+  if (!finals.value || !settings.value.livePortraits) return null;
   const state = cardState(lane);
   const bib = state.kind === 'finished' ? state.result.bib : state.kind === 'waiting' ? null : state.bib;
   return bib === null ? null : (portraits.value.get(bib) ?? genericOf(bib));
@@ -384,7 +364,7 @@ function announce(found: Announcement[]): void {
     if (announced.has(announcement.key)) continue;
     // Not announced later either when the setting is turned on
     announced.add(announcement.key);
-    if (announcementsOn.value) announcements.value.push(announcement);
+    if (settings.value.announcements) announcements.value.push(announcement);
   }
 }
 watch([finals, duelBibs, liveLoaded], ([current]) => {
@@ -399,7 +379,7 @@ watch([finals, duelBibs, liveLoaded], ([current]) => {
     return;
   }
   for (const announcement of found) {
-    if (before.has(announcement.key) || !announcementsOn.value) continue;
+    if (before.has(announcement.key) || !settings.value.announcements) continue;
     // Once: one formed again before its turn came is not announced twice
     if (!announcements.value.some(({ key }) => key === announcement.key)) announcements.value.push(announcement);
   }
@@ -408,7 +388,7 @@ watch(finals, (current, previous) => {
   if (!current || !previous || watchedEvent !== eventKey()) return;
   announce(duelsJustWon(previous, current));
   // Not again for a result changed once the finals are over
-  if (previous.current !== null || current.current !== null) podiumAnimated.value = current.current === null && announcementsOn.value;
+  if (previous.current !== null || current.current !== null) podiumAnimated.value = current.current === null && settings.value.announcements;
 });
 // The podium, once the finals are over and their last winner announced. Animated as the announcements: when the finals get
 // over while the page is open, unless they are turned off
@@ -420,7 +400,8 @@ watch([competitionName, event], () => {
   announcements.value = [];
 });
 // Those waiting are dropped when the setting is turned off
-watch(announcementsOn, (on) => {
+watch(
+  () => settings.value.announcements, (on) => {
   if (on) return;
   announcements.value = [];
   podiumAnimated.value = false;
@@ -504,21 +485,7 @@ async function loadResults(): Promise<void> {
   const request = ++resultsRequest;
   if (!eventExists.value) {
     results.value = [];
-    attempts.value = null;
-    attemptsPerDistance.value = null;
-    measure.value = 'time';
-    bestSetting.value = 'shortest';
-    precision.value = 'hundredth';
-    bracketSeeds.value = undefined;
-    rankingRowsSetting.value = 5;
-    highlightSecondsSetting.value = 15;
-    highlightUntilNext.value = false;
-    virtualRanking.value = false;
-    livePortraits.value = true;
-    portraitStyle.value = DEFAULT_PORTRAIT_STYLE;
-    announcementsOn.value = true;
-    animationSeconds.value = animationSecondsOf();
-    liveColumns.value = null;
+    settings.value = DEFAULT_SETTINGS;
     standings.value = emptyStandings();
     return;
   }
@@ -531,21 +498,7 @@ async function loadResults(): Promise<void> {
     if (request !== resultsRequest) return;
     results.value = resultsBody.results ?? [];
     standings.value = toStandings(standingsBody);
-    attempts.value = participantsBody.settings?.attempts ?? null;
-    attemptsPerDistance.value = participantsBody.settings?.attemptsPerDistance ?? null;
-    measure.value = participantsBody.settings?.measure ?? 'time';
-    bestSetting.value = participantsBody.settings?.best ?? 'shortest';
-    precision.value = participantsBody.settings?.precision ?? 'hundredth';
-    bracketSeeds.value = participantsBody.settings?.bracketSeeds;
-    rankingRowsSetting.value = participantsBody.settings?.rankingRows ?? 5;
-    highlightSecondsSetting.value = participantsBody.settings?.highlightSeconds ?? 15;
-    highlightUntilNext.value = participantsBody.settings?.highlightUntilNext ?? false;
-    virtualRanking.value = participantsBody.settings?.virtualRanking ?? false;
-    livePortraits.value = participantsBody.settings?.livePortraits ?? true;
-    portraitStyle.value = portraitStyleOf(participantsBody.settings?.portraitStyle);
-    announcementsOn.value = participantsBody.settings?.announcements ?? true;
-    animationSeconds.value = animationSecondsOf(participantsBody.settings);
-    liveColumns.value = participantsBody.settings?.liveColumns ?? null;
+    settings.value = participantsBody.settings ?? DEFAULT_SETTINGS;
     error.value = null;
   } catch (e) {
     if (request === resultsRequest) error.value = t('race.errors.loadResults', { error: e instanceof Error ? e.message : String(e) });
@@ -558,21 +511,7 @@ function onMessage(message: ServerMessage): void {
   if (message.type === 'LIVE_UPDATE') {
     instances.value = message.instances;
   } else if (message.type === 'SETTINGS_UPDATE' && isHere(message)) {
-    attempts.value = message.settings.attempts;
-    attemptsPerDistance.value = message.settings.attemptsPerDistance ?? null;
-    measure.value = message.settings.measure ?? 'time';
-    bestSetting.value = message.settings.best;
-    precision.value = message.settings.precision;
-    bracketSeeds.value = message.settings.bracketSeeds;
-    rankingRowsSetting.value = message.settings.rankingRows ?? 5;
-    highlightSecondsSetting.value = message.settings.highlightSeconds ?? 15;
-    highlightUntilNext.value = message.settings.highlightUntilNext ?? false;
-    virtualRanking.value = message.settings.virtualRanking ?? false;
-    livePortraits.value = message.settings.livePortraits ?? true;
-    portraitStyle.value = portraitStyleOf(message.settings.portraitStyle);
-    announcementsOn.value = message.settings.announcements ?? true;
-    animationSeconds.value = animationSecondsOf(message.settings);
-    liveColumns.value = message.settings.liveColumns ?? null;
+    settings.value = message.settings;
     // The times depend on the precision and rounding
     loadResults();
   } else if (
@@ -597,14 +536,14 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 </script>
 
 <template>
-  <main class="page live" :class="{ 'finals-live': finals && !finals.problem, 'lane-portraits': finals && livePortraits, 'with-podium': showPodium }">
+  <main class="page live" :class="{ 'finals-live': finals && !finals.problem, 'lane-portraits': finals && settings.livePortraits, 'with-podium': showPodium }">
     <DuelAnnouncement
-      v-if="finals && announcementsOn && announcements.length > 0"
+      v-if="finals && settings.announcements && announcements.length > 0"
       :key="announcements[0].key"
       :announcement="announcements[0]"
       :seconds="announcements[0].kind === 'winner' ? animationSeconds.winner : animationSeconds.duel"
       :label="duelLabel(finals, announcements[0].duel.id, t)"
-      :portraits="livePortraits ? portraits : undefined"
+      :portraits="settings.livePortraits ? portraits : undefined"
       :generic="genericOf"
       :unranked="unranked"
       :result="announcedResult"
@@ -670,8 +609,8 @@ watch([competitionName, event, eventExists], loadResults, { immediate: true });
 
       <section v-if="finals" class="finals" :aria-label="$t('finals.title')">
         <p v-if="finals.problem" class="muted">{{ $t(`finals.problem.${finals.problem}`, { source: finals.source ?? '' }) }}</p>
-        <FinalsPodium v-if="showPodium" :animated="podiumAnimated" :seconds="animationSeconds.podium" :finals="finals" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
-        <FinalsBracket v-if="!finals.problem" spectators without-places :seeds="bracketSeeds" :finals="finals" :measure="measure" :precision="precision" :clocks="bracketClocks" :portraits="livePortraits ? portraits : undefined" :generic="genericOf" />
+        <FinalsPodium v-if="showPodium" :animated="podiumAnimated" :seconds="animationSeconds.podium" :finals="finals" :portraits="settings.livePortraits ? portraits : undefined" :generic="genericOf" />
+        <FinalsBracket v-if="!finals.problem" spectators without-places :seeds="settings.bracketSeeds" :finals="finals" :measure="measure" :precision="settings.precision" :clocks="bracketClocks" :portraits="settings.livePortraits ? portraits : undefined" :generic="genericOf" />
       </section>
       <section v-else class="ranking" :aria-label="$t('live.provisionalRanking')">
         <h2>{{ $t('live.provisionalRanking') }}</h2>

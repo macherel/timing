@@ -1,4 +1,5 @@
-import { enabledLines, GATES, type DevicesConfig, type Gate, type ReportPattern } from './deviceConfig.js';
+import { type DevicesConfig, type Gate, GATES, type ReportPattern } from '../../shared/devicesConfig.js';
+import { enabledLines } from './deviceConfig.js';
 
 /**
  * The gate of a line on a device: its button pattern, and the edge of the pattern that records a crossing.

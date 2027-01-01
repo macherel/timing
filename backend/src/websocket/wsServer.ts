@@ -1,10 +1,10 @@
 import type { IncomingMessage, Server as HTTPServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
-import type { ClientMessage, ServerMessage, Viewing } from '../types/messages.js';
-import { createLogger } from '../utils/logger.js';
-import { notifyActivityChange } from '../utils/localChanges.js';
-import { isLocalRequest, isSameOrigin } from '../utils/networkAccess.js';
 import { messagesForOthers } from '../services/openCompetitions.js';
+import type { ClientMessage, ServerMessage, Viewing } from '../shared/messages.js';
+import { notifyActivityChange } from '../utils/localChanges.js';
+import { createLogger } from '../utils/logger.js';
+import { isLocalRequest, isSameOrigin } from '../utils/networkAccess.js';
 
 const log = createLogger('WebSocket');
 

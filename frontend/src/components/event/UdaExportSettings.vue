@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { EventSettings, Measure, UdaColumn, UdaFormat } from '../../types';
-import { defaultColumns, exportOf, isCustom, isDefault, loadUdaFormats, MAX_UDA_COLUMNS } from '../../udaColumns';
+import { exportOf, isCustom, isDefault, loadUdaFormats } from '../../udaColumns';
+import { defaultColumns, MAX_UDA_COLUMNS } from '@shared/udaTemplate';
 
 /**
  * The export section of the settings of an event: whether the UDA export has a header line, its columns, one by

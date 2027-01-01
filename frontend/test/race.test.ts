@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatDistance, formatDuration, formatTime, formatValue, hexByte, parseInstant } from '../src/format';
+import { formatDistance, formatDuration, formatTime, formatValue, hexByte } from '../src/format';
 import { fromLocalInput, showDateTime, toLocalInput } from '../src/race/dateTime';
 import { normalize, searchParticipants } from '../src/race/participantSearch';
 import { rankingRows } from '../src/race/rankingRows';
 import { cellText, defaultRankingColumns, rankingColumns, sameColumns, templateProblem, toStandings, usualTitle, variablesOf } from '../src/race/rankingColumns';
 import { rankAt, rankParticipants } from '../src/race/ranking';
-import { countsAsAttempt, eliminatedAt, failedAt, openDistance, recentRunsOf, sameRun } from '../src/race/results';
+import { countsAsAttempt, eliminatedAt, failedAt, openDistance, parseInstant, recentRunsOf, sameRun } from '@shared/results';
 import { takenParticipants } from '../src/race/takenParticipants';
 import { clockOffset } from '../src/serverClock';
 import type { LiveInstance, Participant, RunResult } from '../src/types';
@@ -152,6 +152,7 @@ describe('distance attempts', () => {
 
 describe('results', () => {
   const run = (extra: Partial<RunResult>): RunResult => ({
+    distanceCm: null,
     bib: '7',
     name: 'Hugo',
     start: '2026-11-05T10:00:00Z',
@@ -222,6 +223,7 @@ describe('rankingRows', () => {
 
 describe('rankParticipants', () => {
   const run = (bib: string, minute: number, timeMs: number | null, status: RunResult['status'] = 'ok'): RunResult => ({
+    distanceCm: null,
     bib,
     name: `P${bib}`,
     start: `2026-11-05T10:${String(minute).padStart(2, '0')}:00Z`,
