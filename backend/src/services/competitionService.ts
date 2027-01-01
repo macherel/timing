@@ -19,18 +19,13 @@ import { columnsProblems, DEFAULT_SEPARATOR, DEFAULT_SORT, DISPLAY_VARIABLES, is
  * restarting.
  * <competition>-<event>-results.csv in an event folder holds the timed runs, and <competition>-<event>-uda-results.csv
  * their export for the UDA (see runService.ts): they are not participant files, nor is any file in the UDA results
- * format, whatever its name (e.g. a results file downloaded from the UDA). Files named results.csv and uda-results.csv
- * by earlier versions are renamed (see eventDir).
+ * format, whatever its name (e.g. a results file downloaded from the UDA).
  * config.yaml, optional, holds the event settings (see EventSettings).
  */
 
 export const SETTINGS_FILE = 'config.yaml';
 
 const log = createLogger('Competitions');
-
-// Names of the results files written by earlier versions, without the competition and event prefix
-const LEGACY_RESULTS_FILE = 'results.csv';
-const LEGACY_UDA_RESULTS_FILE = 'uda-results.csv';
 
 /** Name of the timed runs file of an event: <competition>-<event>-results.csv */
 export function resultsFileName(competition: string, event: string): string {
@@ -112,30 +107,7 @@ export async function writeResultsReset(dir: string, at: Temporal.Instant): Prom
 
 /** Whether a file of an event folder is written by the app (its results or their UDA export), case ignored. */
 export function isResultsFileName(competition: string, event: string, name: string): boolean {
-    return [
-        resultsFileName(competition, event),
-        udaResultsFileName(competition, event),
-        LEGACY_RESULTS_FILE,
-        LEGACY_UDA_RESULTS_FILE,
-    ].some((fileName) => fileName.toLowerCase() === name.toLowerCase());
-}
-
-/**
- * Renames the results.csv of earlier versions to <competition>-<event>-results.csv, unless that one exists already, and
- * removes their uda-results.csv (it is written again with the results).
- */
-function renameLegacyResults(dir: string): void {
-    const legacy = path.join(dir, LEGACY_RESULTS_FILE);
-    const file = resultsFile(dir);
-    try {
-        if (fs.existsSync(legacy) && !fs.existsSync(file)) {
-            fs.renameSync(legacy, file);
-            fs.rmSync(path.join(dir, LEGACY_UDA_RESULTS_FILE), { force: true });
-            log.info(`${legacy} renamed to ${path.basename(file)}.`);
-        }
-    } catch (error) {
-        log.error(`Cannot rename ${legacy} to ${file}: ${errorMessage(error)}`);
-    }
+    return [resultsFileName(competition, event), udaResultsFileName(competition, event)].some((fileName) => fileName.toLowerCase() === name.toLowerCase());
 }
 
 /** Settings of an event, from its config.yaml. Every setting is optional. */
@@ -673,9 +645,7 @@ export async function competitionDir(competition: string): Promise<string | null
 export async function eventDir(competition: string, event: string): Promise<string | null> {
     if (!(await subdirectories(getWorkDir())).includes(competition)) return null;
     if (!(await subdirectories(path.join(getWorkDir(), competition))).includes(event)) return null;
-    const dir = path.join(getWorkDir(), competition, event);
-    renameLegacyResults(dir);
-    return dir;
+    return path.join(getWorkDir(), competition, event);
 }
 
 /**
@@ -931,8 +901,6 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
         } else if (key === 'livePortraits') {
             if (typeof value === 'boolean') settings.livePortraits = value;
             else if (value !== null) problems.push(`${source}: livePortraits must be true or false (the live page shows the portraits)`);
-        } else if (key === 'livePlaces') {
-            // Older setting: the live page no longer shows the ranking of the finals
         } else if (key === 'bracketSeeds') {
             if (BRACKET_SEEDS.includes(value as BracketSeeds)) settings.bracketSeeds = value as BracketSeeds;
             else if (value !== null) problems.push(`${source}: bracketSeeds must be ${BRACKET_SEEDS.join(', ')} (first)`);
@@ -1022,10 +990,6 @@ export function parseEventSettings(parsed: Record<string, unknown>, source: stri
             const problem = value === null ? null : udaSortProblem(value);
             if (problem) problems.push(`${source}: udaSort ${problem} (the lines are sorted by bib)`);
             else if (value !== null) settings.udaSort = value as string;
-        } else if (key === 'locked') {
-            // Older setting, replaced by access: locked
-            if (value === true && parsed.access === undefined) settings.access = 'locked';
-            else if (typeof value !== 'boolean' && value !== null) problems.push(`${source}: locked must be true or false (it is ignored)`);
         } else if (key === 'start' || key === 'end') {
             const dateTime = toDateTime(value, key);
             if (dateTime) settings[key] = dateTime;
@@ -1278,7 +1242,7 @@ export async function saveEventSettings(dir: string, settings: EventSettings): P
     try {
         const parsed = yaml.parse(await fs.promises.readFile(file, 'utf8'));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, finalsFilter: _finalsFilter, rankedFilter: _rankedFilter, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, livePortraits: _livePortraits, livePlaces: _livePlaces, bracketSeeds: _bracketSeeds, portraitStyle: _portraitStyle, announcements: _announcements, duelSeconds: _duelSeconds, winnerSeconds: _winnerSeconds, podiumSeconds: _podiumSeconds, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, locked: _locked, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
+            const { measure: _measure, format: _format, finalsSource: _finalsSource, finalists: _finalists, finalsExcluded: _finalsExcluded, finalsFilter: _finalsFilter, rankedFilter: _rankedFilter, smallFinal: _smallFinal, waitForOpponent: _waitForOpponent, livePortraits: _livePortraits, bracketSeeds: _bracketSeeds, portraitStyle: _portraitStyle, announcements: _announcements, duelSeconds: _duelSeconds, winnerSeconds: _winnerSeconds, podiumSeconds: _podiumSeconds, attempts: _attempts, attemptsPerDistance: _attemptsPerDistance, minDistance: _minDistance, allowDistanceChange: _allowDistanceChange, start: _start, end: _end, access: _access, best: _best, precision: _precision, rounding: _rounding, recentRuns: _recentRuns, resultRows: _resultRows, rankingRows: _rankingRows, highlightSeconds: _highlightSeconds, highlightUntilNext: _highlightUntilNext, virtualRanking: _virtualRanking, liveColumns: _liveColumns, resultsColumns: _resultsColumns, displayName: _displayName, trigger: _trigger, triggerKey: _triggerKey, focusFlash: _focusFlash, focusSound: _focusSound, udaHeader: _udaHeader, udaColumns: _udaColumns, udaSeparator: _udaSeparator, udaSort: _udaSort, ...rest } = parsed;
             others = rest;
         }
     } catch (error: any) {

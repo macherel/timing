@@ -280,7 +280,7 @@ devices:
 
 **Administration lock**: with `adminPassword`, the pages no longer show the links to the diagnostics and configuration pages, nor the event settings, until someone types the password with the discreet lock button at the right of the navigation bar. The same button locks them again. Each browser is unlocked on its own; changing the password or restarting the app locks them all again. It keeps the operators away from the settings, it is not a security barrier: the API stays open on this computer (not to the others, see _Network access_), but for locking and publishing a whole competition, which the server refuses while the administration is locked, and the password is stored as plain text in `config.yaml`.
 
-Only the devices used by an enabled line are opened. A file without `lines` is valid but times nothing. Files of earlier versions (devices with `enabled` and `triggers`, no `lines`) still load, their devices included, but their triggers are ignored: add the lines on the configuration page.
+Only the devices used by an enabled line are opened. A file without `lines` is valid but times nothing.
 
 ### Network access
 
@@ -549,7 +549,7 @@ focusSound: true
   - `open`: always, ignoring the period, e.g. to correct a result after the competition (the race page reminds that the event is forced open while the period would close it);
   - `locked`: never, the results are final (the race page says they are locked).
 
-  It is the _Runs and result changes_ choice on the settings page of the event. The older `locked: true` setting is read as `access: locked`.
+  It is the _Runs and result changes_ choice on the settings page of the event.
 
 - `best`: which time is a participant's best result, and ranks first: `shortest` (default, a race) or `longest` (a slow race, where the slowest participant wins). It decides the run highlighted as best on the race page, the ranking of the live page and the time written to `<competition>-<event>-uda-results.csv`, which is rewritten when the setting changes. It is the _Best time_ choice on the settings page of the event.
 - `precision`, `rounding`: the unit of the times (`second`, `tenth`, `hundredth` or `thousandth`, default `hundredth`) and how the measured time is brought to it: `truncate` (the digits beyond are dropped), `nearest` (a half goes up) or `up` (any fraction counts as a whole unit, the default). In hundredths, 12.3401 s gives 12.34 truncated or to the nearest, and 12.35 up. The rounding is done on the exact time between the two hardware timestamps (to the nanosecond). This time is the one shown on the race and live pages, compared to find the best run and the ranking (two times equal at this precision are tied), and written to `<competition>-<event>-uda-results.csv`. `<competition>-<event>-results.csv` keeps the exact start and finish, so a change applies to the runs already timed too, and `<competition>-<event>-uda-results.csv` is rewritten. They are the _Time precision_ and _Rounding_ choices on the settings page of the event.
@@ -663,8 +663,7 @@ On the race page, choose the line (one tab per line when the computer has severa
   4;Margaux Perrin;2026-11-05T20:49:57.848684082Z;;DQ;Finish line;Line 2;2026-11-05T20:50:02.511Z
   ```
 
-  `start` and `finish` are UTC instants with nanoseconds, `status` is `OK`, `INVALID` or `DQ`, `computer` and `line` are the computer (its sync `name` when sync is on, its host name otherwise) and the line that timed the run, `updated` is when the line was last changed (used by the sync). The time is not stored: it is computed as `finish` − `start` (rounded to the millisecond), so editing a date by hand changes the time. A run is identified by `bib` and `start` together. Lines can be deleted by hand to remove a run. Columns are found by their header name: files with an older layout (a `time` column, no `status` column, read as `OK`, no `computer`, `line` or `updated` column) are read too, and rewritten in this layout on their next write.
-- A `results.csv` written by an earlier version is renamed to `<competition>-<event>-results.csv` the first time the event is used (unless that file exists already), and its `uda-results.csv` is removed: it is written again with the next results.
+  `start` and `finish` are UTC instants with nanoseconds, `status` is `OK`, `INVALID` or `DQ`, `computer` and `line` are the computer (its sync `name` when sync is on, its host name otherwise) and the line that timed the run, `updated` is when the line was last changed (used by the sync). The time is not stored: it is computed as `finish` − `start` (rounded to the millisecond), so editing a date by hand changes the time. A run is identified by `bib` and `start` together. Lines can be deleted by hand to remove a run. Columns are found by their header name, in any order (a missing `status` is read as `OK`).
 - Each write of `<competition>-<event>-results.csv` also rewrites `<competition>-<event>-uda-results.csv` beside it: the results in the import format of the UDA, to upload them there. One line per participant, sorted by bib, no header, comma separated:
 
   ```csv
@@ -699,7 +698,7 @@ sync:
   - `<competition>-<event>-results.csv`: merged line by line. A run is identified by its bib and start; when a line was changed on both computers, the most recently changed (`updated` column) wins. The page of every computer updates live. Runs started before the last results reset (`results-reset.yaml`, written when the participants change) are dropped on every computer, after a backup of those not saved yet, and never taken from another computer.
   - Not synced: `<competition>-<event>-uda-results.csv` (each computer writes it from its `<competition>-<event>-results.csv`), the root `config.yaml` (devices, port and name differ per computer), and the run in progress (each computer times its own runs).
 - Changes are sent at once to the other computers, which also check every 3 s, so a computer that was off catches up when it comes back.
-- Every computer must run a version of the app with the same sync protocol (`timing-sync/9` since the signed messages): a peer with another protocol is ignored, so update every computer together.
+- Every computer must run a version of the app with the same sync protocol (`timing-sync/10`): a peer with another protocol is ignored, so update every computer together.
 - The latest change wins, so the computers' clocks must roughly agree: the navigation bar warns when they differ by more than 2 s.
 - A deleted file (but a sponsor image deleted in the app) or result line comes back from a computer that still has it: delete it on every computer while they are not connected, or mark the run `INVALID` instead.
 - The key keeps other timing apps apart, and protects the results: every announcement, request and response is signed with it (HMAC-SHA256, see `src/services/syncAuth.ts`), and a request is accepted once and for 30 s at most. Someone on the network without the key can neither read the sync routes nor pass for a synced computer. Choose a long key: a short one can be guessed from the signatures. The messages are signed, not encrypted: someone who listens to the network can read what the computers exchange.

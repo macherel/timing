@@ -58,13 +58,8 @@ const PEER_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 5000;
 // Files that can be synced inside <competition>/<event>/ (the results file is merged, not copied)
 const SYNCED_EXTENSIONS = ['.csv', '.yaml', '.yml'];
-// 2: results files are named <competition>-<event>-results.csv (an older peer would copy them as participant lists)
-// 3: the activity has a run per line
-// 5: results are reset when the participants change (an older peer would send the runs dropped back), backups are synced
-// 6: competitions and events (were events and disciplines): the activity and the results query name them so
-// 8: finals: the results lines have the duel of the run (an older peer would drop it)
-// 9: messages signed with the key (its hash, sent before, was enough to pass for a synced computer)
-const PROTOCOL = 'timing-sync/9';
+// The version of what the computers send each other: only those of the same version sync
+const PROTOCOL = 'timing-sync/10';
 
 // Identifies this process in announcements, so it ignores its own and tells peers apart on one computer
 const INSTANCE_ID = crypto.randomUUID();
@@ -391,7 +386,6 @@ export async function buildManifest(): Promise<Manifest> {
                     });
                 }
             }
-            // Read first: reading renames the results.csv of an earlier version
             const rows = (await readResultRows(competition, event)) ?? [];
             if (fs.existsSync(path.join(dir, resultsFileName(competition, event)))) {
                 manifest.results.push({ competition, event, digest: resultsDigest(rows) });

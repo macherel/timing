@@ -286,7 +286,7 @@ describe('setResultStatus', () => {
 });
 
 describe('results file', () => {
-    it('reads older layouts by column name: a time column, no status, computer, line or updated', async () => {
+    it('reads the columns by their name: others ignored, those left out empty', async () => {
         writeFiles({ [RESULTS]: 'bib;name;start;finish;time\n7;Hugo;2026-11-05T10:00:00Z;2026-11-05T10:00:10Z;10.000\n' });
         expect(await runs.loadResults('CFM26', '100m')).toEqual([
             { bib: '7', name: 'Hugo', start: '2026-11-05T10:00:00Z', finish: '2026-11-05T10:00:10Z', timeMs: 10000, distanceCm: null, status: 'ok', computer: null, line: null },
@@ -615,12 +615,6 @@ describe('mergeResultRows (sync)', () => {
         const newer = row('7', '2026-11-05T10:00:00Z', 'DQ', '2026-11-05T10:40:00Z');
         expect(await runs.mergeResultRows('CFM26', '100m', [newer])).toBe(true);
         expect((await runs.readResultRows('CFM26', '100m'))![0].status).toBe('DQ');
-    });
-
-    it('takes the lines of a computer of an older version, without the distance column', async () => {
-        const { distance: _distance, ...older } = row('12', '2026-11-05T10:00:00Z', 'OK', '2026-11-05T10:00:10Z');
-        expect(await runs.mergeResultRows('CFM26', '100m', [older as ResultRow])).toBe(true);
-        expect(readFile(RESULTS)).toContain('12;Runner 12;2026-11-05T10:00:00Z;2026-11-05T10:00:10Z;;OK;');
     });
 
     it('does nothing for an unknown event', async () => {

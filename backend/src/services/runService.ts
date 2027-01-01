@@ -694,13 +694,12 @@ function formatSeconds(timeMs: number): string {
 
 // Columns of the results file. The time is not stored: it is finish - start. `distance` is the distance typed by the
 // operator in centimetres, in an event that measures a distance (empty otherwise). `status` is OK, INVALID or DQ. `computer`
-// and `line` are the computer and the timing line of the run (empty for runs saved before these columns). `updated` is
+// and `line` are the computer and the timing line of the run. `updated` is
 // when the line was last changed (UTC), so the sync keeps the latest change of a line edited on two computers.
 // `duel` is the duel of the run in finals (see finalsBracket.ts): the column is written only when a run has one.
 // `qualified` is "yes" on a row that qualifies a finalist in their duel without a run (see qualifyFinalist): no start
 // crossing nor finish, only the finals read it; INVALID once cancelled. The column is written only when a row has it.
-// Columns are found by their header name, so files with older layouts (with a time column, without distance, status,
-// computer, line or updated) are read too, and are rewritten in this layout on their next write.
+// Columns are found by their header name: a file edited by hand can have them in another order, or leave some out.
 const COLUMNS = ['bib', 'name', 'start', 'finish', 'distance', 'status', 'computer', 'line', 'updated', 'duel', 'qualified'] as const;
 export type ResultRow = Record<(typeof COLUMNS)[number], string>;
 type Row = ResultRow;
@@ -1170,7 +1169,7 @@ function toRow(result: RunResult): Row {
 /** Whether a row qualifies a finalist without a run (see qualifyFinalist): it is no run. */
 export const isQualification = (row: Row) => row.qualified === 'yes';
 
-/** When a line was last changed. Lines written before the updated column count as changed at their start. */
+/** When a line was last changed. A line without a readable date counts as changed at its start. */
 function updatedAt(row: Row): Temporal.Instant {
     for (const value of [row.updated, row.start]) {
         try {
@@ -1447,7 +1446,6 @@ export async function mergeResultRows(competition: string, event: string, remote
 
         let changed = false;
         for (const sent of remoteRows) {
-            // A computer of an older version leaves out the columns it does not know
             const remote = Object.fromEntries(COLUMNS.map((column) => [column, String(sent[column] ?? '')])) as Row;
             if (reset && startedBefore(remote, reset)) continue;
             const index = byKey.get(`${remote.bib}\n${remote.start}`);

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { BACKUP_DIR, backupFileName, competitorsFileName, folderNameProblem, resultsFileName, SETTINGS_FILE, udaResultsFileName, isResultsFileName } from './competitionService.js';
+import { BACKUP_DIR, backupFileName, competitorsFileName, folderNameProblem, resultsFileName, SETTINGS_FILE, udaResultsFileName } from './competitionService.js';
 
 /**
  * The files of an event folder, for its settings page: the participant lists (any other CSV file), which can be
@@ -26,8 +26,6 @@ function kindOf(competition: string, event: string, name: string): FileKind | nu
     if (same(name, resultsFileName(competition, event))) return 'results';
     if (same(name, udaResultsFileName(competition, event))) return 'uda';
     if (same(name, SETTINGS_FILE)) return 'settings';
-    // Results files of earlier versions, renamed when the event is read
-    if (isResultsFileName(competition, event, name)) return null;
     return path.extname(name).toLowerCase() === '.csv' ? 'participants' : null;
 }
 

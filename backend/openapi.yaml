@@ -4164,7 +4164,7 @@ components:
       type: object
       required: [protocol, serverTime, files, results]
       properties:
-        protocol: { type: string, const: timing-sync/8 }
+        protocol: { type: string, const: timing-sync/10 }
         serverTime: { type: string, format: date-time }
         files:
           type: array
