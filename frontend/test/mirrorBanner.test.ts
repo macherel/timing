@@ -13,9 +13,9 @@ describe('banner of the public mirror', () => {
     vi.useFakeTimers({ now: NOW });
     onPageConnection(true);
   });
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
-    setLocale('en');
+    await setLocale('en');
   });
 
   // First: the mirror was never heard of
@@ -33,7 +33,7 @@ describe('banner of the public mirror', () => {
     update(false, new Date(2026, 6, 12, 14, 32));
     await nextTick();
     expect(wrapper.text()).toMatch(/^Connection lost, last updated at 2:32\sPM$/);
-    setLocale('fr');
+    await setLocale('fr');
     await nextTick();
     expect(wrapper.text()).toBe('Connexion interrompue, dernière mise à jour à 14 h 32');
 

@@ -369,7 +369,7 @@ describe('RunPanel', () => {
 
   it('follows the chosen language', async () => {
     const wrapper = mountPanel({ attempts: 3 });
-    setLocale('fr');
+    await setLocale('fr');
     await nextTick();
     expect(wrapper.text()).toContain('Essai 1 sur 3');
     expect(readyButton(wrapper).text()).toBe('Prêt au départ');
@@ -392,8 +392,8 @@ describe('RecentRuns', () => {
   const mountRecent = (results: RunResult[], precision: Precision = 'hundredth') =>
     mountWithI18n(RecentRuns, { props: { results, count: 3, precision } });
 
-  it('lists the runs with their bib, name, time and status', () => {
-    setLocale('en');
+  it('lists the runs with their bib, name, time and status', async () => {
+    await setLocale('en');
     const wrapper = mountRecent([
       result({ bib: '12', name: 'Léa Martin', timeMs: 11000 }),
       result({ status: 'dq', finish: null, timeMs: null }),
@@ -407,7 +407,7 @@ describe('RecentRuns', () => {
   });
 
   it('changes for now how many runs it shows, from its title', async () => {
-    setLocale('en');
+    await setLocale('en');
     const wrapper = mountWithI18n(RecentRuns, { props: { results: [], count: 3, settingsCount: 3, precision: 'hundredth' } });
     expect(wrapper.find('[data-testid="recent-reset"]').exists()).toBe(false);
     await wrapper.find('[data-testid="recent-more"]').trigger('click');

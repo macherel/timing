@@ -36,7 +36,7 @@ describe('finalsPdf', () => {
   beforeEach(() => setLocale('en'));
 
   it('draws the bracket with its results and the small final, in the language of the page', async () => {
-    setLocale('fr');
+    await setLocale('fr');
     const { doc, text } = await pdf(
       'fr-model',
       finalsOf([
@@ -83,7 +83,7 @@ describe('finalsPdf', () => {
   });
 
   it('ranks on the second page, without a medal nor a place on the podium for those without a place of their own', async () => {
-    setLocale('fr');
+    await setLocale('fr');
     const finals = finalsOf(
       [
         round(4, [duel('s1', side('Ana', '1', 10000), side('Bea', '2', 11000), '1'), duel('s2', side('Cleo', '3', 10500), side('Dora', '4', 12000), '3')]),

@@ -1,8 +1,6 @@
 import { watch } from 'vue';
 import { createI18n } from 'vue-i18n';
-import de from './locales/de';
-import en from './locales/en';
-import fr from './locales/fr';
+import type en from './locales/en';
 
 /**
  * Languages of the interface. The texts are in src/locales: en.ts is the reference, and each other language has the
@@ -10,9 +8,9 @@ import fr from './locales/fr';
  *
  * The language is chosen in the page menu and remembered in the browser. The first time, the browser's preferred
  * language is used when available, English otherwise. Texts sent by the backend (validation problems, device
- * hints) stay in English.
+ * hints) stay in English. Only the texts of the language shown are loaded.
  *
- * To add a language: copy en.ts to <code>.ts, translate it, and add it to LOCALES and to messages below.
+ * To add a language: copy en.ts to <code>.ts, translate it, and add it to LOCALES and to TEXTS below.
  */
 
 export type Messages = typeof en;
@@ -28,6 +26,12 @@ export const LOCALES = [
   { code: 'de', name: 'Deutsch' },
 ] as const;
 export type Locale = (typeof LOCALES)[number]['code'];
+
+const TEXTS: Record<Locale, () => Promise<{ default: Messages }>> = {
+  en: () => import('./locales/en'),
+  fr: () => import('./locales/fr'),
+  de: () => import('./locales/de'),
+};
 
 const STORAGE_KEY = 'timing.locale';
 
@@ -57,8 +61,9 @@ function frenchPlural(choice: number, choicesLength: number): number {
 export const i18n = createI18n({
   legacy: false,
   locale: initialLocale(),
-  fallbackLocale: 'en',
-  messages: { en, fr, de },
+  // Every language has every text: nothing to fall back to
+  fallbackLocale: false,
+  messages: {} as Record<Locale, Messages>,
   pluralRules: { fr: frenchPlural },
 });
 
@@ -66,7 +71,24 @@ export const i18n = createI18n({
 export const t = i18n.global.t;
 export const locale = i18n.global.locale;
 
-export function setLocale(code: Locale): void {
+const loaded = new Set<Locale>();
+async function loadTexts(code: Locale): Promise<void> {
+  if (loaded.has(code)) return;
+  i18n.global.setLocaleMessage(code, (await TEXTS[code]()).default);
+  loaded.add(code);
+}
+
+/** Loads the texts of the language the app starts with: before it is mounted. */
+export const loadInitialTexts = (): Promise<void> => loadTexts(locale.value);
+
+// The last language chosen: the texts of one chosen before may come after
+let chosen: Locale | null = null;
+
+/** Changes the language of the pages, once its texts are loaded. */
+export async function setLocale(code: Locale): Promise<void> {
+  chosen = code;
+  await loadTexts(code);
+  if (chosen !== code) return;
   locale.value = code;
   try {
     localStorage.setItem(STORAGE_KEY, code);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../src/locales/en';
 import de from '../src/locales/de';
 import fr from '../src/locales/fr';
-import { i18n, locale, setLocale, t } from '../src/i18n';
+import { locale, setLocale, t } from '../src/i18n';
 
 /** Every key of a texts object, e.g. "race.reason.locked". */
 function keys(messages: object, prefix = ''): string[] {
@@ -28,9 +28,9 @@ describe('texts', () => {
     }
   });
 
-  it('compiles every text in every language (no stray { } @ $ |)', () => {
+  it('compiles every text in every language (no stray { } @ $ |)', async () => {
     for (const code of ['en', 'fr', 'de'] as const) {
-      setLocale(code);
+      await setLocale(code);
       for (const key of keys(en)) {
         // A text that cannot be compiled comes back as its key
         expect(t(key as any, { n: 2 }), `${code}: ${key}`).not.toBe(key);
@@ -40,14 +40,14 @@ describe('texts', () => {
 });
 
 describe('plurals', () => {
-  it('uses the plural for 0 in English and German, and the singular in French', () => {
+  it('uses the plural for 0 in English and German, and the singular in French', async () => {
     expect(t('config.problems', 0)).toBe('✘ 0 problems');
     expect(t('config.problems', 1)).toBe('✘ 1 problem');
-    setLocale('fr');
+    await setLocale('fr');
     expect(t('config.problems', 0)).toBe('✘ 0 problème');
     expect(t('config.problems', 1)).toBe('✘ 1 problème');
     expect(t('config.problems', 2)).toBe('✘ 2 problèmes');
-    setLocale('de');
+    await setLocale('de');
     expect(t('config.problems', 0)).toBe('✘ 0 Probleme');
     expect(t('config.problems', 1)).toBe('✘ 1 Problem');
   });
@@ -56,8 +56,8 @@ describe('plurals', () => {
 describe('language choice', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('is remembered in the browser and sets the page language', () => {
-    setLocale('fr');
+  it('is remembered in the browser and sets the page language', async () => {
+    await setLocale('fr');
     expect(locale.value).toBe('fr');
     expect(localStorage.getItem('timing.locale')).toBe('fr');
     return vi.waitFor(() => expect(document.documentElement.lang).toBe('fr'));
@@ -78,7 +78,8 @@ describe('language choice', () => {
     expect(await start(['en-GB'], 'klingon')).toBe('en');
   });
 
-  it('falls back to English for a text missing in a language', () => {
-    expect(i18n.global.fallbackLocale.value).toBe('en');
+  it('shows the last language chosen, whatever the order in which the texts come', async () => {
+    await Promise.all([setLocale('de'), setLocale('fr')]);
+    expect(locale.value).toBe('fr');
   });
 });

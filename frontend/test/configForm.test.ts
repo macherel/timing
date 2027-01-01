@@ -120,10 +120,10 @@ describe('groupProblems', () => {
     expect(byLine.get(1)).toEqual(['Start: mask must be…', 'name must be a non-empty string']);
   });
 
-  it('names the gate in the current language', () => {
-    setLocale('fr');
+  it('names the gate in the current language', async () => {
+    await setLocale('fr');
     expect(groupProblems(problems).byLine.get(1)?.[0]).toBe('Départ : mask must be…');
-    setLocale('en');
+    await setLocale('en');
   });
 });
 
