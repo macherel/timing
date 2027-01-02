@@ -42,6 +42,8 @@ PUBLIC MIRROR (the live and results pages on the internet), from this folder:
               is in its file .mirror/key.
   --host      127.0.0.1 only lets the web server of the same computer in, which gives the HTTPS and passes everything
               to http://127.0.0.1:3001, WebSockets included. Leave it out when that web server is on another computer.
+  --base-path /timing (optional) serves it below a path of the site rather than at its root. The web server passes the
+              requests with this path.
   With Caddy, this whole Caddyfile is enough (the certificate is made by itself):
     results.example.org {
         reverse_proxy 127.0.0.1:3001
@@ -63,6 +65,8 @@ MIROIR PUBLIC (les pages Direct et Résultats sur Internet), depuis ce dossier :
               fichier .mirror/key.
   --host      127.0.0.1 ne laisse entrer que le serveur web du même ordinateur, qui fournit le HTTPS et transmet tout,
               WebSockets compris, à http://127.0.0.1:3001. À enlever si ce serveur web est sur un autre ordinateur.
+  --base-path /timing (facultatif) le place sous un chemin du site plutôt qu'à sa racine. Le serveur web transmet les
+              requêtes avec ce chemin.
   Avec Caddy, ce Caddyfile complet suffit (le certificat est obtenu automatiquement) :
     resultats.example.org {
         reverse_proxy 127.0.0.1:3001
@@ -84,6 +88,8 @@ Version française : LISEZMOI.txt
               Konfiguration, Tab Netzwerk), steht in seiner Datei .mirror/key.
   --host      127.0.0.1 lässt nur den Webserver desselben Computers zu, der das HTTPS liefert und alles, auch
               WebSockets, an http://127.0.0.1:3001 weiterleitet. Weglassen, wenn er auf einem anderen Computer ist.
+  --base-path /timing (optional) stellt ihn unter einem Pfad der Website bereit statt in ihrem Stammverzeichnis. Der
+              Webserver leitet die Anfragen mit diesem Pfad weiter.
   Mit Caddy genügt dieses ganze Caddyfile (das Zertifikat wird automatisch geholt):
     ergebnisse.example.org {
         reverse_proxy 127.0.0.1:3001

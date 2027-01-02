@@ -17,6 +17,7 @@ import { errorMessage } from '../utils/logger.js';
  * The connection of the publisher to the public mirror (see protocol.ts).
  */
 
+const STATUS_PATH = '/api/status';
 const CONNECT_TIMEOUT_MS = 10_000;
 // An update is answered once received whole: long enough for an image over a poor mobile connection
 const UPDATE_TIMEOUT_MS = 60_000;
@@ -64,11 +65,15 @@ const PROBLEMS: Record<number, ConnectProblem> = { 401: 'key', 409: 'busy', 426:
 export async function connectMirror(address: string, secret: Buffer, publisher: { id: string; name: string }): Promise<MirrorConnection> {
     // Its clock, which dates the request; and where it really is, when it leads elsewhere (http to https)
     let origin: URL;
+    // The path it is served below, which is not part of what is signed: the mirror takes it off
+    let basePath: string;
+    const statusPath = `${new URL(address).pathname.replace(/\/+$/, '')}${STATUS_PATH}`;
     const sentAt = Date.now();
     let status: Record<string, unknown>;
     try {
-        const response = await fetch(new URL('/api/status', address), { signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS), cache: 'no-store' });
+        const response = await fetch(new URL(statusPath, address), { signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS), cache: 'no-store' });
         origin = new URL(response.url);
+        basePath = origin.pathname.endsWith(STATUS_PATH) ? origin.pathname.slice(0, -STATUS_PATH.length) : '';
         if (response.status >= 500) throw new ConnectError('unreachable', `HTTP ${response.status}`);
         status = objectOf(await response.json().catch(() => null));
     } catch (error) {
@@ -80,7 +85,7 @@ export async function connectMirror(address: string, secret: Buffer, publisher: 
 
     const url = publishUrl(publisher);
     const headers = requestHeaders(secret, { method: 'GET', url, to: MIRROR_ID, time: Math.round(Date.now() + clockOffsetMs), body: '' });
-    const socket = new WebSocket(`${origin.protocol === 'https:' ? 'wss' : 'ws'}://${origin.host}${url}`, {
+    const socket = new WebSocket(`${origin.protocol === 'https:' ? 'wss' : 'ws'}://${origin.host}${basePath}${url}`, {
         headers,
         handshakeTimeout: CONNECT_TIMEOUT_MS,
         maxPayload: MAX_MESSAGE_BYTES,

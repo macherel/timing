@@ -2,6 +2,7 @@ import type { ThemeResponse } from '@shared/api';
 import { DEFAULT_THEME, OPTIONAL_COLORS, type Highlight, type ModeColors, type OptionalColor, type Theme, type ThemeMode } from '@shared/theme';
 import { computed, ref } from 'vue';
 import { competitionPath, getJson } from './api';
+import { appUrl } from './basePath';
 
 /**
  * The themes (their theme.yaml, see the server): the colours and the mode of the pages. The general theme is that of
@@ -221,7 +222,7 @@ export function appIconSvg(color: string, dial = '#fff', hand = '#08060d'): stri
 `;
 }
 
-const DEFAULT_ICON = '/favicon.svg';
+const DEFAULT_ICON = appUrl('/favicon.svg');
 /** The URL of the icon of the app in the colour of a theme: the file of the default one, else an image of its own. */
 export const appIconUrl = (theme: Theme) =>
   theme.primary.toLowerCase() === DEFAULT_THEME.primary ? DEFAULT_ICON : `data:image/svg+xml,${encodeURIComponent(appIconSvg(theme.primary.toLowerCase()))}`;

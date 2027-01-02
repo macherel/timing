@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, toRef, watch } from 'vue';
+import { appUrl } from '../../basePath';
 import { useRaceSocket } from '../../composables/useRaceSocket';
 import { useRules } from '../../composables/useRules';
 import RulesView from './RulesView.vue';
@@ -36,7 +37,7 @@ const onDialogClick = (event: MouseEvent) => {
     <dialog ref="dialog" class="rules-dialog" :class="rules.kind" :aria-label="$t('rules.title')" data-testid="rules-dialog" @click="onDialogClick">
       <header>
         <h3>{{ $t('rules.title') }}</h3>
-        <a v-if="rules.kind === 'pdf'" :href="rules.url" target="_blank" rel="noopener" class="small">{{ $t('rules.open') }}</a>
+        <a v-if="rules.kind === 'pdf'" :href="appUrl(rules.url)" target="_blank" rel="noopener" class="small">{{ $t('rules.open') }}</a>
         <button type="button" class="close" :aria-label="$t('common.close')" :title="$t('common.close')" @click="dialog?.close()">✕</button>
       </header>
       <RulesView :rules="rules" class="body" />

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ApiError, errorText, putFile, remove } from '../../api';
+import { appUrl } from '../../basePath';
 import { useAutoSave, type Parts } from '../../composables/useAutoSave';
 import { useRaceSocket } from '../../composables/useRaceSocket';
 import { reportTabState } from '../../composables/useTabStates';
@@ -156,7 +157,7 @@ const kilobytes = (size: number) => Math.max(1, Math.round(size / 1024));
       <p v-if="rules?.kind === 'markdown'" class="alert hint small">{{ $t('rules.replacesText') }}</p>
       <p v-if="rules?.kind === 'pdf'" data-testid="rules-pdf-file">
         {{ $t('rules.pdfFile', { size: kilobytes(rules.size) }) }}
-        <a :href="rules.url" target="_blank" rel="noopener">{{ $t('rules.open') }}</a>
+        <a :href="appUrl(rules.url)" target="_blank" rel="noopener">{{ $t('rules.open') }}</a>
       </p>
       <div class="actions">
         <button type="button" :disabled="busy" @click="pdfInput?.click()">{{ $t(rules?.kind === 'pdf' ? 'rules.replacePdf' : 'rules.choosePdf') }}</button>

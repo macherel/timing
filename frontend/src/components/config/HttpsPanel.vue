@@ -2,6 +2,7 @@
 import { useUnsavedParts } from '../../composables/useUnsavedParts';
 import { computed, onMounted, ref } from 'vue';
 import { errorText, getJson } from '../../api';
+import { appUrl } from '../../basePath';
 import type { HttpsStatus } from '../../types';
 import HelpMark from '../HelpMark.vue';
 
@@ -57,7 +58,7 @@ const part = useUnsavedParts();
       </ul>
       <p>{{ $t('config.https.install') }}</p>
       <p>
-        <a class="button" href="/api/https/ca.crt" download="timing-ca.crt" data-testid="https-ca">{{ $t('config.https.download') }}</a>
+        <a class="button" :href="appUrl('/api/https/ca.crt')" download="timing-ca.crt" data-testid="https-ca">{{ $t('config.https.download') }}</a>
       </p>
       <p class="muted small">
         {{ $t('config.https.fingerprint') }}

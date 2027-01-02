@@ -2,6 +2,7 @@
  * The API of the app: every request of the pages goes through here, but the data of the live and results pages, of which
  * the public mirror only sends what changed (see pageData.ts).
  */
+import { appUrl } from './basePath';
 
 /** A request the server refused: its message says why, as the server does. */
 export class ApiError extends Error {
@@ -21,9 +22,9 @@ export class ApiError extends Error {
 /** What to show of an error: why the server refused, or that it cannot be reached. */
 export const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The JSON answer of a request (null when it has none). Throws an ApiError when it is refused. */
+/** The JSON answer of a request, to a path of the app, e.g. /api/theme (null when it has none). Throws an ApiError when it is refused. */
 export async function request<T = unknown>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await fetch(appUrl(url), init);
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new ApiError(response.status, body?.problems ?? [], body?.code);
   return body;

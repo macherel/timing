@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { appUrl } from '../basePath';
 import type { ScrollDirection, Sponsor } from '../types';
 
 /**
@@ -51,11 +52,11 @@ onUnmounted(() => observer.disconnect());
   <aside ref="viewport" class="sponsor-strip" :class="[direction, { scrolling, overflowing }]" :aria-label="$t('sponsors.label')">
     <div class="track" :style="{ animationDuration: duration, animationDirection: scroll === 'backward' ? 'reverse' : 'normal' }">
       <div ref="set" class="set">
-        <img v-for="sponsor in sponsors" :key="sponsor.url" :src="sponsor.url" :alt="sponsor.name" @load="measure" />
+        <img v-for="sponsor in sponsors" :key="sponsor.url" :src="appUrl(sponsor.url)" :alt="sponsor.name" @load="measure" />
       </div>
       <!-- A second copy follows the first one, so the scrolling never shows a gap -->
       <div v-if="scrolling" class="set" aria-hidden="true">
-        <img v-for="sponsor in sponsors" :key="sponsor.url" :src="sponsor.url" alt="" />
+        <img v-for="sponsor in sponsors" :key="sponsor.url" :src="appUrl(sponsor.url)" alt="" />
       </div>
     </div>
   </aside>

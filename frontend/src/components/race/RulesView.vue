@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { appUrl } from '../../basePath';
 import { markdownToHtml } from '../../race/markdown';
 import type { Rules } from '../../types';
 
@@ -11,7 +12,7 @@ const html = computed(() => (props.rules.kind === 'markdown' ? markdownToHtml(pr
 <template>
   <!-- eslint-disable-next-line vue/no-v-html -- made safe by markdownToHtml -->
   <div v-if="rules.kind === 'markdown'" class="rules-text" data-testid="rules-text" v-html="html"></div>
-  <iframe v-else class="rules-pdf" :src="rules.url" :title="$t('rules.title')" data-testid="rules-pdf"></iframe>
+  <iframe v-else class="rules-pdf" :src="appUrl(rules.url)" :title="$t('rules.title')" data-testid="rules-pdf"></iframe>
 </template>
 
 <style scoped>

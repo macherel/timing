@@ -54,6 +54,7 @@ An event-driven, micro-service architecture built with **Node.js**, **TypeScript
 │   │   ├── race/             # Rules and texts of the race and live pages, without component
 │   │   ├── locales/          # Interface texts: en.ts (the reference), fr.ts and de.ts
 │   │   ├── api.ts            # Calls to the REST API: paths, answers and errors
+│   │   ├── basePath.ts       # The path the app is served below (--base-path)
 │   │   ├── i18n.ts           # Languages, the language choice and its memory
 │   │   ├── selection.ts      # Selected competition & event, shared by the navigation bar and the race pages
 │   │   ├── adminLock.ts      # Administration lock: hides the administration while the password is not typed

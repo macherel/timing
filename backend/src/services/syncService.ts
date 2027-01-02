@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import yaml from 'yaml';
 import type { Activity } from '../shared/messages.js';
+import { normalizeBasePath } from '../utils/basePath.js';
 import { setSyncName } from '../utils/computerName.js';
 import { writeAtomically } from '../utils/files.js';
 import { onActivityChange, onLocalChange } from '../utils/localChanges.js';
@@ -88,6 +89,8 @@ let lastReadError: string | null = null;
 interface Peer extends LivePeer {
     address: string;
     port: number;
+    // The path its app is served below (see utils/basePath.ts), '' at the root
+    basePath: string;
     lastSeen: number;
     lastSyncAt: string | null;
     error: string | null;
@@ -115,6 +118,7 @@ interface Manifest {
 
 let config: SyncConfig | null = null;
 let httpPort = 0;
+let httpBasePath = '';
 let socket: dgram.Socket | null = null;
 let timer: NodeJS.Timeout | null = null;
 const peers = new Map<string, Peer>();
@@ -188,8 +192,9 @@ export function acceptPeerRequest(
 // Start and stop
 // ---------------------------------------------------------------------------
 
-export function initSyncService(port: number): void {
+export function initSyncService(port: number, basePath: string): void {
     httpPort = port;
+    httpBasePath = basePath;
     socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     socket.on('message', onAnnouncement);
     socket.on('error', (error) => log.error('UDP socket error, discovery stopped:', errorMessage(error)));
@@ -268,7 +273,7 @@ function broadcastAddresses(): string[] {
 function announce(): void {
     if (!socket || !config) return;
     // Signed as the text sent, which the peers check before reading it
-    const payload = JSON.stringify({ id: INSTANCE_ID, name: config.name, port: httpPort, time: Date.now(), activity: localActivity() });
+    const payload = JSON.stringify({ id: INSTANCE_ID, name: config.name, port: httpPort, basePath: httpBasePath, time: Date.now(), activity: localActivity() });
     const message = Buffer.from(JSON.stringify({ protocol: PROTOCOL, payload, signature: signAnnouncement(config.secret, payload) }));
     for (const address of broadcastAddresses()) {
         socket.send(message, UDP_PORT, address, (error) => {
@@ -280,7 +285,7 @@ function announce(): void {
 
 function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
     if (!config) return;
-    let message: Partial<Record<'id' | 'name' | 'port' | 'time' | 'activity', unknown>>;
+    let message: Partial<Record<'id' | 'name' | 'port' | 'basePath' | 'time' | 'activity', unknown>>;
     try {
         const { protocol, payload, signature } = JSON.parse(data.toString('utf8'));
         if (protocol !== PROTOCOL || typeof payload !== 'string') return;
@@ -293,6 +298,8 @@ function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
     if (typeof id !== 'string' || id === INSTANCE_ID) return;
     if (typeof port !== 'number' || !Number.isInteger(port) || typeof time !== 'number' || !Number.isFinite(time)) return;
     const name = String(message.name ?? sender.address);
+    // Left out by the older versions of the app, always at the root
+    const basePath = normalizeBasePath(String(message.basePath ?? '')) ?? '';
     const announced = { announcedAt: time, announcedOffsetMs: time - Date.now() };
 
     const known = peers.get(id);
@@ -303,6 +310,7 @@ function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
         known.lastSeen = Date.now();
         known.address = sender.address;
         known.port = port;
+        known.basePath = basePath;
         known.name = name;
         setPeerActivity(known, activity);
         return;
@@ -312,6 +320,7 @@ function onAnnouncement(data: Buffer, sender: dgram.RemoteInfo): void {
         name,
         address: sender.address,
         port,
+        basePath,
         lastSeen: Date.now(),
         lastSyncAt: null,
         error: null,
@@ -486,7 +495,7 @@ async function request(peer: Peer, urlPath: string, json?: string): Promise<Buff
     const { secret } = config;
     const method = json === undefined ? 'GET' : 'POST';
     const headers = requestHeaders(secret, { method, url: urlPath, to: peer.id, time: Date.now() + peer.announcedOffsetMs, body: json ?? '' });
-    const response = await fetch(`http://${peer.address}:${peer.port}${urlPath}`, {
+    const response = await fetch(`http://${peer.address}:${peer.port}${peer.basePath}${urlPath}`, {
         method,
         body: json,
         headers: { 'content-type': 'application/json', ...headers },

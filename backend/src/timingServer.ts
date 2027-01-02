@@ -10,6 +10,7 @@ import { initPublishService, stopPublishService } from './services/publishServic
 import { writesDone } from './services/results/eventResults.js';
 import { initSyncService, stopSyncService } from './services/syncService.js';
 import { closeAppWindow, openAppWindow } from './utils/appWindow.js';
+import { belowBasePath, requestedBasePath } from './utils/basePath.js';
 import { createLogger } from './utils/logger.js';
 import { jsonBody, restrictNetworkAccess } from './utils/networkAccess.js';
 import { DEFAULT_PORT, isPort, requestedPort } from './utils/port.js';
@@ -22,6 +23,7 @@ const log = createLogger('Server');
 // The one asked for at the start, port in config.yaml, then 3001
 const PORT = requestedPort() ?? readConfiguredPort() ?? DEFAULT_PORT;
 const HTTPS_PORT = chooseHttpsPort();
+const BASE_PATH = requestedBasePath();
 // --open: show the app in its own window (or the default browser) once the server listens (used by the packaged
 // launchers)
 const OPEN_BROWSER = process.argv.includes('--open');
@@ -59,11 +61,12 @@ const app = express();
 app.use('/api', restrictNetworkAccess);
 app.use(jsonBody());
 app.use('/api', apiRouter);
-setupFrontendMiddleware(app);
+setupFrontendMiddleware(app, BASE_PATH);
+const listener = belowBasePath(BASE_PATH, app);
 
 // HTTP and WebSocket share the same port, and so do HTTPS and secure WebSocket
-const server = createServer(app);
-const ws = setupWebSocketServer();
+const server = createServer(listener);
+const ws = setupWebSocketServer(BASE_PATH);
 ws.attach(server);
 
 server.on('error', (error: NodeJS.ErrnoException) => {
@@ -76,12 +79,12 @@ server.on('error', (error: NodeJS.ErrnoException) => {
 });
 
 server.listen(PORT, () => {
-    log.info(`🚀 Backend listening on http://localhost:${PORT}`);
+    log.info(`🚀 Backend listening on http://localhost:${PORT}${BASE_PATH}`);
     initHardwareService();
-    initSyncService(PORT);
+    initSyncService(PORT, BASE_PATH);
     initPublishService();
-    if (OPEN_BROWSER) openAppWindow(`http://localhost:${PORT}`);
-    if (HTTPS_PORT !== null) secureServer = startHttpsServer(app, HTTPS_PORT, (listening) => ws.attach(listening));
+    if (OPEN_BROWSER) openAppWindow(`http://localhost:${PORT}${BASE_PATH}`);
+    if (HTTPS_PORT !== null) secureServer = startHttpsServer(listener, HTTPS_PORT, BASE_PATH, (listening) => ws.attach(listening));
 });
 let secureServer: ReturnType<typeof startHttpsServer> = null;
 

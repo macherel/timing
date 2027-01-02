@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router';
 import { installSelection } from './selection';
+import { BASE_PATH } from './basePath';
 import { adminLocked, checkLock, remoteViewer } from './adminLock';
 import { locale, t } from './i18n';
 import { watch } from 'vue';
@@ -32,7 +33,7 @@ declare module 'vue-router' {
 
 export const router = createRouter({
   // The backend serves index.html for every non-API path, so plain URLs work after a reload
-  history: createWebHistory(),
+  history: createWebHistory(BASE_PATH),
   routes: [
     // The order of the routes is the order of the menu
     // The home page: the competitions and their events, to open the race page (or the live page, ?open=live, or the results page, ?open=results) on one

@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, ref } from 'vue';
+import { appUrl } from '../basePath';
 import type { RaceUpdateMessage, ServerMessage } from '../types';
 import { appStopped, onAppStopped } from '../shutdown';
 
@@ -9,10 +10,10 @@ function getWebSocketUrl(): string {
   // In dev mode the backend runs separately, on port 3001 of the computer that serves the page (also when it is
   // opened from another computer of the network, see npm run dev:lan)
   if (import.meta.env.DEV) {
-    return `ws://${window.location.hostname}:3001`;
+    return `ws://${window.location.hostname}:3001${appUrl('/')}`;
   }
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}`;
+  return `${protocol}//${window.location.host}${appUrl('/')}`;
 }
 
 /**

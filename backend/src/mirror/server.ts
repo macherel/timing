@@ -9,6 +9,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { setupFrontendMiddleware } from '../middlewares/frontend.js';
 import { acceptRequest, NONCE_HEADER, SIGNATURE_HEADER, TIME_HEADER } from '../services/syncAuth.js';
 import type { LiveInstance, ServerMessage } from '../shared/messages.js';
+import { belowBasePath, requestedBasePath, stripBasePath } from '../utils/basePath.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
 import { DEFAULT_PORT, requestedPort } from '../utils/port.js';
 import { isPublicImage } from '../utils/publicReads.js';
@@ -75,6 +76,8 @@ export interface MirrorOptions {
     // Where the published data is kept
     dir: string;
     key: string;
+    // The path it is served below (see utils/basePath.ts), '' at the root
+    basePath?: string;
     pingIntervalMs?: number;
     awayGraceMs?: number;
 }
@@ -84,7 +87,7 @@ export interface Mirror {
     close: () => Promise<void>;
 }
 
-export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS, awayGraceMs = AWAY_GRACE_MS }: MirrorOptions): Promise<Mirror> {
+export async function createMirror({ dir, key, basePath = '', pingIntervalMs = PING_INTERVAL_MS, awayGraceMs = AWAY_GRACE_MS }: MirrorOptions): Promise<Mirror> {
     const secret = mirrorSecret(key);
     const store = new MirrorStore(dir);
     await store.load();
@@ -170,7 +173,7 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
         // Answers 304 by itself when the page has it already
         res.send(zipped ? resource.json.gzip : resource.json.plain);
     });
-    setupFrontendMiddleware(app);
+    setupFrontendMiddleware(app, basePath);
 
     // -----------------------------------------------------------------------
     // The visitors
@@ -337,10 +340,14 @@ export async function createMirror({ dir, key, pingIntervalMs = PING_INTERVAL_MS
 
     // -----------------------------------------------------------------------
 
-    const server = createServer(app);
+    const server = createServer(belowBasePath(basePath, app));
     const refuse = (socket: Duplex, status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     server.on('upgrade', (req, socket, head) => {
         socket.on('error', () => socket.destroy());
+        if (!stripBasePath(basePath, req)) {
+            refuse(socket, '404 Not Found');
+            return;
+        }
         if (!(req.url ?? '').startsWith(`${PUBLISH_PATH}?`)) {
             if (visitors.clients.size >= MAX_VISITORS) refuse(socket, '503 Service Unavailable');
             else visitors.handleUpgrade(req, socket, head, (ws) => visitors.emit('connection', ws, req));
@@ -391,11 +398,12 @@ export function readMirrorKey(dir: string): string {
 export async function startMirror(): Promise<void> {
     const dir = path.join(getWorkDir(), '.mirror');
     const port = requestedPort() ?? DEFAULT_PORT;
+    const basePath = requestedBasePath();
     // Every address of the server, or only the one given, e.g. 127.0.0.1 behind a web server on the same computer
     const host = argValue('--host');
     let mirror: Mirror;
     try {
-        mirror = await createMirror({ dir, key: readMirrorKey(dir) });
+        mirror = await createMirror({ dir, key: readMirrorKey(dir), basePath });
     } catch (error) {
         log.error(`The mirror cannot start: ${errorMessage(error)}`);
         process.exit(1);
@@ -404,7 +412,7 @@ export async function startMirror(): Promise<void> {
         log.error(`Cannot listen on ${host ?? ''}:${port}: ${error.message}`);
         process.exit(1);
     });
-    mirror.server.listen({ port, host }, () => log.info(`🌍 Public mirror listening on http://localhost:${port}, its data in ${dir}`));
+    mirror.server.listen({ port, host }, () => log.info(`🌍 Public mirror listening on http://localhost:${port}${basePath}, its data in ${dir}`));
     onShutdown(async () => {
         await mirror.close();
         process.exit(0);

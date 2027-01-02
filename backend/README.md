@@ -38,6 +38,7 @@ src/
 ├── utils/networkAccess.ts       # What the other computers of the network may use of the API
 ├── utils/publicReads.ts         # The data of the live and results pages, for them and for the mirror
 ├── utils/port.ts                # The HTTP port asked for at the start
+├── utils/basePath.ts            # The path the app is served below (--base-path / BASE_PATH)
 ├── utils/workDir.ts             # Working directory (--work-dir / TIMING_WORK_DIR) holding config.yaml
 ├── utils/openBrowser.ts         # Opens the default browser
 ├── utils/appWindow.ts           # The app window (--open): Edge, Chrome or Chromium in app mode, closed with the app
@@ -348,6 +349,7 @@ node backend/dist/server.js --mirror --work-dir /srv/timing-mirror --port 3001 -
 
 - `--work-dir` is the folder that keeps the key and what is published, in its `.mirror` folder: always give the same one, outside the sources. Without it, the folder is chosen as for the timing app (see _Working directory_), in the end the one the command is run from: a mirror started from elsewhere would have another key and no data. Its key, to type on the computer that publishes, is in `.mirror/key`.
 - `--host 127.0.0.1` only lets the web server of the same computer in. Leave it out when that server is on another one.
+- `--base-path /timing` serves it below a path of the site rather than at its root (see _Base path_).
 - The app runs until it is stopped (`Ctrl+C`, `SIGTERM`); what is published is found again at the next start.
 - The web server that gives the HTTPS passes every request to it, WebSockets included. With [Caddy](https://caddyserver.com), which gets the certificate by itself, this whole `Caddyfile` is enough:
 
@@ -746,6 +748,21 @@ Each computer shares its activity (the competition, event and line open on its r
 ## 🔌 API & WebSocket Documentation
 
 HTTP and WebSocket share the same port, chosen at startup in this order: the `--port <n>` option, the `PORT` environment variable, `port` in `config.yaml` (also editable on the config page, applied after a restart), then `3001`. If the port is already used, the server logs it and stops.
+
+### Base path
+
+The app is served at the root (`/`) by default. `--base-path <path>`, else the `BASE_PATH` environment variable, puts everything below another path, e.g. beside other sites behind the same web server: the pages, the API (`/timing/api/…`) and the WebSocket (`/timing/`).
+
+```bash
+node dist/server.js --base-path /timing   # http://localhost:3001/timing/
+BASE_PATH=/timing npm run dev             # from the root, for the backend and Vite
+```
+
+- The same build is used whatever the path, written with letters, digits, `-`, `_`, `.` and `~` (and `/` between its parts); another one is logged and ignored. On Windows, Git Bash changes an argument that starts with `/`: write `timing`.
+- The root of the server leads to the path; anything else outside of it is a 404.
+- It applies to the public mirror (`--mirror`) too: `mirror.url` of the computer that publishes is then its whole address, e.g. `https://example.org/timing`. The synced computers tell each other their path, so each one can have its own; they all need a version of the app that knows it.
+- The web server in front of the app passes the requests with their path, without taking it off: `reverse_proxy /timing* 127.0.0.1:3001` with Caddy, `location /timing/ { proxy_pass http://127.0.0.1:3001; … }` (no path after the port) with nginx.
+- The URLs in the answers of the API (images, PDF of the rules) start with `/api`, without the path: the pages add it.
 
 ### WebSocket Events
 

@@ -1,4 +1,5 @@
 import { applyDelta, type Delta, type Json } from '@shared/jsonDelta';
+import { appUrl } from './basePath';
 
 /**
  * Reads the data of the live and results pages, again after each run. The public mirror then only sends what changed:
@@ -36,7 +37,7 @@ export interface PageData<T> {
 export async function readPageData<T>(url: string): Promise<PageData<T>> {
   const known = versions.get(url);
   if (known) {
-    const response = await fetch(`${url}?since=${known.hash}`);
+    const response = await fetch(appUrl(`${url}?since=${known.hash}`));
     const hash = response.headers.get(DELTA_HEADER);
     if (response.ok && hash) {
       const delta: Delta | null = await response.json();
@@ -52,7 +53,7 @@ export async function readPageData<T>(url: string): Promise<PageData<T>> {
     }
     return whole(url, response);
   }
-  return whole(url, await fetch(url));
+  return whole(url, await fetch(appUrl(url)));
 }
 
 async function whole<T>(url: string, response: Response): Promise<PageData<T>> {

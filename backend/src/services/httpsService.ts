@@ -1,6 +1,5 @@
-import type { Express } from 'express';
 import https from 'https';
-import type { Server } from 'http';
+import type { RequestListener, Server } from 'http';
 import type { HttpsStatus } from '../shared/api.js';
 import { type Certificates, ensureCertificates, serverNames } from '../utils/certificates.js';
 import { createLogger, errorMessage } from '../utils/logger.js';
@@ -18,8 +17,8 @@ export const httpsStatus = (): HttpsStatus => status;
 /** The certificate of the authority of this computer, in PEM, to install on the others; null without HTTPS. */
 export const authorityCertificate = (): string | null => certificates?.ca ?? null;
 
-/** Starts the HTTPS server on `port`; null when it cannot (logged, and told by httpsStatus). */
-export function startHttpsServer(app: Express, port: number, onListening: (server: Server) => void): Server | null {
+/** Starts the HTTPS server on `port`, for an app below `basePath`; null when it cannot (logged, and told by httpsStatus). */
+export function startHttpsServer(app: RequestListener, port: number, basePath: string, onListening: (server: Server) => void): Server | null {
     try {
         certificates = ensureCertificates();
     } catch (error) {
@@ -36,7 +35,7 @@ export function startHttpsServer(app: Express, port: number, onListening: (serve
     server.listen(port, () => {
         const { dns, ips } = serverNames();
         const hosts = [...ips.filter((ip) => ip !== '127.0.0.1'), ...dns.filter((name) => name !== 'localhost')];
-        status = { port, problem: null, urls: hosts.map((host) => `https://${host}:${port}`), caFingerprint: certificates!.caFingerprint };
+        status = { port, problem: null, urls: hosts.map((host) => `https://${host}:${port}${basePath}`), caFingerprint: certificates!.caFingerprint };
         log.info(`🔒 HTTPS on port ${port}, for the other computers: ${status.urls.join(', ')}`);
         onListening(server);
     });

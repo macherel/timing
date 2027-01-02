@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { apiPath, errorText, getJson, patchJson, putFile, remove } from '../api';
+import { appUrl } from '../basePath';
 import { PLACEMENTS, SCROLL_DIRECTIONS, SPONSOR_SIZE_LIMITS, SPONSOR_SPEED_LIMITS, type Placement, type ScrollDirection, type SponsorFolderContent, type SponsorImage } from '../types';
 import { reportTabState, worstState } from '../composables/useTabStates';
 import { useTypedFields } from '../composables/useTypedFields';
@@ -282,7 +283,7 @@ function onDirection(event: Event): void {
           <template v-for="{ key, image, from } in imagesOf(placement)" :key="key">
             <!-- Of a wider folder: shown, not changed -->
             <li v-if="from" class="inherited" :title="$t('sponsors.inheritedFrom', { name: image.file, folder: folderLabel(from) })">
-              <span class="tile"><img :src="image.url" :alt="baseName(image.file)" draggable="false" /></span>
+              <span class="tile"><img :src="appUrl(image.url)" :alt="baseName(image.file)" draggable="false" /></span>
             </li>
             <li v-else draggable="true" @dragstart="onDragStart(image, $event)">
               <!-- Not a <button>: Firefox drags nothing from inside one -->
@@ -296,7 +297,7 @@ function onDirection(event: Event): void {
                 @click.stop="selectImage(image)"
                 @keydown.enter.space.prevent.stop="selectImage(image)"
               >
-                <img :src="image.url" :alt="baseName(image.file)" draggable="false" />
+                <img :src="appUrl(image.url)" :alt="baseName(image.file)" draggable="false" />
               </div>
               <button
                 type="button"
@@ -317,7 +318,7 @@ function onDirection(event: Event): void {
       <!-- The image chosen and its zone -->
       <section class="centre" :aria-label="$t('sponsors.editing')">
         <template v-if="selected">
-          <img class="preview" :src="selected.url" :alt="baseName(selected.file)" />
+          <img class="preview" :src="appUrl(selected.url)" :alt="baseName(selected.file)" />
           <label class="field" :class="fields.highlight(`name/${selected.file}`)">
             <span>{{ $t('sponsors.name') }}</span>
             <span class="name">

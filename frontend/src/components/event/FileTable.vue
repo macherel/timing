@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appUrl } from '../../basePath';
 import type { EventFile } from '../../types';
 import { showDateTime } from '../../race/dateTime';
 
@@ -8,7 +9,7 @@ import { showDateTime } from '../../race/dateTime';
  */
 defineProps<{
   files: EventFile[];
-  // URL of a file of the event
+  // Path of a file of the event, in the API
   path: (name: string) => string;
   // Shown when there is no file
   empty: string;
@@ -45,7 +46,7 @@ function size(bytes: number): string {
         <td>{{ showDateTime(file.modified) }}</td>
         <td class="size">{{ size(file.size) }}</td>
         <td class="actions">
-          <a :href="path(file.name)" :download="file.name" class="download">{{ $t('files.download') }}</a>
+          <a :href="appUrl(path(file.name))" :download="file.name" class="download">{{ $t('files.download') }}</a>
           <slot name="actions" :file="file" />
         </td>
       </tr>

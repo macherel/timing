@@ -2,6 +2,7 @@ import type { IncomingMessage, Server as HTTPServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { messagesForOthers } from '../services/openCompetitions.js';
 import type { ClientMessage, ServerMessage, Viewing } from '../shared/messages.js';
+import { stripBasePath } from '../utils/basePath.js';
 import { notifyActivityChange } from '../utils/localChanges.js';
 import { createLogger } from '../utils/logger.js';
 import { isLocalRequest, isSameOrigin } from '../utils/networkAccess.js';
@@ -49,9 +50,9 @@ function onClientMessage(ws: WebSocket, data: unknown): void {
 }
 
 /**
- * Starts the WebSocket server on the existing HTTP server (same port).
+ * Starts the WebSocket server on the existing HTTP server (same port), below the base path of the app.
  */
-export function setupWebSocketServer(): { attach: (httpServer: HTTPServer) => void } {
+export function setupWebSocketServer(basePath = ''): { attach: (httpServer: HTTPServer) => void } {
     // One server for the connections of every HTTP server (HTTP and HTTPS), which give it their upgrades
     wss = new WebSocketServer({ noServer: true });
     const server = wss;
@@ -76,6 +77,10 @@ export function setupWebSocketServer(): { attach: (httpServer: HTTPServer) => vo
                 // A page of another website: browsers let it connect, unlike its HTTP requests
                 if (!isSameOrigin(request)) {
                     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+                    return;
+                }
+                if (!stripBasePath(basePath, request)) {
+                    socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
                     return;
                 }
                 server.handleUpgrade(request, socket, head, (ws) => server.emit('connection', ws, request));

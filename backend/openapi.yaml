@@ -22,7 +22,7 @@ info:
     identifier: AGPL-3.0-or-later
 servers:
   - url: http://localhost:3001/api
-    description: Local app (the port is set by --port, PORT or port in config.yaml)
+    description: Local app (the port is set by --port, PORT or port in config.yaml; below a path with --base-path or BASE_PATH)
 # No authentication on the computer the app runs on. The other computers only get the routes of the live and results
 # pages (PUBLIC_READS in src/utils/networkAccess.ts), and the sync routes with requests signed with the sync key
 security: []

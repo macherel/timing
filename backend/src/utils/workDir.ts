@@ -127,8 +127,10 @@ export function checkWorkDir(): void {
     }
 }
 
-/** The value following a command line option, e.g. argValue('--port') for "--port 8080". */
+/** The value of a command line option, e.g. argValue('--port') for "--port 8080" or "--port=8080". */
 export function argValue(name: string): string | undefined {
-    const index = process.argv.indexOf(name);
-    return index >= 0 ? process.argv[index + 1] : undefined;
+    const index = process.argv.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
+    if (index < 0) return undefined;
+    const arg = process.argv[index];
+    return arg === name ? process.argv[index + 1] : arg.slice(name.length + 1);
 }

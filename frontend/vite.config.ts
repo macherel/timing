@@ -2,8 +2,14 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
+// In dev mode, the path the app is served below, as the backend reads it (see backend/src/utils/basePath.ts)
+const devBasePath = (process.env.BASE_PATH ?? '').replace(/^\/?(.*?)\/?$/, (_, path) => (path ? `/${path}` : ''))
+
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // The path is chosen when the server starts, not in the build: the files refer to each other by relative paths, which
+  // the server completes in index.html
+  base: command === 'build' ? './' : `${devBasePath}/`,
   plugins: [vue()],
   // What the pages share with the server: types, settings, rules of the results… (they import nothing of Node.js)
   resolve: { alias: { '@shared': fileURLToPath(new URL('../backend/src/shared', import.meta.url)) } },
@@ -27,7 +33,7 @@ export default defineConfig({
     // In dev mode the backend runs separately; same-origin /api calls are forwarded to it, with the address they come
     // from (xfwd): the backend only gives the live and results pages to the other computers (npm run dev:lan)
     proxy: {
-      '/api': { target: 'http://localhost:3001', xfwd: true },
+      [`${devBasePath}/api`]: { target: 'http://localhost:3001', xfwd: true },
     },
   },
-})
+}))

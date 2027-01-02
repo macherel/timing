@@ -1,5 +1,6 @@
 import { ref, watch, type Ref } from 'vue';
 import { eventPath, getJson } from '../api';
+import { appUrl } from '../basePath';
 import type { PortraitsResponse, ServerMessage } from '../types';
 
 /**
@@ -18,7 +19,7 @@ export function usePortraits(competition: Ref<string | null>, event: Ref<string 
     }
     try {
       const body = await getJson<PortraitsResponse>(eventPath(competition.value, event.value, 'portraits'));
-      if (current === request) portraits.value = new Map(body.portraits.map(({ bib, url }) => [bib, url]));
+      if (current === request) portraits.value = new Map(body.portraits.map(({ bib, url }) => [bib, appUrl(url)]));
     } catch {
       // Without portraits, the generic ones are shown
       if (current === request) portraits.value = new Map();

@@ -5,6 +5,7 @@
  * The offset is measured from GET /api/status: the server gives its time halfway through the request, more or less half
  * its duration. The quickest of a few requests is kept.
  */
+import { appUrl } from './basePath';
 
 const SAMPLES = 3;
 
@@ -33,7 +34,7 @@ async function measure(): Promise<void> {
   for (let i = 0; i < SAMPLES; i++) {
     try {
       const sentAt = Date.now();
-      const response = await fetch('/api/status', { cache: 'no-store' });
+      const response = await fetch(appUrl('/api/status'), { cache: 'no-store' });
       const { timestamp } = await response.json();
       const receivedAt = Date.now();
       // The clock of this browser was changed meanwhile: not a duration
